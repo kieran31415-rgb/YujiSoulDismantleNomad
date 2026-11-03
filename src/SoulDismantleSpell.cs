@@ -73,7 +73,7 @@ namespace YujiSoulDismantleNomad
                     if (tangent.sqrMagnitude < 0.001f)
                         tangent = Vector3.Cross(normal, Vector3.up).normalized;
 
-                    currentWound = new NativeSwordWound(part, contactCollider, surface,
+                    currentWound = new NativeSwordWound(part, hand, contactCollider, surface,
                         normal, tangent, woundEffectId);
                     Debug.Log("[YujiSoulDismantleNomad] Gripped NPC " + part.name);
                 }
@@ -84,12 +84,12 @@ namespace YujiSoulDismantleNomad
                 // First is a thin nick. As pressure grows, reproject the same vanilla
                 // FleshSlash reveal-mask at larger intensities. No artificial line.
                 if (!currentWound.ApplyStage(0, requireTriggerForCut ? 0.10f : 0.0f,
-                    0.12f, triggerPressure, hand.transform) && !warnedMissingEffect)
+                    0.52f, triggerPressure, hand.transform) && !warnedMissingEffect)
                 {
                     Debug.LogWarning("[YujiSoulDismantleNomad] Could not project native slash wound.");
                     warnedMissingEffect = true;
                 }
-                currentWound.ApplyStage(1, secondWoundThreshold, 0.55f,
+                currentWound.ApplyStage(1, secondWoundThreshold, 0.78f,
                     triggerPressure, hand.transform);
                 currentWound.ApplyStage(2, thirdWoundThreshold, 1.0f,
                     triggerPressure, hand.transform);
@@ -106,7 +106,18 @@ namespace YujiSoulDismantleNomad
                 try
                 {
                     bool severed = part.TrySlice();
-                    Debug.Log("[YujiSoulDismantleNomad] Native dismemberment: " + severed);
+                    RagdollPart linked = part.sliceChildAndDisableSelf;
+                    bool headSever = (part.type & (RagdollPart.Type.Head | RagdollPart.Type.Neck)) != 0 ||
+                        (linked != null &&
+                        (linked.type & (RagdollPart.Type.Head | RagdollPart.Type.Neck)) != 0);
+                    bool actuallySevered = severed || part.isSliced ||
+                        (linked != null && linked.isSliced);
+                    if (headSever && actuallySevered && !target.isKilled)
+                    {
+                        target.Kill(); // Ensure severing a head or neck is actually fatal.
+                        Debug.Log("[YujiSoulDismantleNomad] Head/neck sever: forced kill.");
+                    }
+                    Debug.Log("[YujiSoulDismantleNomad] Native dismemberment: " + actuallySevered);
                 }
                 catch (Exception ex)
                 {
@@ -122,12 +133,17 @@ namespace YujiSoulDismantleNomad
             normal = (grab - part.transform.position).normalized;
             bestCollider = null;
             float bestSquaredDistance = float.MaxValue;
-            Collider[] colliders = part.GetComponentsInChildren<Collider>(true);
+            System.Collections.Generic.List<Collider> colliders = new System.Collections.Generic.List<Collider>();
+            if (part.colliderGroup != null && part.colliderGroup.colliders != null)
+                colliders.AddRange(part.colliderGroup.colliders);
+            colliders.AddRange(part.GetComponentsInChildren<Collider>(true));
 
             foreach (Collider collider in colliders)
             {
                 if (collider == null || !collider.enabled || collider.isTrigger ||
-                    collider.GetComponentInParent<RagdollPart>() != part) continue;
+                    (collider.GetComponentInParent<RagdollPart>() != part &&
+                     (part.colliderGroup == null || part.colliderGroup.colliders == null ||
+                      !part.colliderGroup.colliders.Contains(collider)))) continue;
 
                 Vector3 nearest = collider.ClosestPoint(grab);
                 float distance = (nearest - grab).sqrMagnitude;
@@ -139,6 +155,7 @@ namespace YujiSoulDismantleNomad
                 Vector3 away = nearest - collider.bounds.center;
                 if (away.sqrMagnitude > 0.00001f) normal = away.normalized;
             }
+            if (bestCollider == null) Debug.LogWarning("[YujiSoulDismantleNomad] No collider for grabbed part: " + part.name);
             if (normal.sqrMagnitude < 0.001f) normal = part.transform.forward;
         }
 
@@ -167,18 +184,25 @@ namespace YujiSoulDismantleNomad
         private readonly RagdollPart part;
         private readonly Collider hitCollider;
         private readonly ColliderGroup targetGroup;
+        private readonly ColliderGroup sourceGroup;
+        private readonly Collider sourceCollider;
         private readonly Vector3 localPoint;
         private readonly Vector3 localNormal;
         private readonly Vector3 localTangent;
         private readonly string effectId;
         private int projectedStage = -1;
+        private bool loggedFailure;
+        private float nextRetryTime;
 
-        public NativeSwordWound(RagdollPart part, Collider collider, Vector3 point,
+        public NativeSwordWound(RagdollPart part, RagdollHand hand, Collider collider, Vector3 point,
             Vector3 normal, Vector3 tangent, string effectId)
         {
             this.part = part;
             hitCollider = collider;
-            targetGroup = collider.GetComponentInParent<ColliderGroup>() ?? part.colliderGroup;
+            targetGroup = part.colliderGroup;
+            sourceGroup = hand != null && hand.colliderGroup != null && hand.colliderGroup.data != null
+                ? hand.colliderGroup : null;
+            sourceCollider = hand != null ? hand.palmCollider : null;
             localPoint = part.transform.InverseTransformPoint(point);
             localNormal = part.transform.InverseTransformDirection(normal).normalized;
             localTangent = part.transform.InverseTransformDirection(tangent).normalized;
@@ -189,12 +213,19 @@ namespace YujiSoulDismantleNomad
             float triggerPressure, Transform caster)
         {
             if (stage <= projectedStage || triggerPressure < threshold) return true;
+            if (Time.time < nextRetryTime) return false;
             // If one stage fails, don't spam failed effects each frame. One retry per new
             // pressure step only if the previously missing effect later becomes available.
-            EffectData woundData = Catalog.GetData<EffectData>(effectId);
-            if (woundData == null)
-                woundData = Catalog.GetData<EffectData>("HitBladeDecalFlesh");
-            if (woundData == null || hitCollider == null || targetGroup == null) return false;
+            EffectData woundData = Catalog.GetData<EffectData>("HitBladeDecalFlesh");
+            if (woundData == null) woundData = Catalog.GetData<EffectData>(effectId);
+            if (woundData == null || hitCollider == null || targetGroup == null ||
+                targetGroup.data == null || targetGroup.collisionHandler == null ||
+                !targetGroup.collisionHandler.isRagdollPart)
+            {
+                ReportFailure("Missing wound catalog, surface collider, or initialized NPC ragdoll collider group.");
+                nextRetryTime = Time.time + 1f;
+                return false;
+            }
 
             Vector3 point = part.transform.TransformPoint(localPoint);
             Vector3 normal = part.transform.TransformDirection(localNormal).normalized;
@@ -209,6 +240,8 @@ namespace YujiSoulDismantleNomad
             damage.hitRagdollPart = part;
             CollisionInstance collision = new CollisionInstance(damage);
             collision.active = true;
+            collision.sourceCollider = sourceCollider;
+            collision.sourceColliderGroup = sourceGroup;
             collision.targetCollider = hitCollider;
             collision.targetColliderGroup = targetGroup;
             collision.contactPoint = point;
