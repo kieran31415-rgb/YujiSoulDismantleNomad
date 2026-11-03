@@ -1,8 +1,8 @@
 {
   "Name": "Yuji Soul Dismantle (Experimental)",
-  "Description": "Yuji Soul Dismantle grip and trigger dismemberment with native FleshSlash wounds.",
+  "Description": "Yuji Soul Dismantle: lethal decaps and validated native blade slash wounds at grab position.",
   "Author": "Personal Nomad port prototype",
-  "ModVersion": "0.3.0",
+  "ModVersion": "0.3.1",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
