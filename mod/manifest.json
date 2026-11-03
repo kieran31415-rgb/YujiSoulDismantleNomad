@@ -1,8 +1,8 @@
 {
   "Name": "Yuji Soul Dismantle (Experimental)",
-  "Description": "Independent first-stage Yuji Soul Dismantle. Hold cast and slash or touch an NPC.",
+  "Description": "Yuji Soul Dismantle: grip an NPC and modulate slash and dismemberment with analogue trigger",
   "Author": "Personal Nomad port prototype",
-  "ModVersion": "0.1.0",
+  "ModVersion": "0.2.0",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
