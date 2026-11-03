@@ -255,8 +255,41 @@ namespace YujiSoulDismantleNomad
                 EffectInstance effect = woundData.Spawn(
                     point, Quaternion.LookRotation(normal, tangent),
                     null, collision, true, targetGroup, true, intensity, 1f, null);
-                if (effect == null)
+                if (effect == null || effect.effects == null || effect.effects.Count == 0)
+                {
+                    ReportFailure("Vanilla sword wound created no effects. Trying FleshSlash-only data.");
+                    EffectData fallbackData = Catalog.GetData<EffectData>(effectId);
+                    if (fallbackData != null && fallbackData != woundData)
+                        effect = fallbackData.Spawn(point, Quaternion.LookRotation(normal, tangent),
+                            null, collision, true, targetGroup, true, intensity, 1f, null);
+                }
+
+                if (effect == null || effect.effects == null || effect.effects.Count == 0)
+                {
+                    ReportFailure("Neither sword wound variant spawned any effects.");
+                    nextRetryTime = Time.time + 1f;
                     return false;
+                }
+
+                int materialCount = 0, maskCount = 0, revealCount = 0;
+                foreach (Effect component in effect.effects)
+                {
+                    EffectReveal reveal = component as EffectReveal;
+                    if (reveal == null) continue;
+                    revealCount++;
+                    if (reveal.revealMaterialControllers != null)
+                        materialCount += reveal.revealMaterialControllers.Count;
+                    if (reveal.maskTexture != null) maskCount++;
+                }
+
+                if (revealCount == 0 || materialCount == 0 || maskCount == 0)
+                {
+                    ReportFailure("Wound not ready: revealEffects=" + revealCount +
+                        ", revealMaterials=" + materialCount + ", masks=" + maskCount +
+                        ", partRenderers=" + (part.renderers == null ? -1 : part.renderers.Count));
+                    nextRetryTime = Time.time + 1f;
+                    return false;
+                }
 
                 effect.SetCollider(hitCollider);
                 if (caster != null) effect.SetSource(caster);
@@ -264,14 +297,23 @@ namespace YujiSoulDismantleNomad
                 effect.SetIntensity(intensity);
                 effect.Play();
                 projectedStage = stage;
-                Debug.Log("[YujiSoulDismantleNomad] Native slash projected, stage " + stage);
+                Debug.Log("[YujiSoulDismantleNomad] Native sword slash projected, stage=" + stage +
+                    ", body materials=" + materialCount);
                 return true;
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("[YujiSoulDismantleNomad] Wound projection failed: " + ex);
+                ReportFailure("Wound projection exception: " + ex);
+                nextRetryTime = Time.time + 1f;
                 return false;
             }
+        }
+
+        private void ReportFailure(string reason)
+        {
+            if (loggedFailure) return;
+            loggedFailure = true;
+            Debug.LogWarning("[YujiSoulDismantleNomad] Native slash failed: " + reason);
         }
     }
 }
