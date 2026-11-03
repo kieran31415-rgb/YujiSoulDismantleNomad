@@ -4,24 +4,30 @@ using UnityEngine;
 
 namespace YujiSoulDismantleNomad
 {
-    /// <summary>Grab an NPC with grip, then deepen a cut using analogue trigger pressure.</summary>
+    /// <summary>
+    /// Grip an NPC. The cut is a real Blade & Sorcery Reveal wound using the same
+    /// FleshSlash mask as vanilla sword slashes, not a LineRenderer/overlay mesh.
+    /// Press the analogue trigger further to add progressively larger wound stamps.
+    /// Full pressure attempts the game's own permitted joint dismemberment.
+    /// </summary>
     public sealed class SoulDismantleSpell : SpellCastCharge
     {
         public float dismemberThreshold = 0.88f;
-        public float initialCutLength = 0.035f;
-        public float fullCutLength = 0.12f;
-        public float minCutWidth = 0.006f;
-        public float maxCutWidth = 0.013f;
+        public float secondWoundThreshold = 0.38f;
+        public float thirdWoundThreshold = 0.70f;
         public bool requireTriggerForCut = false;
+        public string woundEffectId = "YujiSoulDismantleSwordWound";
 
         private Handle currentHandle;
         private RagdollPart currentPart;
-        private SoulCutMark currentMark;
+        private NativeSwordWound currentWound;
         private bool severAttempted;
+        private bool warnedMissingEffect;
 
         public override void UpdateCaster()
         {
             base.UpdateCaster();
+
             RagdollHand hand = spellCaster == null ? null : spellCaster.ragdollHand;
             if (hand == null || hand.playerHand == null || hand.playerHand.controlHand == null)
             {
@@ -29,7 +35,6 @@ namespace YujiSoulDismantleNomad
                 return;
             }
 
-            // Unlike the old version, do not hit by hand proximity. Require a real grip.
             Handle handle = hand.grabbedHandle;
             HandleRagdoll ragdollHandle = handle as HandleRagdoll;
             RagdollPart part = ragdollHandle == null ? null : ragdollHandle.ragdollPart;
@@ -41,40 +46,61 @@ namespace YujiSoulDismantleNomad
                 return;
             }
 
-            // Analogue Quest controller trigger, separate from the grip control.
-            float trigger = Mathf.Clamp01(hand.playerHand.controlHand.useAxis);
+            float triggerPressure = Mathf.Clamp01(hand.playerHand.controlHand.useAxis);
             if (currentHandle != handle || currentPart != part)
             {
                 currentHandle = handle;
                 currentPart = part;
-                currentMark = null;
+                currentWound = null;
                 severAttempted = false;
             }
 
-            if (currentMark == null && (!requireTriggerForCut || trigger > 0.1f))
+            // Lazily locate the contact surface, once for each real grip.
+            if (currentWound == null && (!requireTriggerForCut || triggerPressure > 0.1f))
             {
-                Vector3 grab = hand.grip != null ? hand.grip.position : hand.transform.position;
-                Vector3 point, normal;
-                FindGrabSurface(part, grab, out point, out normal);
-                Vector3 tangent = Vector3.ProjectOnPlane(hand.transform.up, normal).normalized;
-                if (tangent.sqrMagnitude < 0.01f)
-                    tangent = Vector3.ProjectOnPlane(hand.transform.right, normal).normalized;
-                if (tangent.sqrMagnitude < 0.01f)
-                    tangent = Vector3.Cross(normal, Vector3.up).normalized;
+                Vector3 gripPoint = hand.grip != null
+                    ? hand.grip.position : hand.transform.position;
 
-                currentMark = SoulCutMark.Create(part, point, normal, tangent,
-                    initialCutLength, fullCutLength, minCutWidth, maxCutWidth);
-                Debug.Log("[YujiSoulDismantleNomad] Grip cut on " + part.name);
+                Vector3 surface, normal;
+                Collider contactCollider;
+                FindGrabSurface(part, gripPoint, out surface, out normal, out contactCollider);
+
+                if (contactCollider != null)
+                {
+                    Vector3 tangent = Vector3.ProjectOnPlane(hand.transform.up, normal).normalized;
+                    if (tangent.sqrMagnitude < 0.001f)
+                        tangent = Vector3.ProjectOnPlane(hand.transform.right, normal).normalized;
+                    if (tangent.sqrMagnitude < 0.001f)
+                        tangent = Vector3.Cross(normal, Vector3.up).normalized;
+
+                    currentWound = new NativeSwordWound(part, contactCollider, surface,
+                        normal, tangent, woundEffectId);
+                    Debug.Log("[YujiSoulDismantleNomad] Gripped NPC " + part.name);
+                }
             }
 
-            if (currentMark != null) currentMark.SetPressure(trigger);
+            if (currentWound != null)
+            {
+                // First is a thin nick. As pressure grows, reproject the same vanilla
+                // FleshSlash reveal-mask at larger intensities. No artificial line.
+                if (!currentWound.ApplyStage(0, requireTriggerForCut ? 0.10f : 0.0f,
+                    0.12f, triggerPressure, hand.transform) && !warnedMissingEffect)
+                {
+                    Debug.LogWarning("[YujiSoulDismantleNomad] Could not project native slash wound.");
+                    warnedMissingEffect = true;
+                }
+                currentWound.ApplyStage(1, secondWoundThreshold, 0.55f,
+                    triggerPressure, hand.transform);
+                currentWound.ApplyStage(2, thirdWoundThreshold, 1.0f,
+                    triggerPressure, hand.transform);
+            }
 
-            if (!severAttempted && trigger >= Mathf.Clamp01(dismemberThreshold))
+            if (!severAttempted && triggerPressure >= Mathf.Clamp01(dismemberThreshold))
             {
                 severAttempted = true;
                 if (!part.sliceAllowed)
                 {
-                    Debug.Log("[YujiSoulDismantleNomad] Body part cannot be severed; leave wound.");
+                    Debug.Log("[YujiSoulDismantleNomad] Part is not sliceable; wound stays.");
                     return;
                 }
                 try
@@ -84,38 +110,43 @@ namespace YujiSoulDismantleNomad
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogWarning("[YujiSoulDismantleNomad] Slice failed: " + ex);
+                    Debug.LogWarning("[YujiSoulDismantleNomad] Native slice failed: " + ex);
                 }
             }
         }
 
         private static void FindGrabSurface(RagdollPart part, Vector3 grab,
-            out Vector3 point, out Vector3 normal)
+            out Vector3 point, out Vector3 normal, out Collider bestCollider)
         {
             point = grab;
             normal = (grab - part.transform.position).normalized;
-            float best = float.MaxValue;
+            bestCollider = null;
+            float bestSquaredDistance = float.MaxValue;
             Collider[] colliders = part.GetComponentsInChildren<Collider>(true);
+
             foreach (Collider collider in colliders)
             {
                 if (collider == null || !collider.enabled || collider.isTrigger ||
                     collider.GetComponentInParent<RagdollPart>() != part) continue;
+
                 Vector3 nearest = collider.ClosestPoint(grab);
                 float distance = (nearest - grab).sqrMagnitude;
-                if (distance >= best) continue;
-                best = distance;
+                if (distance >= bestSquaredDistance) continue;
+                bestSquaredDistance = distance;
+                bestCollider = collider;
                 point = nearest;
-                Vector3 axis = nearest - collider.bounds.center;
-                if (axis.sqrMagnitude > 0.00001f) normal = axis.normalized;
+
+                Vector3 away = nearest - collider.bounds.center;
+                if (away.sqrMagnitude > 0.00001f) normal = away.normalized;
             }
-            if (normal.sqrMagnitude < 0.01f) normal = part.transform.forward;
+            if (normal.sqrMagnitude < 0.001f) normal = part.transform.forward;
         }
 
         private void ClearGrab()
         {
             currentHandle = null;
             currentPart = null;
-            currentMark = null; // Previous marks persist on the NPC after letting go.
+            currentWound = null;
             severAttempted = false;
         }
 
@@ -127,79 +158,87 @@ namespace YujiSoulDismantleNomad
     }
 
     /// <summary>
-    /// Small local-space visual slash attached to the grabbed ragdoll part.
-    /// This is not a mesh cut: true dismemberment uses the game's TrySlice at supported joints.
+    /// Projects the game's native sword-cut Reveal mask onto the actual character's
+    /// skin/outfit reveal materials. Each stage stamps once at the saved grab spot,
+    /// transformed with the ragdoll limb as it moves. No decals are supplied by us.
     /// </summary>
-    public sealed class SoulCutMark : MonoBehaviour
+    internal sealed class NativeSwordWound
     {
-        private LineRenderer line;
-        private Vector3 centre;
-        private Vector3 normal;
-        private Vector3 along;
-        private float initialLength, finalLength, initialWidth, finalWidth;
-        private Material material;
+        private readonly RagdollPart part;
+        private readonly Collider hitCollider;
+        private readonly ColliderGroup targetGroup;
+        private readonly Vector3 localPoint;
+        private readonly Vector3 localNormal;
+        private readonly Vector3 localTangent;
+        private readonly string effectId;
+        private int projectedStage = -1;
 
-        public static SoulCutMark Create(RagdollPart part, Vector3 point, Vector3 surfaceNormal,
-            Vector3 tangent, float smallLength, float largeLength, float smallWidth, float largeWidth)
+        public NativeSwordWound(RagdollPart part, Collider collider, Vector3 point,
+            Vector3 normal, Vector3 tangent, string effectId)
         {
-            GameObject obj = new GameObject("SoulDismantle_CutMark");
-            obj.transform.SetParent(part.transform, false);
-            SoulCutMark mark = obj.AddComponent<SoulCutMark>();
-            mark.centre = part.transform.InverseTransformPoint(point + surfaceNormal * 0.006f);
-            mark.normal = part.transform.InverseTransformDirection(surfaceNormal).normalized;
-            mark.along = part.transform.InverseTransformDirection(tangent).normalized;
-            mark.initialLength = Mathf.Max(0.01f, smallLength);
-            mark.finalLength = Mathf.Max(mark.initialLength, largeLength);
-            mark.initialWidth = Mathf.Max(0.002f, smallWidth);
-            mark.finalWidth = Mathf.Max(mark.initialWidth, largeWidth);
-            mark.Initialize();
-            mark.SetPressure(0f);
-            return mark;
+            this.part = part;
+            hitCollider = collider;
+            targetGroup = collider.GetComponentInParent<ColliderGroup>() ?? part.colliderGroup;
+            localPoint = part.transform.InverseTransformPoint(point);
+            localNormal = part.transform.InverseTransformDirection(normal).normalized;
+            localTangent = part.transform.InverseTransformDirection(tangent).normalized;
+            this.effectId = effectId;
         }
 
-        private void Initialize()
+        public bool ApplyStage(int stage, float threshold, float intensity,
+            float triggerPressure, Transform caster)
         {
-            line = gameObject.AddComponent<LineRenderer>();
-            line.useWorldSpace = false;
-            line.positionCount = 5;
-            line.numCapVertices = 3;
-            line.numCornerVertices = 2;
-            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            line.receiveShadows = false;
-            Color cutColour = new Color(0.34f, 0.015f, 0.02f, 1f);
-            line.startColor = cutColour;
-            line.endColor = cutColour;
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ??
-                            Shader.Find("Unlit/Color") ??
-                            Shader.Find("Sprites/Default") ??
-                            Shader.Find("Standard");
-            if (shader != null)
+            if (stage <= projectedStage || triggerPressure < threshold) return true;
+            // If one stage fails, don't spam failed effects each frame. One retry per new
+            // pressure step only if the previously missing effect later becomes available.
+            EffectData woundData = Catalog.GetData<EffectData>(effectId);
+            if (woundData == null)
+                woundData = Catalog.GetData<EffectData>("HitBladeDecalFlesh");
+            if (woundData == null || hitCollider == null || targetGroup == null) return false;
+
+            Vector3 point = part.transform.TransformPoint(localPoint);
+            Vector3 normal = part.transform.TransformDirection(localNormal).normalized;
+            Vector3 tangent = part.transform.TransformDirection(localTangent).normalized;
+            if (normal.sqrMagnitude < 0.001f || tangent.sqrMagnitude < 0.001f)
+                return false;
+
+            // Reveal effects need a slash collision context so the decal is projected
+            // onto the *target* ragdoll's material rather than drawn in world space.
+            DamageStruct damage = new DamageStruct(DamageType.Slash, 0f);
+            damage.active = true;
+            damage.hitRagdollPart = part;
+            CollisionInstance collision = new CollisionInstance(damage);
+            collision.active = true;
+            collision.targetCollider = hitCollider;
+            collision.targetColliderGroup = targetGroup;
+            collision.contactPoint = point;
+            collision.contactNormal = normal;
+            collision.impactVelocity = tangent * 2.5f;
+            collision.intensity = intensity;
+
+            try
             {
-                material = new Material(shader);
-                if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", cutColour);
-                if (material.HasProperty("_Color")) material.SetColor("_Color", cutColour);
-                line.sharedMaterial = material;
-            }
-        }
+                // This is the exact FleshSlash RevealMask used by vanilla sword damage.
+                EffectInstance effect = woundData.Spawn(
+                    point, Quaternion.LookRotation(normal, tangent),
+                    null, collision, true, targetGroup, true, intensity, 1f, null);
+                if (effect == null)
+                    return false;
 
-        public void SetPressure(float trigger)
-        {
-            if (line == null) return;
-            float p = Mathf.Clamp01(trigger);
-            float length = Mathf.Lerp(initialLength, finalLength, p);
-            line.widthMultiplier = Mathf.Lerp(initialWidth, finalWidth, p);
-            Vector3 sideways = Vector3.Cross(normal, along).normalized;
-            for (int i = 0; i < 5; i++)
+                effect.SetCollider(hitCollider);
+                if (caster != null) effect.SetSource(caster);
+                effect.SetTarget(part.transform);
+                effect.SetIntensity(intensity);
+                effect.Play();
+                projectedStage = stage;
+                Debug.Log("[YujiSoulDismantleNomad] Native slash projected, stage " + stage);
+                return true;
+            }
+            catch (Exception ex)
             {
-                float t = i / 4f - 0.5f;
-                float jag = i == 0 || i == 4 ? 0f : (i % 2 == 0 ? -0.06f : 0.075f);
-                line.SetPosition(i, centre + along * (t * length) + sideways * (jag * length));
+                Debug.LogWarning("[YujiSoulDismantleNomad] Wound projection failed: " + ex);
+                return false;
             }
-        }
-
-        private void OnDestroy()
-        {
-            if (material != null) Destroy(material);
         }
     }
 }
