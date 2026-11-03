@@ -4,7 +4,7 @@
   "saveFolder": "bas",
   "version": 0,
   "wheelDisplayName": "Soul Dismantle",
-  "castDescription": "Grip an NPC to make a real sword-slash wound; squeeze trigger for a deeper wound or a native limb slice.",
+  "castDescription": "Grip NPC: native sword wound; squeeze gradually to deepen; full trigger severs allowed parts and kills on decapitation.",
   "chargeEffectId": null,
   "readyEffectId": null,
   "readyMinorEffectId": "",
