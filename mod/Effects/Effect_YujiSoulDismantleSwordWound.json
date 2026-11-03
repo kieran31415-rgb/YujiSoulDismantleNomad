@@ -1,0 +1,75 @@
+{
+  "$type": "ThunderRoad.EffectData, ThunderRoad",
+  "id": "YujiSoulDismantleSwordWound",
+  "sensitiveContent": "None",
+  "sensitiveFilterBehaviour": "Discard",
+  "version": 0,
+  "groupId": "Blade",
+  "volumeDb": 0,
+  "modules": [
+    {
+      "$type": "ThunderRoad.EffectModuleReveal, ThunderRoad",
+      "maskTextureContainerAddress": "Bas.TextureContainer.RevealMask.FleshSlash",
+      "applyOn": "Target",
+      "typeFilter": "Default, Body, Outfit",
+      "depth": 0.25,
+      "minSize": 0.06,
+      "maxSize": 0.18,
+      "penetrationSize": 0.18,
+      "minChannelMultiplier": {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "w": 0
+      },
+      "maxChannelMultiplier": {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "w": 1
+      },
+      "penetrationChannelMultiplier": {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "w": 1
+      },
+      "offsetDistance": 0.1,
+      "allowItem": false,
+      "allowRagdollPart": true,
+      "revealData": [
+        {
+          "$type": "ThunderRoad.Reveal.RevealData, ThunderRoad.Reveal",
+          "blendOp": "Add",
+          "colorMask": "Blue, Red",
+          "delay": 0,
+          "overTime": 0,
+          "deltaMultiplier": 0,
+          "widthMultiplier": 1,
+          "heightMultiplier": 1,
+          "overTimeRenderTextureFormat": "ARGB32",
+          "generateMipMaps": false,
+          "swizzleAlphaRed": false,
+          "overTimeSwizzleColorMask": "Red"
+        }
+      ],
+      "mergeKey": "d38a4731",
+      "step": "Start",
+      "stepCustomId": null,
+      "loopCustomStep": false,
+      "platformFilter": "Windows, Android",
+      "sensitiveContent": "Blood",
+      "sensitiveFilterBehaviour": "Discard",
+      "damagerStateFilter": "Inactive, Active",
+      "damageTypeFilter": "Slash",
+      "penetrationFilter": "None, Pressure, Hit",
+      "reparentWithBreakable": true,
+      "imbuesFilterLogic": "AnyExcept",
+      "imbuesFilter": [],
+      "colliderGroupFilterLogic": "AnyExcept",
+      "colliderGroupsFilter": [],
+      "damagersFilterLogic": "AnyExcept",
+      "damagersFilter": []
+    }
+  ]
+}
