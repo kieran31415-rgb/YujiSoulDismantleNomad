@@ -13,3 +13,12 @@ foreach (var t in asm.MainModule.GetTypes().Where(t => selected.Contains(t.Name)
          Console.WriteLine("M "+m.ReturnType+" "+m.Name+"("+string.Join(", ",m.Parameters.Select(p=>p.ParameterType+" "+p.Name))+")");
     }
 }
+
+foreach(var tname in new []{"ThunderRoad.EffectInstance","ThunderRoad.EffectReveal","ThunderRoad.CollisionInstance"}) {
+var t=asm.MainModule.GetType(tname); if(t==null)continue;
+foreach(var m in t.Methods.Where(x=>(x.Name=="AddEffect" || x.Name=="Play" || x.Name=="TryPlayEffects" || x.Name=="Setup")&&x.HasBody)) {
+Console.WriteLine("IL_BEGIN "+tname+"."+m.Name+" "+string.Join(", ",m.Parameters.Select(p=>p.ParameterType+" "+p.Name)));
+foreach(var instr in m.Body.Instructions) Console.WriteLine("IL "+instr);
+Console.WriteLine("IL_END "+tname+"."+m.Name);
+}
+}
