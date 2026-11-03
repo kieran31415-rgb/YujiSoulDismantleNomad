@@ -1,0 +1,47 @@
+name: Build Midas Touch for Nomad (experimental)
+on:
+  push:
+    branches: [midas-touch]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Prepare supplied compile-time game references
+        run: |
+          python -m pip install --quiet gdown
+          python - <<'PY'
+          import gdown
+          from zipfile import ZipFile
+          from pathlib import Path
+          path = gdown.download(id="1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x", output="nomad-refs.zip", quiet=False)
+          if not path: raise RuntimeError("Reference package download failed")
+          names = ["ThunderRoad.dll","UnityEngine.dll","UnityEngine.CoreModule.dll",
+                   "UnityEngine.PhysicsModule.dll","Unity.Addressables.dll","Unity.ResourceManager.dll"]
+          with ZipFile(path) as z:
+              for name in names:
+                  matches = [n for n in z.namelist() if n.endswith("/references/" + name) or n == "references/" + name]
+                  if not matches: raise RuntimeError("Missing reference: " + name)
+                  target = Path("references") / name
+                  target.parent.mkdir(exist_ok=True)
+                  target.write_bytes(z.read(matches[0]))
+                  print("Ready", target)
+          PY
+      - name: Compile Midas Touch
+        run: dotnet build Midas/MidasTouchNomad.csproj -c Release
+      - name: Package Midas Touch
+        run: |
+          cd dist
+          zip -r MidasTouchNomad-UNTESTED.zip MidasTouchNomad
+      - name: Upload compiled test ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: MidasTouchNomad-COMPILED-UNTESTED
+          path: dist/MidasTouchNomad-UNTESTED.zip
+          if-no-files-found: error
