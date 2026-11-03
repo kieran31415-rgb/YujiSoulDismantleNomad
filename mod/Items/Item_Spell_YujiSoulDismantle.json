@@ -5,7 +5,7 @@
   "sensitiveFilterBehaviour": "Discard",
   "version": 4,
   "displayName": "Soul Dismantle",
-  "description": "Yuji-inspired contact slash.",
+  "description": "Grab an NPC to mark a cut; squeeze trigger to deepen or sever.",
   "author": "Personal Nomad prototype",
   "valueType": "Gold",
   "value": 0,
