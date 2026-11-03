@@ -1,0 +1,30 @@
+{
+  "$type": "ThunderRoad.ItemData, ThunderRoad",
+  "id": "SpellYujiSoulDismantleNomad",
+  "sensitiveContent": "None",
+  "sensitiveFilterBehaviour": "Discard",
+  "version": 4,
+  "displayName": "Soul Dismantle",
+  "description": "Yuji-inspired contact slash.",
+  "author": "Personal Nomad prototype",
+  "valueType": "Gold",
+  "value": 0,
+  "rewardValue": 0,
+  "tier": 0,
+  "flags": "Spinnable",
+  "levelRequired": 0,
+  "type": "Spell",
+  "iconEffectId": "SpellOrbGravity",
+  "pooledCount": 0,
+  "androidPooledCount": 0,
+  "mass": 1,
+  "drag": 1,
+  "angularDrag": 1,
+  "modules": [
+    {
+      "$type": "ThunderRoad.ItemModuleSpell, ThunderRoad",
+      "spellId": "YujiSoulDismantleNomad"
+    }
+  ],
+  "entityModules": []
+}
