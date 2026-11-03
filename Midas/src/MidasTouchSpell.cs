@@ -206,8 +206,9 @@ namespace MidasTouchNomad
             foreach (Renderer renderer in renderers)
             {
                 if (renderer == null || !renderer.enabled ||
-                    renderer is ParticleSystemRenderer || renderer is TrailRenderer ||
-                    renderer is LineRenderer || originals.ContainsKey(renderer)) continue;
+                    renderer.GetType().Name == "ParticleSystemRenderer" ||
+                    renderer is TrailRenderer || renderer is LineRenderer ||
+                    originals.ContainsKey(renderer)) continue;
 
                 Material[] before = renderer.sharedMaterials;
                 if (before == null || before.Length == 0) continue;
