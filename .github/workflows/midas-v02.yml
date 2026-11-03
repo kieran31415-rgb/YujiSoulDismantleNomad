@@ -1,0 +1,52 @@
+name: Build Midas Touch v0.2.0 for Nomad
+on:
+  push:
+    branches: [midas-v0.2.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Extract uploaded source snapshot
+        run: |
+          base64 -d MidasV02/source.tar.xz.b64 | tar -xJ -C MidasV02
+          test -f MidasV02/src/MidasTouchRuntime.cs
+          test -f MidasV02/mod/Containers/Container_PlayerEverything_Midas.json
+      - name: Download user-supplied reference assemblies
+        run: |
+          python -m pip install --quiet gdown
+          python - <<'PY'
+          import gdown
+          from zipfile import ZipFile
+          from pathlib import Path
+          path = gdown.download(id="1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x",output="nomad-refs.zip",quiet=False)
+          if not path: raise RuntimeError("Reference ZIP download failed")
+          names = ["ThunderRoad.dll","UnityEngine.dll","UnityEngine.CoreModule.dll",
+                   "UnityEngine.PhysicsModule.dll","Unity.Addressables.dll","Unity.ResourceManager.dll"]
+          with ZipFile(path) as z:
+              for name in names:
+                  matches = [n for n in z.namelist() if n.endswith("/references/"+name) or n=="references/"+name]
+                  if not matches: raise RuntimeError("Missing reference "+name)
+                  out = Path("MidasV02/references")/name
+                  out.parent.mkdir(exist_ok=True,parents=True)
+                  out.write_bytes(z.read(matches[0]))
+                  print("Ready:",name)
+          PY
+      - name: Compile supplied Midas v0.2.0
+        run: dotnet build MidasV02/MidasTouchNomad.csproj -c Release
+      - name: Package Quest mod
+        run: |
+          cd MidasV02/dist
+          zip -r MidasTouchNomad-v0.2.0-UNTESTED.zip MidasTouchNomad
+      - name: Upload compiled ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: MidasTouchNomad-v0.2.0-COMPILED-UNTESTED
+          path: MidasV02/dist/MidasTouchNomad-v0.2.0-UNTESTED.zip
+          if-no-files-found: error
