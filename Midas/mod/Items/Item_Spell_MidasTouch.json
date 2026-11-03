@@ -1,0 +1,35 @@
+{
+  "$type": "ThunderRoad.ItemData, ThunderRoad",
+  "id": "SpellMidasTouch",
+  "sensitiveContent": "None",
+  "sensitiveFilterBehaviour": "Discard",
+  "version": 4,
+  "displayName": "Midas Touch",
+  "description": "Touch anything and turn it to gold.",
+  "author": "Personal Midas addon",
+  "valueType": "Gold",
+  "value": 0,
+  "tier": 0,
+  "flags": "Spinnable",
+  "levelRequired": 0,
+  "type": "Spell",
+  "iconEffectId": "SpellOrbFire",
+  "prefabAddress": null,
+  "iconAddress": null,
+  "closeUpIconAddress": null,
+  "pooledCount": 0,
+  "androidPooledCount": 0,
+  "allowedStorage": 0,
+  "modules": [
+    {
+      "$type": "ThunderRoad.ItemModuleSpell, ThunderRoad",
+      "spellId": "MidasTouch"
+    }
+  ],
+  "colliderGroups": [],
+  "damagers": [],
+  "Interactables": [],
+  "effectHinges": [],
+  "whooshs": [],
+  "entityModules": []
+}
