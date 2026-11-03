@@ -38,6 +38,8 @@ jobs:
                   target.write_bytes(z.read(matches[0]))
                   print("Prepared:", target, target.stat().st_size, "bytes")
           PY
+      - name: Inspect wound and collision APIs
+        run: dotnet run --project Inspector/Inspector.csproj -c Release
       - name: Compile against supplied references
         run: dotnet build YujiSoulDismantleNomad.csproj -c Release
       - name: Package experimental Quest test ZIP
