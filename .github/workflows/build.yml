@@ -1,7 +1,7 @@
 name: Build Yuji Soul Dismantle experimental Nomad port
 on:
   push:
-    branches: [main]
+    branches: [main, yuji-grab-pressure]
   workflow_dispatch:
 permissions:
   contents: read
