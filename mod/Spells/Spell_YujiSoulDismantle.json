@@ -4,7 +4,7 @@
   "saveFolder": "bas",
   "version": 0,
   "wheelDisplayName": "Soul Dismantle",
-  "castDescription": "Grab an NPC with grip; a cut appears at the grab. Squeeze trigger gently to deepen it or fully to dismember sliceable limbs.",
+  "castDescription": "Grip an NPC to make a real sword-slash wound; squeeze trigger for a deeper wound or a native limb slice.",
   "chargeEffectId": null,
   "readyEffectId": null,
   "readyMinorEffectId": "",
@@ -26,9 +26,8 @@
   "costOverride": 0,
   "isDefaultSkill": true,
   "dismemberThreshold": 0.88,
-  "initialCutLength": 0.035,
-  "fullCutLength": 0.12,
-  "minCutWidth": 0.006,
-  "maxCutWidth": 0.013,
-  "requireTriggerForCut": false
+  "requireTriggerForCut": false,
+  "secondWoundThreshold": 0.38,
+  "thirdWoundThreshold": 0.7,
+  "woundEffectId": "YujiSoulDismantleSwordWound"
 }
