@@ -1,0 +1,52 @@
+name: Build Yuji Soul Dismantle experimental Nomad port
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Download supplied compile-time reference assemblies
+        run: |
+          python -m pip install --quiet gdown
+          python - <<'PY'
+          import gdown
+          fileid = "1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x"
+          output = "nomad-reference-package.zip"
+          path = gdown.download(id=fileid, output=output, quiet=False, fuzzy=True)
+          if not path:
+              raise RuntimeError("Google Drive download failed. Check that the supplied file is shared with anyone who has the link.")
+          PY
+          python - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          names = ("ThunderRoad.dll", "UnityEngine.dll", "UnityEngine.CoreModule.dll", "UnityEngine.PhysicsModule.dll")
+          with ZipFile("nomad-reference-package.zip") as z:
+              for name in names:
+                  matches = [p for p in z.namelist() if p.endswith("/references/" + name) or p == "references/" + name]
+                  if not matches:
+                      raise RuntimeError("Supplied ZIP is missing reference: " + name)
+                  target = Path("references") / name
+                  target.parent.mkdir(exist_ok=True)
+                  target.write_bytes(z.read(matches[0]))
+                  print("Prepared:", target, target.stat().st_size, "bytes")
+          PY
+      - name: Compile against supplied references
+        run: dotnet build YujiSoulDismantleNomad.csproj -c Release
+      - name: Package experimental Quest test ZIP
+        run: |
+          cd dist
+          zip -r YujiSoulDismantleNomad-UNTESTED.zip YujiSoulDismantleNomad
+      - name: Upload Quest test ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: YujiSoulDismantleNomad-COMPILED-UNTESTED
+          path: dist/YujiSoulDismantleNomad-UNTESTED.zip
+          if-no-files-found: error
