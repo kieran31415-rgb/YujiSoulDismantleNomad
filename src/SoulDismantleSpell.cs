@@ -277,8 +277,16 @@ namespace YujiSoulDismantleNomad
                     EffectReveal reveal = component as EffectReveal;
                     if (reveal == null) continue;
                     revealCount++;
-                    if (reveal.revealMaterialControllers != null)
-                        materialCount += reveal.revealMaterialControllers.Count;
+                    // Read controller count through reflection: the supplied reference pack
+                    // doesn't include ThunderRoad.Reveal.dll at compile time.
+                    try
+                    {
+                        var controllerField = typeof(EffectReveal).GetField("revealMaterialControllers");
+                        var controllers = controllerField == null ? null
+                            : controllerField.GetValue(reveal) as System.Collections.ICollection;
+                        if (controllers != null) materialCount += controllers.Count;
+                    }
+                    catch (Exception) { }
                     if (reveal.maskTexture != null) maskCount++;
                 }
 
