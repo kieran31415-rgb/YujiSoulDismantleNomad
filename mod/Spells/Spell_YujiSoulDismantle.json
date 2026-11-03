@@ -4,7 +4,7 @@
   "saveFolder": "bas",
   "version": 0,
   "wheelDisplayName": "Soul Dismantle",
-  "castDescription": "Hold cast and slash target with casting hand.",
+  "castDescription": "Grab an NPC with grip; a cut appears at the grab. Squeeze trigger gently to deepen it or fully to dismember sliceable limbs.",
   "chargeEffectId": null,
   "readyEffectId": null,
   "readyMinorEffectId": "",
@@ -25,7 +25,10 @@
   "hideInSkillMenu": false,
   "costOverride": 0,
   "isDefaultSkill": true,
-  "contactRadius": 0.21,
-  "scanInterval": 0.04,
-  "hitCooldown": 0.2
+  "dismemberThreshold": 0.88,
+  "initialCutLength": 0.035,
+  "fullCutLength": 0.12,
+  "minCutWidth": 0.006,
+  "maxCutWidth": 0.013,
+  "requireTriggerForCut": false
 }
