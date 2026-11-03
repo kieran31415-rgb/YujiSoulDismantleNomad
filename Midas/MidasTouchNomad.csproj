@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup>
+  <TargetFramework>net472</TargetFramework>
+  <AssemblyName>MidasTouchNomad</AssemblyName>
+  <RootNamespace>MidasTouchNomad</RootNamespace>
+  <LangVersion>9.0</LangVersion>
+  <Nullable>disable</Nullable>
+  <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  <DebugType>none</DebugType>
+  <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+</PropertyGroup>
+<ItemGroup>
+  <Compile Include="src/MidasTouchSpell.cs" />
+  <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+</ItemGroup>
+<ItemGroup>
+  <Reference Include="ThunderRoad"><HintPath>../references/ThunderRoad.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine"><HintPath>../references/UnityEngine.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine.CoreModule"><HintPath>../references/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="UnityEngine.PhysicsModule"><HintPath>../references/UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="Unity.Addressables"><HintPath>../references/Unity.Addressables.dll</HintPath><Private>false</Private></Reference>
+  <Reference Include="Unity.ResourceManager"><HintPath>../references/Unity.ResourceManager.dll</HintPath><Private>false</Private></Reference>
+</ItemGroup>
+<ItemGroup>
+  <ModContent Include="mod/**/*" />
+</ItemGroup>
+<Target Name="PrepareNomadModFolder" AfterTargets="Build">
+  <MakeDir Directories="$(MSBuildProjectDirectory)/../dist/MidasTouchNomad" />
+  <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(MSBuildProjectDirectory)/../dist/MidasTouchNomad" />
+  <Copy SourceFiles="@(ModContent)"
+    DestinationFiles="@(ModContent->'$(MSBuildProjectDirectory)/../dist/MidasTouchNomad/%(RecursiveDir)%(Filename)%(Extension)')" />
+</Target>
+</Project>
