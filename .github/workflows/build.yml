@@ -20,7 +20,7 @@ jobs:
           import gdown
           fileid = "1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x"
           output = "nomad-reference-package.zip"
-          path = gdown.download(id=fileid, output=output, quiet=False, fuzzy=True)
+          path = gdown.download(id=fileid, output=output, quiet=False)
           if not path:
               raise RuntimeError("Google Drive download failed. Check that the supplied file is shared with anyone who has the link.")
           PY
