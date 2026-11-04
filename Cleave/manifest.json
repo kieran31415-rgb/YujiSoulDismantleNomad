@@ -1,8 +1,8 @@
 {
-  "Name": "Cleave 1.6",
-  "Description": "Cleave 1.5.2 native sword wounds with a smaller, fade-synced knife icon, straight 150%-length black/white slashes, and slightly open casting-hand pose. Magnetic grip, adhesion haptic and Zandatsu remain.",
+  "Name": "Cleave 1.7",
+  "Description": "Shrine-inspired long tapered black-white slashes, animated 0.34s Minor/0.42s Strong inward retreat; preserves native sword wounds, magnetic grip and Zandatsu.",
   "Author": "Private Cleave test; Zandatsu by StainlessHalo",
-  "ModVersion": "1.6.0",
+  "ModVersion": "1.7.0",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
