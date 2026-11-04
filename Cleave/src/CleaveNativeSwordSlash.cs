@@ -147,8 +147,19 @@ namespace CleaveNomad
                         false, out effect) && effect != null)
                     {
                         effect.source = hit.creature;
+                        bool includesNativeReveal = false;
+                        // A native hit can produce ONLY a sound or sparks.
+                        // Suppress our red wound fallback exclusively when
+                        // the game's real wound/reveal effect was spawned.
+                        if (effect.effects != null)
+                            foreach (Effect component in effect.effects)
+                                if (component is EffectReveal)
+                                {
+                                    includesNativeReveal = true;
+                                    break;
+                                }
                         effect.Play();
-                        hit.nativeWoundEffect = true;
+                        hit.nativeWoundEffect = includesNativeReveal;
                         nativeEffectsPlayed++;
                     }
                     else
