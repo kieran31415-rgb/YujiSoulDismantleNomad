@@ -191,7 +191,9 @@ namespace CleaveNomad
             child.transform.localRotation = Quaternion.identity;
             child.transform.localScale = new Vector3(length, width, 1f);
             child.AddComponent<MeshFilter>().sharedMesh = mesh;
-            return child.AddComponent<MeshRenderer>().sharedMaterial = material;
+            MeshRenderer renderer = child.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            return renderer;
         }
 
         public override void ScriptUpdate()
