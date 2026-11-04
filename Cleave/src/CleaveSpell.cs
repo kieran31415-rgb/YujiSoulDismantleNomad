@@ -673,10 +673,10 @@ namespace CleaveNomad
 
         public void Release()
         {
-            if (ownsPose && hand && hand.poser)
+            if (ownsPose && hand && hand.poser && !hand.grabbedHandle)
             {
-                // Never remove a native grip pose. If a grab took over,
-                // the game owns posing; otherwise release our own blend.
+                // If a native grip took over, its pose supersedes ours.
+                // Do NOT reset the game's own grab pose while held.
                 try { hand.poser.ResetTargetPose(); }
                 catch (Exception exception)
                 {
