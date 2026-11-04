@@ -5,7 +5,7 @@
   "sensitiveFilterBehaviour": "Discard",
   "version": 4,
   "displayName": "Cleave",
-  "description": "Select Cleave for gentle body adhesion; full trigger cuts only when adhered or grabbing an NPC. No charge pose.",
+  "description": "Collisionless gentle palm following while selected; full squeeze cuts only with adhesion or a real NPC grab.",
   "author": "Private Cleave test",
   "valueType": "Gold",
   "value": 0,
