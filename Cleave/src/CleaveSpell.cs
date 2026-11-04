@@ -217,6 +217,7 @@ namespace CleaveNomad
             // Zandatsu and its successful-release logic are untouched.
             minor.minorPressureThreshold = Mathf.Clamp(minorPressureThreshold, 0.05f, 0.50f);
             minor.strongPressureThreshold = fullPressureThreshold;
+            minor.reenablePressure = rearmPressureThreshold;
             minor.slashIntervalSeconds = minorInterval;
             minor.damagePerHit = minorDamage;
             minor.staggerSeconds = minorStaggerSeconds;
