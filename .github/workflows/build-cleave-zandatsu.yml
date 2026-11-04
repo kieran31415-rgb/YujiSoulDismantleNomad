@@ -60,6 +60,7 @@ jobs:
           python3 Cleave/scripts/check_v1.py
           python3 Cleave/scripts/check_v11.py
           python3 Cleave/scripts/check_v12.py
+          python3 Cleave/scripts/check_v13.py
 
       - name: Compile Zandatsu 0.7.0 with Cleave bridge
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
