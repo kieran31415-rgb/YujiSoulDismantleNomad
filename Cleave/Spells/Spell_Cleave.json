@@ -3,8 +3,8 @@
   "id": "CleaveNomad",
   "saveFolder": "bas",
   "version": 0,
-  "wheelDisplayName": "Cleave V.1",
-  "castDescription": "Cleave V.1 — magnetic contact; Strong Cleave at 85% trigger, Heavy Slash on successful cut.",
+  "wheelDisplayName": "Cleave 1.1",
+  "castDescription": "Hold 20-97% trigger for repeated Minor Cleaves; full squeeze 98% Strong Cleave; pull away to detach.",
   "chargeEffectId": null,
   "readyEffectId": null,
   "readyMinorEffectId": null,
@@ -25,7 +25,7 @@
   "hideInSkillMenu": false,
   "costOverride": 0,
   "isDefaultSkill": true,
-  "fullPressureThreshold": 0.85,
+  "fullPressureThreshold": 0.98,
   "rearmPressureThreshold": 0.75,
   "minFullCutInterval": 0.45,
   "searchRadius": 0.3,
@@ -46,5 +46,9 @@
   "maxTipPalmDistance": 0.17,
   "pullAwayNormalDistance": 0.165,
   "maximumSnapStep": 0.09,
-  "reattachmentLockout": 0.18
+  "reattachmentLockout": 0.18,
+  "minorPressureThreshold": 0.2,
+  "minorInterval": 0.285,
+  "minorDamage": 3,
+  "minorStaggerSeconds": 0.36
 }
