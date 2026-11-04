@@ -1,8 +1,8 @@
 {
-  "Name": "Cleave (magnetic grip experiment)",
-  "Description": "Passive magnetic contact with NPC body surfaces, 85% strong cut on attachment and release after successful slicing.",
+  "Name": "Cleave V.1",
+  "Description": "Cleave V.1: v0.6 magnetic grip and wrist-controlled slicing, with Heavy Slash audio and Sukuna's knife spell-wheel artwork.",
   "Author": "Private Cleave test; Zandatsu by StainlessHalo",
-  "ModVersion": "0.6.0",
+  "ModVersion": "1.0.0",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
