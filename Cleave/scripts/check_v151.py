@@ -9,8 +9,8 @@ haptic=Path("Cleave/src/CleaveAdhesionHaptics.cs").read_text()
 j=json.loads(Path("Cleave/Spells/Spell_Cleave.json").read_text())
 meta=json.loads(Path("Cleave/manifest.json").read_text())
 
-assert meta["Name"] in ("Cleave 1.5.1", "Cleave 1.5.2", "Cleave 1.6")
-assert meta["ModVersion"] in ("1.5.1", "1.5.2", "1.6.0")
+assert meta["Name"] in ("Cleave 1.5.1", "Cleave 1.5.2", "Cleave 1.6", "Cleave 1.7")
+assert meta["ModVersion"] in ("1.5.1", "1.5.2", "1.6.0", "1.7.0")
 assert j["adhesionHapticIntensity"] == .20
 assert j["adhesionHapticCooldown"] == .30
 assert j["fullPressureThreshold"] == .98
