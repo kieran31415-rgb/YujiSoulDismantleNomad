@@ -1,7 +1,7 @@
 name: Compile Cleave + Zandatsu experiment
 on:
   push:
-    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion, cleave-v0.5-soft-contact, cleave-v0.6-magnetic-grip, cleave-v1-cosmetics, cleave-v1.1-minor, cleave-v1.2-bleeding, cleave-v1.3-slash-visuals, cleave-v1.3.1-audit-fixes, cleave-v1.4-skin-wounds, cleave-v1.5-native-sword-slashes, cleave-v1.5.1-adhesion-haptics]
+    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion, cleave-v0.5-soft-contact, cleave-v0.6-magnetic-grip, cleave-v1-cosmetics, cleave-v1.1-minor, cleave-v1.2-bleeding, cleave-v1.3-slash-visuals, cleave-v1.3.1-audit-fixes, cleave-v1.4-skin-wounds, cleave-v1.5-native-sword-slashes, cleave-v1.5.1-adhesion-haptics, cleave-v1.5.2-native-only]
   workflow_dispatch:
 
 permissions:
@@ -56,15 +56,12 @@ jobs:
 
       - name: Verify unchanged v0.6 mechanics and V.1 cosmetic hook
         run: |
+          # Historical 1.1–1.5 blood/wound tests are archived and no longer
+          # appropriate: 1.5.2 deliberately DELETES synthetic blood effects.
           python3 Cleave/scripts/check_v06.py
           python3 Cleave/scripts/check_v1.py
-          python3 Cleave/scripts/check_v11.py
-          python3 Cleave/scripts/check_v12.py
-          python3 Cleave/scripts/check_v13.py
-          python3 Cleave/scripts/check_v131.py
-          python3 Cleave/scripts/check_v14.py
-          python3 Cleave/scripts/check_v15.py
           python3 Cleave/scripts/check_v151.py
+          python3 Cleave/scripts/check_v152.py
 
       - name: Compile Zandatsu 0.7.0 with Cleave bridge
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
