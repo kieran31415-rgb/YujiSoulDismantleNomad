@@ -43,6 +43,11 @@ namespace CleaveNomad
         public float maximumSnapStep = 0.09f;
         public float maximumPalmAlignDegrees = 4.5f;
         public float adhesionSettleSeconds = 0.04f;
+
+        // A single subtle tick when magnetic adhesion first catches an NPC.
+        // Set intensity to 0 to disable. Never triggered by an ordinary grab.
+        public float adhesionHapticIntensity = 0.20f;
+        public float adhesionHapticCooldown = 0.30f;
         public float reattachmentLockout = 0.18f;
 
         public string adhesiveHandPoseId = "GrappleLimb";
@@ -74,6 +79,8 @@ namespace CleaveNomad
         private RagdollHand activeHand;
         private CleavePalmFollower follower;
         private CleaveMinor minor = new CleaveMinor();
+        private readonly CleaveAdhesionHaptics adhesionHaptics =
+            new CleaveAdhesionHaptics();
         private bool axesCalibrated;
         private CleaveSelectionDriver selectionDriver;
         private int lastTickFrame = -1;
@@ -206,6 +213,11 @@ namespace CleaveNomad
                         {
                             contact = found;
                             hasContact = true;
+                            // Call only on the successful attachment edge,
+                            // not on every frame of continued contact.
+                            adhesionHaptics.OnAttached(hand,
+                                adhesionHapticIntensity,
+                                adhesionHapticCooldown);
                             Debug.Log("[Cleave v0.6] Magnetic contact: " + found.part.name);
                         }
                     }
@@ -460,6 +472,7 @@ namespace CleaveNomad
             lastTickFrame = -1;
             armed = true;
             minor.Reset();
+            adhesionHaptics.Reset();
             nextScan = 0f;
             nextFullCut = 0f;
             reattachAfter = 0f;
