@@ -1,8 +1,8 @@
 {
-  "Name": "Cleave 1.1",
-  "Description": "Cleave V.1 mechanics, plus repeatable Minor Cleave (20-97%) with native slash damage and renewing hit-stun; full Strong Cleave at 98%.",
+  "Name": "Cleave 1.2",
+  "Description": "Cleave 1.1 Minor/Strong Cleave plus independent contact-projected lasting wounds and capped minor bleeding.",
   "Author": "Private Cleave test; Zandatsu by StainlessHalo",
-  "ModVersion": "1.1.0",
+  "ModVersion": "1.2.0",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
