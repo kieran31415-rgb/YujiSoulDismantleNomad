@@ -1,7 +1,7 @@
 name: Compile Cleave + Zandatsu experiment
 on:
   push:
-    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion, cleave-v0.5-soft-contact, cleave-v0.6-magnetic-grip, cleave-v1-cosmetics, cleave-v1.1-minor, cleave-v1.2-bleeding, cleave-v1.3-slash-visuals]
+    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion, cleave-v0.5-soft-contact, cleave-v0.6-magnetic-grip, cleave-v1-cosmetics, cleave-v1.1-minor, cleave-v1.2-bleeding, cleave-v1.3-slash-visuals, cleave-v1.3.1-audit-fixes]
   workflow_dispatch:
 
 permissions:
@@ -61,6 +61,7 @@ jobs:
           python3 Cleave/scripts/check_v11.py
           python3 Cleave/scripts/check_v12.py
           python3 Cleave/scripts/check_v13.py
+          python3 Cleave/scripts/check_v131.py
 
       - name: Compile Zandatsu 0.7.0 with Cleave bridge
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
