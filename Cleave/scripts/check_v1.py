@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Cleave V.1 cosmetic-only guardrails; separate from Quest runtime testing."""
+import json
+from pathlib import Path
+old = Path("Cleave/src/CleaveSpell.cs").read_text()
+new = Path("Cleave/src/CleaveV1Cosmetics.cs").read_text()
+item = json.loads(Path("Cleave/Items/Item_Spell_Cleave.json").read_text())
+spell = json.loads(Path("Cleave/Spells/Spell_Cleave.json").read_text())
+manifest = json.loads(Path("Cleave/manifest.json").read_text())
+
+assert manifest["Name"] == "Cleave V.1"
+assert manifest["ModVersion"] == "1.0.0"
+assert spell["wheelDisplayName"] == item["displayName"] == "Cleave V.1"
+assert spell["id"] == "CleaveNomad" and item["id"] == "SpellCleaveNomad"
+assert spell["fullPressureThreshold"] == .85
+assert spell["rearmPressureThreshold"] == .75
+assert old.count("CleaveV1Cosmetics.PlayCut(cut.position);") == 1
+assert old.index("if (!queued) return;") < old.index("CleaveV1Cosmetics.PlayCut(cut.position);")
+assert "DropContact();" in old
+for term in (
+ "class CleaveV1Cosmetics : ThunderScript",
+ "override void ScriptLoaded(ModManager.ModData modData)",
+ "override void ScriptUpdate()",
+ "override void ScriptUnload()",
+ "AudioSource.PlayClipAtPoint",
+ "TryGetCutSurface",
+ "AudioClip.Create",
+ "LoadAudio(Path.Combine(root, \"Sounds\", \"heavy-slash.wav\"))",
+ "LoadIcon(Path.Combine(root, \"Icons\", \"cleave-knife.png\"))",
+ "FindObjectsOfType<WheelMenuSpell>()",
+ "linkedId == \"SpellCleaveNomad\"",
+ "iconMaterial.mainTexture = knifeTexture",
+ "iconMaterial.renderQueue = 4000",
+ "CleaveV1KnifeWheelIcon",
+):
+ if term == "TryGetCutSurface":
+  assert term in old
+ else: assert term in new, "Missing cosmetic: " + term
+assert "UnGrab(" not in new and "IgnoreCollision(" not in new
+assert spell["iconEffectId"] == "SpellOrbGravity"
+assert item["iconEffectId"] == "SpellOrbGravity"
+print("Cleave V.1 preflight: PASS (icon is runtime overlay, not an addressable)")
