@@ -3,8 +3,8 @@
   "id": "CleaveNomad",
   "saveFolder": "bas",
   "version": 0,
-  "wheelDisplayName": "Cleave 1.5",
-  "castDescription": "Minor Cleave creates sword-style body-part slashes with bleeding; full squeeze retains Strong Cleave.",
+  "wheelDisplayName": "Cleave 1.5.1",
+  "castDescription": "Gentle haptic when your hand magnetically attaches. 20-97% Minor Cleave, full-squeeze Strong Cleave.",
   "chargeEffectId": null,
   "readyEffectId": null,
   "readyMinorEffectId": null,
@@ -50,5 +50,7 @@
   "minorPressureThreshold": 0.2,
   "minorInterval": 0.285,
   "minorDamage": 3,
-  "minorStaggerSeconds": 0.36
+  "minorStaggerSeconds": 0.36,
+  "adhesionHapticIntensity": 0.2,
+  "adhesionHapticCooldown": 0.3
 }
