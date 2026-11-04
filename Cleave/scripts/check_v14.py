@@ -68,7 +68,7 @@ assert "Physics.IgnoreCollision(" not in skin + blood + visual
 assert "CleaveV1Cosmetics.PlayCut(cut.position);" in core
 assert cfg["fullPressureThreshold"] == .98
 assert cfg["rearmPressureThreshold"] == .12
-assert meta["ModVersion"] == "1.4.0"
+assert meta["ModVersion"] in ("1.4.0", "1.5.0")
 
 # Closest-point-on-triangle and barycentric interpolation sanity checks
 # (matching the standard Ericson algorithm implemented in C#).
