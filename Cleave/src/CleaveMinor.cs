@@ -167,10 +167,11 @@ namespace CleaveNomad
             {
                 // This existing game module handles genuine stagger/recovery.
                 // Repeated hits renew its window without throwing the NPC.
-                if (!creature.isKilled && creature.brain != null)
+                if (!creature.isKilled && creature.brain != null &&
+                    creature.brain.instance != null)
                 {
                     BrainModuleHitReaction reaction =
-                        creature.brain.GetModule<BrainModuleHitReaction>();
+                        creature.brain.instance.GetModule<BrainModuleHitReaction>(false);
                     if (reaction != null)
                         reaction.SetStagger(Mathf.Clamp(staggerSeconds, 0.20f, 0.8f));
                 }
