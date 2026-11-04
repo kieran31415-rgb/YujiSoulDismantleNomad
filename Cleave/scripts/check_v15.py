@@ -11,7 +11,7 @@ blood=Path("Cleave/src/CleaveBloodWounds.cs").read_text()
 native=Path("Cleave/src/CleaveNativeSwordSlash.cs").read_text()
 meta=json.loads(Path("Cleave/manifest.json").read_text())
 config=json.loads(Path("Cleave/Spells/Spell_Cleave.json").read_text())
-assert meta["ModVersion"] == "1.5.0"
+assert meta["ModVersion"] in ("1.5.0", "1.5.1")
 assert config["fullPressureThreshold"] == .98
 assert config["rearmPressureThreshold"] == .12
 assert 'public bool nativeWoundEffect;' in minor
