@@ -1,0 +1,27 @@
+{
+  "$type": "ThunderRoad.ItemData, ThunderRoad",
+  "id": "SpellCleaveNomad",
+  "sensitiveContent": "None",
+  "sensitiveFilterBehaviour": "Discard",
+  "version": 4,
+  "displayName": "Cleave",
+  "description": "Experimental full-pressure contact slicing using Zandatsu.",
+  "author": "Private Cleave test",
+  "valueType": "Gold",
+  "value": 0,
+  "rewardValue": 0,
+  "tier": 0,
+  "flags": "Spinnable",
+  "levelRequired": 0,
+  "type": "Spell",
+  "iconEffectId": "SpellOrbGravity",
+  "pooledCount": 0,
+  "androidPooledCount": 0,
+  "mass": 1,
+  "drag": 1,
+  "angularDrag": 1,
+  "modules": [
+    {"$type": "ThunderRoad.ItemModuleSpell, ThunderRoad", "spellId": "CleaveNomad"}
+  ],
+  "entityModules": []
+}
