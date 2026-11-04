@@ -1,7 +1,7 @@
 name: Compile Cleave + Zandatsu experiment
 on:
   push:
-    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion, cleave-v0.5-soft-contact, cleave-v0.6-magnetic-grip]
+    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion, cleave-v0.5-soft-contact, cleave-v0.6-magnetic-grip, cleave-v1-cosmetics]
   workflow_dispatch:
 
 permissions:
@@ -54,8 +54,10 @@ jobs:
                   print('Reference ready:', name)
           PY
 
-      - name: Verify v0.6 magnetic grip, native grabbing, trigger and release invariants
-        run: python3 Cleave/scripts/check_v06.py
+      - name: Verify unchanged v0.6 mechanics and V.1 cosmetic hook
+        run: |
+          python3 Cleave/scripts/check_v06.py
+          python3 Cleave/scripts/check_v1.py
 
       - name: Compile Zandatsu 0.7.0 with Cleave bridge
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
@@ -91,8 +93,9 @@ jobs:
           shutil.copy2('Cleave/manifest.json', cdir / 'manifest.json') if cdir.exists() else cdir.mkdir(exist_ok=True)
           shutil.copy2('Cleave/manifest.json', cdir / 'manifest.json')
           shutil.copy2(cdll, cdir / 'CleaveNomad.dll')
-          for sub in ('Spells', 'Items'):
-              shutil.copytree(Path('Cleave') / sub, cdir / sub, dirs_exist_ok=True)
+          for sub in ('Spells', 'Items', 'Sounds', 'Icons'):
+              if (Path('Cleave') / sub).exists():
+                  shutil.copytree(Path('Cleave') / sub, cdir / sub, dirs_exist_ok=True)
 
           for folder in (zdir, cdir):
               out = dist / (folder.name + '-COMPILED-NOT-QUEST-TESTED.zip')
