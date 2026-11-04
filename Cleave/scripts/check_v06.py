@@ -83,5 +83,5 @@ assert cfg["adhesionSettleSeconds"] <= .05
 assert cfg["openHandPoseId"] is None and cfg["closeHandPoseId"] is None
 assert cfg["chargeEffectId"] is None and cfg["fingerEffectId"] is None
 assert cfg["allowGripCast"] is False
-assert manifest["ModVersion"] in ("0.6.0", "1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.3.1", "1.4.0", "1.5.0", "1.5.1", "1.5.2", "1.6.0", "1.7.0", "1.8.0")
+assert manifest["ModVersion"] in ("0.6.0", "1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.3.1", "1.4.0", "1.5.0", "1.5.1", "1.5.2", "1.6.0", "1.7.0", "1.8.0", "1.9.0")
 print("Cleave v0.6 magnetic-grip preflight: PASS")
