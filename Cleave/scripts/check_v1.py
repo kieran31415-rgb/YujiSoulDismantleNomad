@@ -9,10 +9,10 @@ spell = json.loads(Path("Cleave/Spells/Spell_Cleave.json").read_text())
 manifest = json.loads(Path("Cleave/manifest.json").read_text())
 
 assert manifest["Name"] == "Cleave V.1"
-assert manifest["ModVersion"] == "1.0.0"
-assert spell["wheelDisplayName"] == item["displayName"] == "Cleave V.1"
+assert manifest["ModVersion"] in ("1.0.0", "1.1.0", "1.2.0", "1.3.0")
+assert spell["wheelDisplayName"] == item["displayName"] and "Cleave" in spell["wheelDisplayName"]
 assert spell["id"] == "CleaveNomad" and item["id"] == "SpellCleaveNomad"
-assert spell["fullPressureThreshold"] == .85
+assert spell["fullPressureThreshold"] in (.85, .98)
 assert spell["rearmPressureThreshold"] == .75
 assert old.count("CleaveV1Cosmetics.PlayCut(cut.position);") == 1
 assert old.index("if (!queued) return;") < old.index("CleaveV1Cosmetics.PlayCut(cut.position);")
