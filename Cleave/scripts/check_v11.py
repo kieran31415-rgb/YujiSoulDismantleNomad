@@ -6,7 +6,7 @@ s=Path("Cleave/src/CleaveSpell.cs").read_text()
 m=Path("Cleave/src/CleaveMinor.cs").read_text()
 cfg=json.loads(Path("Cleave/Spells/Spell_Cleave.json").read_text())
 assert cfg["fullPressureThreshold"] == .98
-assert cfg["rearmPressureThreshold"] == .75
+assert cfg["rearmPressureThreshold"] == .12
 assert cfg["minorPressureThreshold"] == .20
 assert cfg["minorInterval"] == .285
 assert 'minor.ObservePressure(pressure);' in s
