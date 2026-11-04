@@ -563,12 +563,10 @@ namespace CleaveNomad
     }
 
     /// <summary>
-    /// Soft no-grab attachment: a tracked-controller-controlled hand is
-    /// encouraged to follow the moving body surface without making a game
-    /// Handle grab, constraining the wrist's roll, or moving the NPC.
-    /// A gentle positional assist supplements forces when the game's own
-    /// player-hand controller outcompetes the spring (the v0.3 problem).
-    /// The game's GrappleLimb hand pose is blended partially and per-finger.
+    /// Collisionless hand surface follower. No AddForce/AddTorque; the
+    /// controller remains authoritative and a very small rigidbody position
+    /// adjustment follows a moving NPC body point. Native grabbedHandle
+    /// always wins. Existing five-finger GrappleLimb blend remains.
     /// </summary>
     public sealed class CleavePalmFollower : MonoBehaviour
     {
@@ -582,8 +580,9 @@ namespace CleaveNomad
         private Vector3 localNormal;
         private Vector3 controllerPalmOffset;
         private float releaseDistance, surfaceGap;
-        private float normalSpring, tangentSpring, damping, maximumForce, flattenTorque;
-        private float positionNudge, maxPalmDeviation, settleTime;
+        private CleavePalmCollisionGuard collisionGuard;
+        private float positionNudge, maxPalmDeviation, maximumAlignDegrees, settleTime;
+        private float armDistance, approachFade;
         private float limbCurl, flatCurl, maximumCurl;
         private float contactStarted, lastContactRefresh, lastTrackedGap, lastPhysicalGap;
         private bool active, ownsPose, poseAvailable, poseMissingLogged;
@@ -595,6 +594,7 @@ namespace CleaveNomad
             get
             {
                 return active && poseAvailable && hand && hand.playerHand &&
+                    collisionGuard && collisionGuard.Protecting(hand, target) &&
                     !hand.grabbedHandle && target && targetCollider &&
                     Time.time - lastContactRefresh < 0.14f &&
                     Time.time - contactStarted >= settleTime &&
@@ -606,8 +606,8 @@ namespace CleaveNomad
         public void SetSurface(RagdollHand sourceHand, Creature creature,
             Collider collider, Rigidbody body, Vector3 point, Vector3 normal,
             Vector3 controllerPalmLocalOffset, float release, float gap,
-            float normalK, float tangentK, float damper, float maxForce,
-            float alignTorque, float maxNudge, float maxDeviation, float settle,
+            float maxNudge, float maxDeviation, float maxAlignDegrees,
+            float collisionApproach, float approachFalloff, float settle,
             string poseId, float limbPose, float flatPose, float curlLimit)
         {
             if (!sourceHand || !creature || !collider || sourceHand.grabbedHandle)
@@ -636,19 +636,26 @@ namespace CleaveNomad
             controllerPalmOffset = controllerPalmLocalOffset;
             releaseDistance = Mathf.Max(0.10f, release);
             surfaceGap = Mathf.Max(0.006f, gap);
-            normalSpring = Mathf.Clamp(normalK, 0f, 550f);
-            tangentSpring = Mathf.Clamp(tangentK, 0f, 140f);
-            damping = Mathf.Clamp(damper, 0f, 32f);
-            maximumForce = Mathf.Clamp(maxForce, 0f, 90f);
-            flattenTorque = Mathf.Clamp(alignTorque, 0f, 10f);
-            positionNudge = Mathf.Clamp(maxNudge, 0f, 0.008f);
-            maxPalmDeviation = Mathf.Clamp(maxDeviation, 0.04f, 0.11f);
+            positionNudge = Mathf.Clamp(maxNudge, 0f, 0.005f);
+            maxPalmDeviation = Mathf.Clamp(maxDeviation, 0.035f, 0.09f);
+            maximumAlignDegrees = Mathf.Clamp(maxAlignDegrees, 0f, 3f);
+            armDistance = Mathf.Clamp(collisionApproach, 0.10f, 0.20f);
+            approachFade = Mathf.Clamp(approachFalloff, 0.055f, 0.13f);
             settleTime = Mathf.Clamp(settle, 0.03f, 0.3f);
             limbCurl = Mathf.Clamp01(limbPose);
             flatCurl = Mathf.Clamp01(flatPose);
             maximumCurl = Mathf.Clamp(curlLimit, 0.15f, 0.85f);
             lastContactRefresh = Time.time;
             active = true;
+
+            // Suppress target-only SOLID impacts from approach distance.
+            // This precedes the palm correction and finger pose: neither
+            // can knock the NPC backwards. Grab triggers are not suppressed.
+            if (!collisionGuard)
+                collisionGuard = sourceHand.GetComponent<CleavePalmCollisionGuard>();
+            if (!collisionGuard)
+                collisionGuard = sourceHand.gameObject.AddComponent<CleavePalmCollisionGuard>();
+            collisionGuard.Protect(sourceHand, creature);
 
             if (changed || currentPoseId != poseId)
                 BeginFingerPose(poseId);
@@ -668,7 +675,7 @@ namespace CleaveNomad
                 {
                     if (!poseMissingLogged)
                     {
-                        Debug.LogWarning("[Cleave v0.4] Missing hand pose: " + poseId);
+                        Debug.LogWarning("[Cleave v0.5] Missing hand pose: " + poseId);
                         poseMissingLogged = true;
                     }
                     return;
@@ -679,11 +686,11 @@ namespace CleaveNomad
                 hand.poser.SetTargetWeight(0f, true);
                 ownsPose = true;
                 poseAvailable = true;
-                Debug.Log("[Cleave v0.4] Soft adhesion + adaptive finger pose enabled");
+                Debug.Log("[Cleave v0.5] Collisionless adhesion + adaptive fingers enabled");
             }
             catch (Exception exception)
             {
-                Debug.LogWarning("[Cleave v0.4] Finger pose unavailable: " + exception.Message);
+                Debug.LogWarning("[Cleave v0.5] Finger pose unavailable: " + exception.Message);
                 poseAvailable = false;
                 ownsPose = false;
             }
@@ -716,59 +723,41 @@ namespace CleaveNomad
             }
 
             Vector3 delta = surface + outward * surfaceGap - physicalPalm;
-            Vector3 normalDelta = Vector3.Project(delta, outward);
-            Vector3 tangentDelta = delta - normalDelta;
-            Vector3 targetVelocity = targetBody
-                ? targetBody.GetPointVelocity(surface) : Vector3.zero;
-            Vector3 handVelocity = handBody
-                ? handBody.GetPointVelocity(physicalPalm) : Vector3.zero;
 
-            if (handBody && !handBody.isKinematic)
+            // As the real controller approaches the NPC, progressively ease
+            // in the visual adjustment. No force, no acceleration and no
+            // actual grab constraint; target collisions are ignored.
+            float proximity = Mathf.Clamp01((armDistance - lastTrackedGap) /
+                Mathf.Max(0.015f, approachFade));
+            float ease = proximity * proximity * (3f - 2f * proximity);
+            if (handBody && positionNudge > 0f && ease > 0f)
             {
-                // Acceleration is mass-independent, unlike v0.3's modest
-                // ForceMode.Force. This acts only on the player's hand.
-                Vector3 acceleration = normalDelta * normalSpring +
-                    tangentDelta * tangentSpring +
-                    (targetVelocity - handVelocity) * damping;
-                handBody.AddForce(Vector3.ClampMagnitude(acceleration,
-                    maximumForce), ForceMode.Acceleration);
-            }
-
-            // The native player tracking spring can still cancel added forces.
-            // A tiny, distance-limited MovePosition assist makes the adhesion
-            // visible without ever fixing the hand to the NPC or dragging
-            // the controller farther than 9 cm away from its real palm.
-            if (handBody && positionNudge > 0f &&
-                lastTrackedGap < releaseDistance * 0.85f)
-            {
-                Vector3 nudge = Vector3.ClampMagnitude(delta, positionNudge);
-                if (Vector3.Distance(physicalPalm + nudge, trackedPalm) <
+                Vector3 displacement = Vector3.ClampMagnitude(
+                    delta, positionNudge * ease);
+                // Never drag the virtual hand outside a small radius around
+                // the real tracked palm. Pulling away takes precedence.
+                if (Vector3.Distance(physicalPalm + displacement, trackedPalm) <
                     maxPalmDeviation)
                 {
-                    handBody.MovePosition(handBody.position + nudge);
+                    handBody.MovePosition(handBody.position + displacement);
                 }
             }
 
-            if (handBody && flattenTorque > 0f)
+            // Only tip the palm toward the normal. Leave the palm-normal
+            // twist component (wrist-controlled Cleave plane) completely free.
+            if (handBody && maximumAlignDegrees > 0f && ease > 0.15f)
             {
-                Vector3 actual = hand.PalmDir;
-                if (actual.sqrMagnitude > 0.5f)
+                Vector3 physicalInward = hand.PalmDir;
+                if (physicalInward.sqrMagnitude > 0.5f)
                 {
-                    actual.Normalize();
-                    if (Vector3.Dot(actual, -outward) > 0.2f)
+                    physicalInward.Normalize();
+                    if (Vector3.Dot(physicalInward, -outward) > 0.2f)
                     {
-                        Vector3 correction = Vector3.Cross(actual, -outward);
-                        if (!handBody.isKinematic)
-                            handBody.AddTorque(Vector3.ClampMagnitude(
-                                correction * flattenTorque, 10f),
-                                ForceMode.Acceleration);
-                        // Small normal-only angular correction. Rotation about
-                        // the palm normal is FREE: the controller's wrist angle
-                        // continues to determine the slicing plane.
-                        Quaternion aligned = Quaternion.FromToRotation(
-                            actual, -outward) * handBody.rotation;
+                        Quaternion targetRotation = Quaternion.FromToRotation(
+                            physicalInward, -outward) * handBody.rotation;
                         handBody.MoveRotation(Quaternion.RotateTowards(
-                            handBody.rotation, aligned, 2.5f));
+                            handBody.rotation, targetRotation,
+                            maximumAlignDegrees * ease));
                     }
                 }
             }
@@ -780,7 +769,11 @@ namespace CleaveNomad
                 hand.grabbedHandle || !hand.poser || !targetCollider) return;
 
             // Limb capsules need a stronger wrap than the broad torso.
-            float baseline = targetCollider is CapsuleCollider ? limbCurl : flatCurl;
+            // Start with open fingers during approach; curl only when near
+            // the flesh, avoiding a premature visible "grabbing" gesture.
+            float fingerEase = Mathf.Clamp01((0.125f - lastTrackedGap) / 0.065f);
+            float baseline = (targetCollider is CapsuleCollider ? limbCurl : flatCurl)
+                * fingerEase;
             float thumb = FingerCurl(HandPoseData.FingerType.Thumb, baseline * 0.75f);
             float index = FingerCurl(HandPoseData.FingerType.Index, baseline);
             float middle = FingerCurl(HandPoseData.FingerType.Middle, baseline);
@@ -811,6 +804,7 @@ namespace CleaveNomad
 
         public void Release()
         {
+            if (collisionGuard) collisionGuard.RequestRelease();
             if (ownsPose && hand && hand.poser && !hand.grabbedHandle)
             {
                 // If a native grip took over, its pose supersedes ours.
@@ -818,7 +812,7 @@ namespace CleaveNomad
                 try { hand.poser.ResetTargetPose(); }
                 catch (Exception exception)
                 {
-                    Debug.LogWarning("[Cleave v0.4] Hand pose reset: " + exception.Message);
+                    Debug.LogWarning("[Cleave v0.5] Hand pose reset: " + exception.Message);
                 }
             }
             active = false;
