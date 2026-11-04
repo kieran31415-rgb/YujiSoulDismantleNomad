@@ -1,1 +1,8 @@
-{"Name":"Cleave (Zandatsu integration test)","Description":"Experimental full-pressure palm slicing via modified Zandatsu 0.7.0.","Author":"Private Cleave test; Zandatsu by StainlessHalo","ModVersion":"0.2.0","GameVersion":"1.0.0.0","Thumbnail":""}
+{
+  "Name": "Cleave (soft palm adhesion test)",
+  "Description": "Experimental open palm surface contact, weak adhesion, wrist-aimed free-angle mesh slicing via patched Zandatsu.",
+  "Author": "Private Cleave test; Zandatsu by StainlessHalo",
+  "ModVersion": "0.3.0",
+  "GameVersion": "1.0.0.0",
+  "Thumbnail": ""
+}
