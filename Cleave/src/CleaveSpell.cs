@@ -87,6 +87,8 @@ namespace CleaveNomad
             if (activeHand != hand)
             {
                 DropContact();
+                if (follower) UnityEngine.Object.Destroy(follower);
+                follower = null;
                 activeHand = hand;
                 axesCalibrated = false;
             }
@@ -162,7 +164,7 @@ namespace CleaveNomad
                 // Slicing may replace the target's rigidbodies/colliders.
                 // Never keep pulling a body that is being divided.
                 DropContact();
-                blockedUntil = Time.time + 0.25f;
+                nextScan = Time.time + 0.25f;
             }
         }
 
