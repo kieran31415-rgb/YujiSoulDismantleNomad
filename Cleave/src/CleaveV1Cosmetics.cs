@@ -16,7 +16,10 @@ namespace CleaveNomad
     public sealed class CleaveV1Cosmetics : ThunderScript
     {
         private static CleaveV1Cosmetics instance;
-        private AudioClip cutAudio;
+        // Access AudioClip through reflection: the supplied PC compile refs lack
+        // UnityEngine.AudioModule.dll, while the actual Quest game provides it.
+        private object cutAudio;
+        private MethodInfo playClipAtPoint;
         private Texture2D knifeTexture;
         private Material iconMaterial;
         private Mesh iconMesh;
@@ -52,9 +55,12 @@ namespace CleaveNomad
             if (instance == null) return;
             try
             {
-                if (instance.cutAudio)
+                if (instance.cutAudio != null && instance.playClipAtPoint != null)
                 {
-                    AudioSource.PlayClipAtPoint(instance.cutAudio, position, 0.88f);
+                    instance.playClipAtPoint.Invoke(null, new object[]
+                    {
+                        instance.cutAudio, position, 0.88f
+                    });
                 }
                 else if (!instance.soundWarned)
                 {
@@ -117,9 +123,43 @@ namespace CleaveNomad
             for (int i = 0; i < samples.Length; i++)
                 samples[i] = BitConverter.ToInt16(bytes, dataAt + i * 2) / 32768f;
 
-            cutAudio = AudioClip.Create("CleaveV1_HeavySlash", frames,
-                channels, rate, false);
-            cutAudio.SetData(samples, 0);
+            Type audioClipType = FindAudioType("AudioClip");
+            Type audioSourceType = FindAudioType("AudioSource");
+            if (audioClipType == null || audioSourceType == null)
+                throw new MissingMemberException("Unity audio types unavailable");
+
+            MethodInfo create = audioClipType.GetMethod("Create",
+                BindingFlags.Public | BindingFlags.Static, null,
+                new Type[] { typeof(string), typeof(int), typeof(int),
+                    typeof(int), typeof(bool) }, null);
+            MethodInfo setData = audioClipType.GetMethod("SetData",
+                BindingFlags.Public | BindingFlags.Instance, null,
+                new Type[] { typeof(float[]), typeof(int) }, null);
+            playClipAtPoint = audioSourceType.GetMethod("PlayClipAtPoint",
+                BindingFlags.Public | BindingFlags.Static, null,
+                new Type[] { audioClipType, typeof(Vector3), typeof(float) }, null);
+            if (create == null || setData == null || playClipAtPoint == null)
+                throw new MissingMemberException("Unity audio methods unavailable");
+
+            cutAudio = create.Invoke(null, new object[]
+            {
+                "CleaveV1_HeavySlash", frames, channels, rate, false
+            });
+            if (!((bool)setData.Invoke(cutAudio, new object[] { samples, 0 })))
+                throw new InvalidDataException("AudioClip rejected the cut sound");
+        }
+
+        private static Type FindAudioType(string shortName)
+        {
+            string full = "UnityEngine." + shortName;
+            Type value = Type.GetType(full + ", UnityEngine.AudioModule", false);
+            if (value != null) return value;
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                value = assembly.GetType(full, false);
+                if (value != null) return value;
+            }
+            return null;
         }
 
         private static string Ascii(byte[] data, int offset, int length)
@@ -297,7 +337,8 @@ namespace CleaveNomad
             if (iconMesh) UnityEngine.Object.Destroy(iconMesh);
             if (iconMaterial) UnityEngine.Object.Destroy(iconMaterial);
             if (knifeTexture) UnityEngine.Object.Destroy(knifeTexture);
-            if (cutAudio) UnityEngine.Object.Destroy(cutAudio);
+            UnityEngine.Object sound = cutAudio as UnityEngine.Object;
+            if (sound) UnityEngine.Object.Destroy(sound);
             base.ScriptUnload();
         }
     }
