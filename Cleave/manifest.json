@@ -1,8 +1,8 @@
 {
-  "Name": "Cleave (soft adhesion + finger conformity test)",
-  "Description": "Selected spell continuously enables palm adhesion. Trigger cuts only on sustained body contact or a real NPC grab. No charge pose.",
+  "Name": "Cleave (non-stagger soft adhesion experiment)",
+  "Description": "Gentle collision-suppressed NPC-surface adhesion that preserves native grabbing and wrist-controlled Zandatsu mesh slicing.",
   "Author": "Private Cleave test; Zandatsu by StainlessHalo",
-  "ModVersion": "0.4.0",
+  "ModVersion": "0.5.0",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
