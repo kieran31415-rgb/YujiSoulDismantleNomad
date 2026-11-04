@@ -175,6 +175,7 @@ namespace CleaveNomad
         private sealed class Wound
         {
             public GameObject mark;
+            public CleaveSkinTrace skinTrace;
             public Creature creature;
             public RagdollPart part;
             public Transform parent;
@@ -217,25 +218,38 @@ namespace CleaveNomad
         private void OnMinor(CleaveHitInfo hit)
         {
             if (!hit.Valid || !hit.creature || hit.creature.isPlayer) return;
-            CleaveSurfaceStroke stroke;
-            if (!CleaveStrokeProjector.TryBuild(hit, 0.28f, out stroke))
-                return;
+            // The hit bus has already computed ONE surface path. Blood,
+            // visible red lesion and flash all share it.
+            CleaveSkinTrace skin = hit.skinTrace;
+            CleaveSurfaceStroke fallback = hit.colliderTrace;
+            if ((skin == null || !skin.Valid) && fallback == null) return;
 
             try
             {
-                GameObject mark = CleaveStrokeProjector.Ribbon(stroke, 0.007f,
-                    new Color(0.40f, 0.012f, 0.020f, 0.95f), 0.0035f,
-                    "CleaveMinorPersistentWound");
+                Color woundColour = new Color(0.40f, 0.012f, 0.020f, 0.95f);
+                GameObject mark = skin != null && skin.Valid
+                    ? skin.Ribbon(0.007f, woundColour, 0.0035f,
+                        "CleaveMinorSkinnedWound")
+                    : CleaveStrokeProjector.Ribbon(fallback, 0.007f,
+                        woundColour, 0.0035f, "CleaveMinorFallbackWound");
                 if (!mark) return;
+                Transform parent = skin != null && skin.Valid
+                    ? skin.renderer.transform : fallback.parent;
+                Vector3 anchorPoint = skin != null && skin.Valid
+                    ? skin.ContactWorldPosition : hit.position;
+                Vector3 anchorNormal = skin != null && skin.Valid
+                    ? skin.ContactNormal : hit.outward;
+
                 Wound wound = new Wound
                 {
                     mark = mark,
+                    skinTrace = skin,
                     creature = hit.creature,
                     part = hit.part,
-                    parent = stroke.parent,
-                    localPoint = stroke.parent.InverseTransformPoint(hit.position),
-                    localNormal = stroke.parent.InverseTransformDirection(
-                        hit.outward).normalized,
+                    parent = parent,
+                    localPoint = parent.InverseTransformPoint(anchorPoint),
+                    localNormal = parent.InverseTransformDirection(
+                        anchorNormal).normalized,
                     born = Time.time,
                     bleedEnds = Time.time + BleedTime,
                     nextPulse = Time.time,
@@ -315,9 +329,14 @@ namespace CleaveNomad
 
         private void Pulse(Wound wound)
         {
-            Vector3 point = wound.parent.TransformPoint(wound.localPoint);
-            Vector3 outward = wound.parent.TransformDirection(wound.localNormal)
-                .normalized;
+            // Skinned scars have a bone-weighted midpoint. Bleeding follows
+            // that same skin point even while the arm/torso animates.
+            Vector3 point = wound.skinTrace != null && wound.skinTrace.Valid
+                ? wound.skinTrace.ContactWorldPosition
+                : wound.parent.TransformPoint(wound.localPoint);
+            Vector3 outward = wound.skinTrace != null && wound.skinTrace.Valid
+                ? wound.skinTrace.ContactNormal
+                : wound.parent.TransformDirection(wound.localNormal).normalized;
             // A tiny guaranteed visible drip: no particle module or external
             // asset bundle is required for Quest. All drops lack colliders.
             SpawnDrop(point + outward * 0.011f, outward);
