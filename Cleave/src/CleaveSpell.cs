@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ThunderRoad;
 using UnityEngine;
 using Zandatsu;
@@ -6,7 +7,8 @@ using Zandatsu;
 namespace CleaveNomad
 {
     /// <summary>
-    /// v0.4: spell selection enables soft contact adhesion (never charge-to-adhere).
+    /// v0.5: selected-spell, contact-only adhesion without NPC push impulses.
+    /// Collisionless hand-to-target contact runs separately from native grabs.
     /// Full pressure may cut ONLY with settled adhesion or an actual NPC grab.
     /// Keeps the proven v0.3 arbitrary-mesh cutting path and wrist-cut orientation.
     /// </summary>
@@ -18,25 +20,25 @@ namespace CleaveNomad
 
         // The palm can be a few centimetres outside the capsule collider while
         // visually touching skinned flesh/armour. All values are in metres.
-        public float searchRadius = 0.19f;
+        public float searchRadius = 0.23f;
         public float attachDistance = 0.11f;
-        public float releaseDistance = 0.18f;
-        public float surfaceGap = 0.018f;
+        // Pre-arm ignore-collision before the physical palm impacts an NPC.
+        // Hovering inside this radius does NOT enable cutting.
+        public float collisionArmDistance = 0.155f;
+        public float releaseDistance = 0.21f;
+        public float surfaceGap = 0.014f;
         public float surfaceScanInterval = 0.025f;
         public float maximumContactAge = 0.11f;
         public float minimumFacing = 0.28f;
         public float adhesionSealDistance = 0.072f;
         public float adhesionSettleSeconds = 0.075f;
 
-        // Stronger than the unnoticeable v0.3 force, but positional correction
-        // is explicitly clamped and can NEVER outpull an escaping controller.
-        public float adhesionNormalSpring = 340f;
-        public float adhesionTangentSpring = 65f;
-        public float adhesionDamping = 14f;
-        public float adhesionMaximumForce = 85f;
-        public float palmFlattenTorque = 4.0f;
-        public float maximumPositionNudge = 0.005f;
-        public float maxControllerPalmOffset = 0.09f;
+        // v0.5: no hand force or torque against the NPC. A tiny controller-
+        // bounded MovePosition/MoveRotation only follows the moving surface.
+        public float maximumPositionNudge = 0.0032f;
+        public float maxControllerPalmOffset = 0.07f;
+        public float maximumPalmAlignDegrees = 1.45f;
+        public float adhesionApproachFade = 0.095f;
 
         // Blends the built-in GrappleLimb pose (without creating a grab).
         public string adhesiveHandPoseId = "GrappleLimb";
@@ -103,7 +105,7 @@ namespace CleaveNomad
             {
                 DropContact();
                 blockedUntil = Time.time + 2f;
-                Debug.LogError("[Cleave v0.4] Selected-tick failure: " + exception);
+                Debug.LogError("[Cleave v0.5] Selected-tick failure: " + exception);
             }
         }
 
@@ -180,15 +182,14 @@ namespace CleaveNomad
                         else
                             follower.SetSurface(hand, found.creature, found.collider,
                                 found.body, found.position, found.outward, localPalmOffset,
-                                releaseDistance, surfaceGap, adhesionNormalSpring,
-                                adhesionTangentSpring, adhesionDamping,
-                                adhesionMaximumForce, palmFlattenTorque,
-                                maximumPositionNudge, maxControllerPalmOffset,
+                                releaseDistance, surfaceGap, maximumPositionNudge,
+                                maxControllerPalmOffset, maximumPalmAlignDegrees,
+                                collisionArmDistance, adhesionApproachFade,
                                 adhesionSettleSeconds, adhesiveHandPoseId,
                                 limbCurl, flatCurl, maximumCurl);
                     }
                     if (different)
-                        Debug.Log("[Cleave v0.4] Open palm on NPC collider: " + found.part.name);
+                        Debug.Log("[Cleave v0.5] Palm approach (collision-suppressed): " + found.part.name);
                 }
                 else if (hasContact && Time.time - lastSeen > Mathf.Max(0.06f, maximumContactAge))
                 {
@@ -227,7 +228,7 @@ namespace CleaveNomad
             if (queued)
             {
                 nextFullCut = Time.time + Mathf.Max(0.25f, minFullCutInterval);
-                Debug.Log("[Cleave v0.4] Mesh cut queued via " +
+                Debug.Log("[Cleave v0.5] Mesh cut queued via " +
                     (actualGrab ? "native NPC grab: " : "adhesion: ") + cut.part.name);
                 // Slicing may replace the target's rigidbodies/colliders.
                 // Never keep pulling a body that is being divided.
@@ -286,7 +287,7 @@ namespace CleaveNomad
                 }
                 else outward /= distance;
 
-                if (distance > Mathf.Max(0.045f, attachDistance)) continue;
+                if (distance > Mathf.Max(attachDistance, collisionArmDistance)) continue;
                 if (outward.sqrMagnitude < 0.5f) continue;
                 outward.Normalize();
                 float facing = Vector3.Dot(inward, -outward);
