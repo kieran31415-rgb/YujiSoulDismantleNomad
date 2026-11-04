@@ -61,12 +61,12 @@ namespace CleaveNomad
 
         private void Show(CleaveHitInfo hit, bool strong)
         {
-            CleaveSurfaceStroke stroke;
-            // Project the exact wrist-defined slash line onto this body
-            // part, using rays and ClosestPoint along curved colliders.
-            float length = strong ? 0.70f : 0.28f;
-            if (!CleaveStrokeProjector.TryBuild(hit, length, out stroke))
-                return;
+            // The event supplies the already-projected wound geometry.
+            // Minor flashes follow EXACTLY the same weighted skin triangles
+            // as their red scars and bleeding origins. No duplicate scan.
+            CleaveSkinTrace skin = !strong ? hit.skinTrace : null;
+            CleaveSurfaceStroke stroke = hit.colliderTrace;
+            if ((skin == null || !skin.Valid) && stroke == null) return;
 
             try
             {
@@ -77,16 +77,22 @@ namespace CleaveNomad
 
                 // The wider white ribbon is immediately behind a slightly
                 // raised black ribbon, leaving a genuine border on both sides.
-                GameObject outline = CleaveStrokeProjector.Ribbon(stroke,
-                    outlineWidth, WhiteEdge, 0.0070f,
-                    strong ? "StrongCleaveWhiteCutEdge" :
-                             "MinorCleaveWhiteCutEdge");
+                GameObject outline = skin != null && skin.Valid
+                    ? skin.Ribbon(outlineWidth, WhiteEdge, 0.0070f,
+                        "MinorCleaveSkinnedWhiteEdge")
+                    : CleaveStrokeProjector.Ribbon(stroke,
+                        outlineWidth, WhiteEdge, 0.0070f,
+                        strong ? "StrongCleaveWhiteCutEdge" :
+                                 "MinorCleaveWhiteCutEdge");
                 if (!outline) return;
 
-                GameObject core = CleaveStrokeProjector.Ribbon(stroke,
-                    coreWidth, BlackCore, 0.0084f,
-                    strong ? "StrongCleaveBlackCut" :
-                             "MinorCleaveBlackCut");
+                GameObject core = skin != null && skin.Valid
+                    ? skin.Ribbon(coreWidth, BlackCore, 0.0084f,
+                        "MinorCleaveSkinnedBlackCut")
+                    : CleaveStrokeProjector.Ribbon(stroke,
+                        coreWidth, BlackCore, 0.0084f,
+                        strong ? "StrongCleaveBlackCut" :
+                                 "MinorCleaveBlackCut");
                 if (!core)
                 {
                     UnityEngine.Object.Destroy(outline);
@@ -95,8 +101,8 @@ namespace CleaveNomad
 
                 // Transparent rendering order must be explicit on Quest;
                 // otherwise Unity may draw the white layer over the black.
-                MeshRenderer outerRenderer = outline.GetComponent<MeshRenderer>();
-                MeshRenderer innerRenderer = core.GetComponent<MeshRenderer>();
+                Renderer outerRenderer = outline.GetComponent<Renderer>();
+                Renderer innerRenderer = core.GetComponent<Renderer>();
                 if (outerRenderer && outerRenderer.sharedMaterial)
                     outerRenderer.sharedMaterial.renderQueue = 4000;
                 if (innerRenderer && innerRenderer.sharedMaterial)
