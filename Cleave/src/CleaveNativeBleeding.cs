@@ -131,7 +131,10 @@ namespace CleaveNomad
             for (int i = emitters.Count - 1; i >= 0; i--)
             {
                 Emitter e = emitters[i];
-                if (e.creature && !e.creature.isKilled && Time.time < e.stopAt)
+                // Keep bleeding on a killed ragdoll until the emitter's
+                // normal timeout. Stop early only when the target despawns.
+                if (e.creature && e.creature.gameObject.activeInHierarchy &&
+                    Time.time < e.stopAt)
                     continue;
                 Stop(e);
                 emitters.RemoveAt(i);
