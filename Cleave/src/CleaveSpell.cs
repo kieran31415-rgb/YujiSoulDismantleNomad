@@ -68,9 +68,38 @@ namespace CleaveNomad
         private RagdollHand activeHand;
         private CleavePalmFollower follower;
         private bool axesCalibrated;
+        private CleaveSelectionDriver selectionDriver;
+        private int lastTickFrame = -1;
         private Vector3 localPalmOffset;
         private Vector3 localPalmInward;
         private Vector3 localWristToFingers;
+
+        // This lightweight driver is attached when the spell is SELECTED.
+        // It continues to evaluate adhesion even if the base game only invokes
+        // UpdateCaster while the trigger is held on a particular Nomad build.
+        public override void Load(SpellCaster caster)
+        {
+            base.Load(caster);
+            if (caster)
+            {
+                if (selectionDriver) UnityEngine.Object.Destroy(selectionDriver);
+                selectionDriver = caster.gameObject.AddComponent<CleaveSelectionDriver>();
+                selectionDriver.Bind(this, caster);
+            }
+        }
+
+        internal void SelectedTick()
+        {
+            if (Time.frameCount == lastTickFrame) return;
+            lastTickFrame = Time.frameCount;
+            try { Tick(); }
+            catch (Exception exception)
+            {
+                DropContact();
+                blockedUntil = Time.time + 2f;
+                Debug.LogError("[Cleave v0.4] Selected-tick failure: " + exception);
+            }
+        }
 
         // Spell selection is sufficient for contact and adhesion.
         // Deliberately do not invoke SpellCastCharge.Fire/UpdateCaster:
@@ -79,16 +108,7 @@ namespace CleaveNomad
         public override void Fire(bool active) { }
         public override void FireAxis(float axis) { }
 
-        public override void UpdateCaster()
-        {
-            try { Tick(); }
-            catch (Exception exception)
-            {
-                DropContact();
-                blockedUntil = Time.time + 2f;
-                Debug.LogError("[Cleave v0.4] Contact logic paused after error: " + exception);
-            }
-        }
+        public override void UpdateCaster() { SelectedTick(); }
 
         private void Tick()
         {
@@ -365,11 +385,36 @@ namespace CleaveNomad
             follower = null;
             activeHand = null;
             axesCalibrated = false;
+            if (selectionDriver) UnityEngine.Object.Destroy(selectionDriver);
+            selectionDriver = null;
+            lastTickFrame = -1;
             armed = true;
             nextScan = 0f;
             nextFullCut = 0f;
             blockedUntil = 0f;
             base.Unload();
+        }
+    }
+
+    /// <summary>
+    /// Selection-owned update; never requires the cast button.
+    /// </summary>
+    public sealed class CleaveSelectionDriver : MonoBehaviour
+    {
+        private CleaveSpell spell;
+        private SpellCaster caster;
+
+        public void Bind(CleaveSpell selectedSpell, SpellCaster selectedCaster)
+        {
+            spell = selectedSpell;
+            caster = selectedCaster;
+        }
+
+        private void Update()
+        {
+            if (spell == null || !caster) return;
+            if (object.ReferenceEquals(caster.spellInstance, spell))
+                spell.SelectedTick();
         }
     }
 
