@@ -100,7 +100,7 @@ namespace CleaveNomad
 
     /// <summary>
     /// Version 1.1: pressure-driven Minor Cleave.
-    /// 20%-97.9% = repeated weak slashes (~3.5 per second).
+    /// 5%-97.9% = repeated weak slashes (4 per second while held on a target).
     /// >=98% = one Strong Cleave request via the existing spell bridge.
     /// A full squeeze suppresses minor slashes until a genuine full release,
     /// preventing noisy hits after the user backs off the strong threshold.
@@ -108,10 +108,10 @@ namespace CleaveNomad
     /// </summary>
     public sealed class CleaveMinor
     {
-        public float minorPressureThreshold = 0.20f;
+        public float minorPressureThreshold = 0.05f;
         public float strongPressureThreshold = 0.98f;
         public float reenablePressure = 0.12f;
-        public float slashIntervalSeconds = 0.285f;
+        public float slashIntervalSeconds = 0.25f;
         public float damagePerHit = 3.0f;
         public float staggerSeconds = 0.36f;
         public float nativeWoundLengthMultiplier = 2.5f;
