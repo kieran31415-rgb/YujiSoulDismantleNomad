@@ -12,8 +12,8 @@ native=(root/"src/CleaveNativeSwordSlash.cs").read_text()
 minor=(root/"src/CleaveMinor.cs").read_text()
 manifest=json.loads((root/"manifest.json").read_text())
 spell=json.loads((root/"Spells/Spell_Cleave.json").read_text())
-assert manifest["ModVersion"] in ("1.7.0", "1.8.0")
-assert manifest["Name"] in ("Cleave 1.7", "Cleave 1.8")
+assert manifest["ModVersion"] in ("1.7.0", "1.8.0", "1.9.0")
+assert manifest["Name"] in ("Cleave 1.7", "Cleave 1.8", "Cleave 1.9")
 assert spell["fullPressureThreshold"] == .98
 assert spell["rearmPressureThreshold"] == .12
 for token in (
