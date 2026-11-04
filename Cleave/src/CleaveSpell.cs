@@ -426,8 +426,9 @@ namespace CleaveNomad
                 Release();
                 return;
             }
-            bool changed = !active || creature != target || collider != targetCollider ||
-                hand != sourceHand;
+            // Sliding onto another collider of the SAME NPC must not reset
+            // the adhesion timer or drop the partial finger pose.
+            bool changed = !active || creature != target || hand != sourceHand;
             if (changed)
             {
                 Release();
