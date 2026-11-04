@@ -1,7 +1,7 @@
 name: Compile Cleave + Zandatsu experiment
 on:
   push:
-    branches: [cleave-zandatsu-build]
+    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion]
   workflow_dispatch:
 
 permissions:
@@ -54,8 +54,8 @@ jobs:
                   print('Reference ready:', name)
           PY
 
-      - name: Verify open-palm surface targeting invariants
-        run: python3 Cleave/scripts/check_v03.py
+      - name: Verify v0.4 passive adhesion, grip fallback, finger and slicing invariants
+        run: python3 Cleave/scripts/check_v04.py
 
       - name: Compile Zandatsu 0.7.0 with Cleave bridge
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
