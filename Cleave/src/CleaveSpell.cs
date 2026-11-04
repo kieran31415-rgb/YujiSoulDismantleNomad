@@ -19,6 +19,11 @@ namespace CleaveNomad
         public float minorInterval = 0.285f;
         public float minorDamage = 3.0f;
         public float minorStaggerSeconds = 0.36f;
+        // Size of the *game's native* FleshSlash wound, NOT the decorative
+        // black/white Shrine slash. 2.5x is the minimum accepted.
+        public float minorNativeWoundLengthMultiplier = 2.5f;
+        // Uses the vanilla "SliceFleshChild" blood particle effect.
+        public float minorNativeBleedingSeconds = 1.50f;
         // Require a near-complete release after Strong Cleave, matching
         // Minor Cleave's same-squeeze lockout.
         public float rearmPressureThreshold = 0.12f;
@@ -249,6 +254,10 @@ namespace CleaveNomad
             minor.slashIntervalSeconds = minorInterval;
             minor.damagePerHit = minorDamage;
             minor.staggerSeconds = minorStaggerSeconds;
+            minor.nativeWoundLengthMultiplier = Mathf.Max(2.5f,
+                minorNativeWoundLengthMultiplier);
+            minor.nativeBleedingSeconds = Mathf.Clamp(
+                minorNativeBleedingSeconds, 0.35f, 2.5f);
             minor.ObservePressure(pressure);
             if (minor.CanStrike(pressure))
             {
