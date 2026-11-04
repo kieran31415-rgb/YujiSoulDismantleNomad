@@ -5,7 +5,7 @@
   "sensitiveFilterBehaviour": "Discard",
   "version": 4,
   "displayName": "Cleave",
-  "description": "Experimental full-pressure contact slicing using Zandatsu.",
+  "description": "Select Cleave for gentle body adhesion; full trigger cuts only when adhered or grabbing an NPC. No charge pose.",
   "author": "Private Cleave test",
   "valueType": "Gold",
   "value": 0,
@@ -21,7 +21,10 @@
   "drag": 1,
   "angularDrag": 1,
   "modules": [
-    {"$type": "ThunderRoad.ItemModuleSpell, ThunderRoad", "spellId": "CleaveNomad"}
+    {
+      "$type": "ThunderRoad.ItemModuleSpell, ThunderRoad",
+      "spellId": "CleaveNomad"
+    }
   ],
   "entityModules": []
 }
