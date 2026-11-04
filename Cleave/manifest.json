@@ -1,8 +1,8 @@
 {
-  "Name": "Cleave 1.5.2",
-  "Description": "Native-only sword-style Minor Cleave: no synthetic red scars, fake blood droplets or generic HP fallback. Independent black-white Sukuna flash, unchanged magnetic hold, Strong Cleave and haptics.",
+  "Name": "Cleave 1.6",
+  "Description": "Cleave 1.5.2 native sword wounds with a smaller, fade-synced knife icon, straight 150%-length black/white slashes, and slightly open casting-hand pose. Magnetic grip, adhesion haptic and Zandatsu remain.",
   "Author": "Private Cleave test; Zandatsu by StainlessHalo",
-  "ModVersion": "1.5.2",
+  "ModVersion": "1.6.0",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
