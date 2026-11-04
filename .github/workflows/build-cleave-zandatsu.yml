@@ -1,7 +1,7 @@
 name: Compile Cleave + Zandatsu experiment
 on:
   push:
-    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion, cleave-v0.5-soft-contact, cleave-v0.6-magnetic-grip, cleave-v1-cosmetics]
+    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion, cleave-v0.5-soft-contact, cleave-v0.6-magnetic-grip, cleave-v1-cosmetics, cleave-v1-1-minor]
   workflow_dispatch:
 
 permissions:
@@ -54,10 +54,8 @@ jobs:
                   print('Reference ready:', name)
           PY
 
-      - name: Verify unchanged v0.6 mechanics and V.1 cosmetic hook
-        run: |
-          python3 Cleave/scripts/check_v06.py
-          python3 Cleave/scripts/check_v1.py
+      - name: Verify v1.1 minor damage and retained strong mechanics
+        run: python3 Cleave/scripts/check_v11.py
 
       - name: Compile Zandatsu 0.7.0 with Cleave bridge
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
