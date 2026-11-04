@@ -28,7 +28,7 @@ for token in (
   "skin.rootBone = renderer.rootBone",
   "patch.boneWeights = weights;",
   "patch.bindposes = bindposes;",
-  "renderer.bounds.SqrDistance(hit.position)",
+  "skin.bounds.SqrDistance(hit.position)",
   "if (right - left + 1 < 5",
   "MaxCandidateTriangles = 4800",
   "MaxMeshVertices = 26000",
