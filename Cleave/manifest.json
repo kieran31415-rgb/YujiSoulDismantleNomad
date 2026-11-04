@@ -1,8 +1,8 @@
 {
-  "Name": "Cleave (non-stagger soft adhesion experiment)",
-  "Description": "Gentle collision-suppressed NPC-surface adhesion that preserves native grabbing and wrist-controlled Zandatsu mesh slicing.",
+  "Name": "Cleave (magnetic grip experiment)",
+  "Description": "Passive magnetic contact with NPC body surfaces, 85% strong cut on attachment and release after successful slicing.",
   "Author": "Private Cleave test; Zandatsu by StainlessHalo",
-  "ModVersion": "0.5.0",
+  "ModVersion": "0.6.0",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
