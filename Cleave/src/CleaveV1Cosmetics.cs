@@ -19,6 +19,7 @@ namespace CleaveNomad
         // Access AudioClip through reflection: the supplied PC compile refs lack
         // UnityEngine.AudioModule.dll, while the actual Quest game provides it.
         private object cutAudio;
+        private object lightAudio;
         private MethodInfo playClipAtPoint;
         private Texture2D knifeTexture;
         private Material iconMaterial;
@@ -47,10 +48,18 @@ namespace CleaveNomad
                 {
                     root = Path.Combine(Application.persistentDataPath, "Mods", "Cleave");
                 }
-                try { LoadAudio(Path.Combine(root, "Sounds", "heavy-slash.wav")); }
+                try { cutAudio = LoadAudio(Path.Combine(root, "Sounds", "heavy-slash.wav"),
+                    "Cleave1_9_Strong"); }
                 catch (Exception audioError)
                 {
                     Debug.LogWarning("[Cleave V.1] Cut audio unavailable: " +
+                        audioError.Message);
+                }
+                try { lightAudio = LoadAudio(Path.Combine(root, "Sounds", "light-slash.wav"),
+                    "Cleave1_9_Light"); }
+                catch (Exception audioError)
+                {
+                    Debug.LogWarning("[Cleave 1.9] Light slash audio unavailable: " +
                         audioError.Message);
                 }
                 try { LoadIcon(Path.Combine(root, "Icons", "cleave-knife.png")); }
@@ -76,7 +85,7 @@ namespace CleaveNomad
                 {
                     instance.playClipAtPoint.Invoke(null, new object[]
                     {
-                        instance.cutAudio, position, 0.88f
+                        instance.cutAudio, position, 0.95f
                     });
                 }
                 else if (!instance.soundWarned)
@@ -91,12 +100,36 @@ namespace CleaveNomad
             }
         }
 
-        private void LoadAudio(string path)
+        /// <summary>A softer, shorter companion derived from the same
+        /// source as the strong slash; plays only after a real native hit.</summary>
+        public static void PlayMinorCut(Vector3 position)
+        {
+            if (instance == null || instance.lightAudio == null ||
+                instance.playClipAtPoint == null) return;
+            try
+            {
+                instance.playClipAtPoint.Invoke(null, new object[]
+                {
+                    instance.lightAudio, position, 0.65f
+                });
+            }
+            catch (Exception error)
+            {
+                if (!instance.soundWarned)
+                {
+                    instance.soundWarned = true;
+                    Debug.LogWarning("[Cleave 1.9] Light audio failed: " +
+                        error.Message);
+                }
+            }
+        }
+
+        private object LoadAudio(string path, string clipName)
         {
             if (!File.Exists(path))
             {
-                Debug.LogWarning("[Cleave V.1] Missing cut audio: " + path);
-                return;
+                Debug.LogWarning("[Cleave 1.9] Missing cut audio: " + path);
+                return null;
             }
 
             byte[] bytes = File.ReadAllBytes(path);
@@ -158,12 +191,13 @@ namespace CleaveNomad
             if (create == null || setData == null || playClipAtPoint == null)
                 throw new MissingMemberException("Unity audio methods unavailable");
 
-            cutAudio = create.Invoke(null, new object[]
+            object loaded = create.Invoke(null, new object[]
             {
-                "CleaveV1_HeavySlash", frames, channels, rate, false
+                clipName, frames, channels, rate, false
             });
-            if (!((bool)setData.Invoke(cutAudio, new object[] { samples, 0 })))
+            if (!((bool)setData.Invoke(loaded, new object[] { samples, 0 })))
                 throw new InvalidDataException("AudioClip rejected the cut sound");
+            return loaded;
         }
 
         private static Type FindAudioType(string shortName)
@@ -297,7 +331,7 @@ namespace CleaveNomad
                 displayed == "Cleave 1.5.1" ||
                 displayed == "Cleave 1.5.2" ||
                 displayed == "Cleave 1.6" || displayed == "Cleave 1.7" ||
-                displayed == "Cleave 1.8")
+                displayed == "Cleave 1.8" || displayed == "Cleave 1.9")
             {
                 return Member(candidate, "transform") as Transform;
             }
@@ -388,6 +422,8 @@ namespace CleaveNomad
             if (iconMaterial) UnityEngine.Object.Destroy(iconMaterial);
             if (knifeTexture) UnityEngine.Object.Destroy(knifeTexture);
             UnityEngine.Object sound = cutAudio as UnityEngine.Object;
+            if (sound) UnityEngine.Object.Destroy(sound);
+            sound = lightAudio as UnityEngine.Object;
             if (sound) UnityEngine.Object.Destroy(sound);
             base.ScriptUnload();
         }
