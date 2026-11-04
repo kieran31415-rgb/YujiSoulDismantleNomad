@@ -3,8 +3,8 @@
   "id": "CleaveNomad",
   "saveFolder": "bas",
   "version": 0,
-  "wheelDisplayName": "Cleave 1.7",
-  "castDescription": "Minor Cleave: long pointed shrine slashes that retract, native sword wounds. Full squeeze Strong Cleave. Magnetic contact and haptics retained.",
+  "wheelDisplayName": "Cleave 1.8",
+  "castDescription": "Long native sword wounds (2.5x) and real in-game flesh bleeding with Minor Cleave; long Shrine visuals, full-squeeze Zandatsu Strong Cleave.",
   "chargeEffectId": null,
   "readyEffectId": null,
   "readyMinorEffectId": null,
@@ -52,5 +52,7 @@
   "minorDamage": 3,
   "minorStaggerSeconds": 0.36,
   "adhesionHapticIntensity": 0.2,
-  "adhesionHapticCooldown": 0.3
+  "adhesionHapticCooldown": 0.3,
+  "minorNativeWoundLengthMultiplier": 2.5,
+  "minorNativeBleedingSeconds": 1.5
 }
