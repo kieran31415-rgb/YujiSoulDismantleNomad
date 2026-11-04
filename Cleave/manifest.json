@@ -1,8 +1,8 @@
 {
-  "Name": "Cleave 1.2",
-  "Description": "Cleave 1.1 Minor/Strong Cleave plus independent contact-projected lasting wounds and capped minor bleeding.",
+  "Name": "Cleave 1.3",
+  "Description": "Cleave 1.2 minor damage, hit stun, wounds and blood plus immediate black/white surface-aligned Minor and stronger Strong Cleave slash effects.",
   "Author": "Private Cleave test; Zandatsu by StainlessHalo",
-  "ModVersion": "1.2.0",
+  "ModVersion": "1.3.0",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
