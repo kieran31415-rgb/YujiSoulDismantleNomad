@@ -1,0 +1,107 @@
+name: Compile Cleave + Zandatsu experiment
+on:
+  push:
+    branches: [cleave-zandatsu-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Checkout creator's MIT-licensed Zandatsu 0.7.0 source
+        run: |
+          git clone --depth 1 https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
+          test "$(git -C Zandatsu rev-parse HEAD)" = "294b4d158a22f36901ed555f0175828dcd168239"
+
+      - name: Patch safe external Cleave entry point
+        run: python3 Cleave/scripts/patch_zandatsu.py
+
+      - name: Retrieve supplied PC 1.3.2 compile references
+        run: |
+          python3 -m pip install --quiet gdown
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import gdown
+
+          archive = 'pc-reference-package.zip'
+          result = gdown.download(id='1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x', output=archive, quiet=False)
+          if not result:
+              raise RuntimeError('Supplied reference archive download failed')
+          required = [
+              'ThunderRoad.dll', 'ThunderRoad.Manikin.dll',
+              'Unity.Addressables.dll', 'Unity.ResourceManager.dll',
+              'UnityEngine.dll', 'UnityEngine.AssetBundleModule.dll',
+              'UnityEngine.CoreModule.dll', 'UnityEngine.ImageConversionModule.dll',
+              'UnityEngine.InputLegacyModule.dll', 'UnityEngine.PhysicsModule.dll'
+          ]
+          out = Path('Zandatsu/references')
+          out.mkdir(parents=True, exist_ok=True)
+          with ZipFile(archive) as z:
+              for name in required:
+                  matches = [n for n in z.namelist() if n.replace('\\', '/').endswith('/references/' + name)]
+                  if len(matches) != 1:
+                      raise RuntimeError(f'Reference missing or ambiguous: {name}, found {len(matches)}')
+                  (out / name).write_bytes(z.read(matches[0]))
+                  print('Reference ready:', name)
+          PY
+
+      - name: Compile Zandatsu 0.7.0 with Cleave bridge
+        run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
+
+      - name: Compile Cleave against patched Zandatsu
+        run: dotnet build Cleave/Cleave.csproj -c Release --nologo
+
+      - name: Package two separate unverified Nomad test mods
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          from zipfile import ZipFile, ZIP_DEFLATED
+
+          dist = Path('build')
+          dist.mkdir(exist_ok=True)
+          zdll = Path('Zandatsu/bin/Release/Zandatsu.dll')
+          cdll = Path('Cleave/bin/Release/CleaveNomad.dll')
+          assert zdll.is_file() and cdll.is_file(), 'Expected DLL output missing'
+
+          zdir = dist / 'Zandatsu'
+          zdir.mkdir(exist_ok=True)
+          shutil.copy2(zdll, zdir / 'Zandatsu.dll')
+          shutil.copy2('Zandatsu/manifest.json', zdir / 'manifest.json')
+          for name in ('HotSteel.png', 'BurnEdge.png', 'thumbnail.png'):
+              shutil.copy2(Path('Zandatsu/assets') / name, zdir / name)
+          (zdir / 'caps').mkdir(exist_ok=True)
+          for p in Path('Zandatsu/assets/caps').glob('*.png'):
+              shutil.copy2(p, zdir / 'caps' / p.name)
+          # Deliberately omit the unsupported PC-only .shaders bundle.
+
+          cdir = dist / 'Cleave'
+          shutil.copy2('Cleave/manifest.json', cdir / 'manifest.json') if cdir.exists() else cdir.mkdir(exist_ok=True)
+          shutil.copy2('Cleave/manifest.json', cdir / 'manifest.json')
+          shutil.copy2(cdll, cdir / 'CleaveNomad.dll')
+          for sub in ('Spells', 'Items'):
+              shutil.copytree(Path('Cleave') / sub, cdir / sub, dirs_exist_ok=True)
+
+          for folder in (zdir, cdir):
+              out = dist / (folder.name + '-COMPILED-NOT-QUEST-TESTED.zip')
+              with ZipFile(out, 'w', ZIP_DEFLATED) as z:
+                  for p in folder.rglob('*'):
+                      if p.is_file():
+                          z.write(p, p.relative_to(dist))
+              print('Packed', out, out.stat().st_size, 'bytes')
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cleave-and-Zandatsu-compiled-not-Quest-tested
+          path: build/*-COMPILED-NOT-QUEST-TESTED.zip
+          if-no-files-found: error
