@@ -197,6 +197,7 @@ namespace CleaveNomad
             }
 
             CleaveHitBus.Minor(hit);
+            CleaveV1Cosmetics.PlayMinorCut(hit.position);
             return true;
         }
     }
