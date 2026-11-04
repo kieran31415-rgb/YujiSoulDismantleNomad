@@ -428,6 +428,7 @@ namespace CleaveNomad
             drops.Clear();
             foreach (NativeBurst burst in nativeBursts) StopNative(burst);
             nativeBursts.Clear();
+            CleaveSkinProjector.ClearCache();
             if (dropMaterial) UnityEngine.Object.Destroy(dropMaterial);
             if (dropMesh) UnityEngine.Object.Destroy(dropMesh);
             base.ScriptUnload();
