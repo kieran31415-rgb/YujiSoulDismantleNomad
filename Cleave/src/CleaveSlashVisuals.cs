@@ -6,10 +6,9 @@ using UnityEngine;
 namespace CleaveNomad
 {
     /// <summary>
-    /// Cleave 1.3 — instantaneous, surface-conforming black slash with a crisp
-    /// white outline. The projector is IDENTICAL to the one the persistent
-    /// red wound uses, so Minor Cleave's transient effect traces the wound
-    /// itself rather than a screen-facing plane or an arbitrary line.
+    /// Cleave's optional black-and-white Sukuna flash. This is a *cosmetic*
+    /// slash accent, not a bleeding or injury system; the game's native
+    /// sword hit effects alone create wounds and blood.
     ///
     /// Strong Cleave uses the very same wrist-to-fingers surface axis passed
     /// to Zandatsu, at 4x the minor core width. The queued Strong slash is
@@ -61,9 +60,8 @@ namespace CleaveNomad
 
         private void Show(CleaveHitInfo hit, bool strong)
         {
-            // The event supplies the already-projected wound geometry.
-            // Minor flashes follow EXACTLY the same weighted skin triangles
-            // as their red scars and bleeding origins. No duplicate scan.
+            // The event supplies independent visual-only geometry.
+            // No red scars or artificial blood are generated.
             CleaveSkinTrace skin = !strong ? hit.skinTrace : null;
             CleaveSurfaceStroke stroke = hit.colliderTrace;
             if ((skin == null || !skin.Valid) && stroke == null) return;
@@ -166,6 +164,7 @@ namespace CleaveNomad
             CleaveHitBus.StrongQueued -= OnStrong;
             foreach (Flash flash in active) Kill(flash);
             active.Clear();
+            CleaveSkinProjector.ClearCache();
             base.ScriptUnload();
         }
     }
