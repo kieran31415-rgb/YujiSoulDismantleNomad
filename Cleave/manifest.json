@@ -1,8 +1,8 @@
 {
-  "Name": "Cleave 1.5",
-  "Description": "Minor Cleave uses native sword-style targeted slash damage with material-driven wound/blood effects, skin-aligned fallback and palm-up contact. Strong Cleave unchanged.",
+  "Name": "Cleave 1.5.1",
+  "Description": "Cleave 1.5 native sword-style Minor Cleave plus one subtle controller haptic tick on successful magnetic adhesion; preserves Strong Cleave.",
   "Author": "Private Cleave test; Zandatsu by StainlessHalo",
-  "ModVersion": "1.5.0",
+  "ModVersion": "1.5.1",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
