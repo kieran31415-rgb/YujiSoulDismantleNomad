@@ -175,6 +175,7 @@ namespace CleaveNomad
         private sealed class Wound
         {
             public GameObject mark;
+            public bool nativeSwordEffect;
             public CleaveSkinTrace skinTrace;
             public Creature creature;
             public RagdollPart part;
@@ -226,13 +227,19 @@ namespace CleaveNomad
 
             try
             {
+                // If native Sword impact produced its own wound/reveal,
+                // do not paint a second synthetic red wound on top.
+                // If the Quest material has no native effect, fall back to
+                // the existing skinned or collider-aligned injury.
                 Color woundColour = new Color(0.40f, 0.012f, 0.020f, 0.95f);
-                GameObject mark = skin != null && skin.Valid
-                    ? skin.Ribbon(0.007f, woundColour, 0.0035f,
-                        "CleaveMinorSkinnedWound")
-                    : CleaveStrokeProjector.Ribbon(fallback, 0.007f,
-                        woundColour, 0.0035f, "CleaveMinorFallbackWound");
-                if (!mark) return;
+                GameObject mark = hit.nativeWoundEffect
+                    ? null
+                    : skin != null && skin.Valid
+                        ? skin.Ribbon(0.007f, woundColour, 0.0035f,
+                            "CleaveMinorSkinnedWound")
+                        : CleaveStrokeProjector.Ribbon(fallback, 0.007f,
+                            woundColour, 0.0035f, "CleaveMinorFallbackWound");
+                if (!hit.nativeWoundEffect && !mark) return;
                 Transform parent = skin != null && skin.Valid
                     ? skin.renderer.transform : fallback.parent;
                 Vector3 anchorPoint = skin != null && skin.Valid
@@ -243,6 +250,7 @@ namespace CleaveNomad
                 Wound wound = new Wound
                 {
                     mark = mark,
+                    nativeSwordEffect = hit.nativeWoundEffect,
                     skinTrace = skin,
                     creature = hit.creature,
                     part = hit.part,
@@ -294,7 +302,8 @@ namespace CleaveNomad
             for (int i = wounds.Count - 1; i >= 0; i--)
             {
                 Wound w = wounds[i];
-                if (!w.creature || !w.parent || !w.mark ||
+                if (!w.creature || !w.parent ||
+                    (!w.nativeSwordEffect && !w.mark) ||
                     time - w.born > WoundLifetime)
                 {
                     Release(w);
