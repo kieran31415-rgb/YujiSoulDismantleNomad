@@ -19,6 +19,10 @@ namespace CleaveNomad
         public Vector3 surfaceLine;
         public float time;
         public bool strong;
+        // Constructed just once per actual strike. Both visible scar and
+        // transient flash use this SAME resolved surface.
+        public CleaveSkinTrace skinTrace;
+        public CleaveSurfaceStroke colliderTrace;
 
         public bool Valid
         {
@@ -43,11 +47,44 @@ namespace CleaveNomad
 
         public static void Minor(CleaveHitInfo hit)
         {
+            if (!hit.Valid) return;
+            try
+            {
+                CleaveSkinTrace skin;
+                if (CleaveSkinProjector.TryBuild(hit, 0.28f, out skin))
+                    hit.skinTrace = skin;
+                else
+                {
+                    CleaveSurfaceStroke fallback;
+                    if (CleaveStrokeProjector.TryBuild(hit, 0.28f, out fallback))
+                        hit.colliderTrace = fallback;
+                }
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("[Cleave 1.4] Shared wound geometry failed: " +
+                    error.Message);
+            }
             Dispatch(MinorLanded, hit);
         }
 
         public static void Strong(CleaveHitInfo hit)
         {
+            if (!hit.Valid) return;
+            // The Zandatsu worker may replace the skinned mesh before the
+            // queued Strong slash has finished drawing. Its surface remains
+            // a single shared snapshot in the original collider space.
+            try
+            {
+                CleaveSurfaceStroke fallback;
+                if (CleaveStrokeProjector.TryBuild(hit, 0.70f, out fallback))
+                    hit.colliderTrace = fallback;
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("[Cleave 1.4] Strong slash geometry failed: " +
+                    error.Message);
+            }
             Dispatch(StrongQueued, hit);
         }
 
