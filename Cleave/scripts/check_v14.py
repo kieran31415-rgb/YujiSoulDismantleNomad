@@ -47,6 +47,11 @@ for token in (
  assert token in minor, "Missing shared geometry handshake: " + token
 
 assert minor.count("CleaveSkinProjector.TryBuild(") == 1
+assert "public static bool TryPrepareMinor(ref CleaveHitInfo hit)" in minor
+assert "if (!CleaveHitBus.TryPrepareMinor(ref hit)) return false;" in minor
+assert minor.index("if (!CleaveHitBus.TryPrepareMinor(ref hit)) return false;") < minor.index("creature.Damage(")
+assert "hit.position = skin.ContactWorldPosition;" in minor
+assert "hit.outward = skin.ContactNormal;" in minor
 assert "CleaveSkinTrace skin = hit.skinTrace;" in blood
 assert "CleaveSurfaceStroke fallback = hit.colliderTrace;" in blood
 assert "skin.Ribbon(0.007f, woundColour, 0.0035f," in blood
