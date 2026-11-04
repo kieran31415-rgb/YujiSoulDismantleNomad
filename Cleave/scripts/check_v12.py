@@ -9,10 +9,9 @@ for term in (
     "class CleaveBloodWounds : ThunderScript",
     "CleaveHitBus.MinorLanded += OnMinor",
     "CleaveHitBus.MinorLanded -= OnMinor",
-    "CleaveStrokeProjector.TryBuild(hit, 0.28f, out stroke)",
     "collider.Raycast(search, out result, 0.42f)",
     "collider.ClosestPoint(",
-    "CleaveMinorPersistentWound",
+    "CleaveMinorSkinnedWound",
     "sliceChildEffectData",
     "fx.SetIntensity(0.18f)",
     "private const int MaxWounds = 40",
@@ -29,5 +28,8 @@ assert "ZandatsuScript.TryCleave" not in b
 assert "Physics.IgnoreCollision" not in b
 assert "Hand" not in b or "hand.UnGrab" not in b
 assert "CleaveHitBus.Minor(hit);" in minor
+assert "CleaveSkinTrace skin = hit.skinTrace;" in b
+assert "CleaveSurfaceStroke fallback = hit.colliderTrace;" in b
+assert "skin.ContactWorldPosition" in b
 assert config["fullPressureThreshold"] == .98
 print("Cleave 1.2 bleeding/wounds checks: PASS")
