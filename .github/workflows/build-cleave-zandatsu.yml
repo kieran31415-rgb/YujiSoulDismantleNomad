@@ -1,7 +1,7 @@
 name: Compile Cleave + Zandatsu experiment
 on:
   push:
-    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion, cleave-v0.5-soft-contact]
+    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion, cleave-v0.5-soft-contact, cleave-v0.6-magnetic-grip]
   workflow_dispatch:
 
 permissions:
@@ -54,8 +54,8 @@ jobs:
                   print('Reference ready:', name)
           PY
 
-      - name: Verify v0.5 collisionless palm follower and safe pair-restore invariants
-        run: python3 Cleave/scripts/check_v05.py
+      - name: Verify v0.6 magnetic grip, native grabbing, trigger and release invariants
+        run: python3 Cleave/scripts/check_v06.py
 
       - name: Compile Zandatsu 0.7.0 with Cleave bridge
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
