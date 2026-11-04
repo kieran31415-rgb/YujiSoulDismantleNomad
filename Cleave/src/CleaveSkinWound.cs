@@ -80,10 +80,26 @@ namespace CleaveNomad
                 Vector3 tangent = WorldPosition(b) - WorldPosition(a);
                 if (tangent.sqrMagnitude < 0.000001f) return Vector3.up;
                 tangent.Normalize();
-                Vector3 approx = renderer.transform.TransformDirection(
-                    anchors[middleIndex].normalInMeshSpace);
-                if (approx.sqrMagnitude < 1e-6f) return Vector3.up;
-                return approx.normalized;
+                // Rotate the normal through the SAME bone weights as the
+                // actual scar. A rigid renderer normal would point the wrong
+                // way when an arm or neck turns.
+                Anchor anchor = anchors[middleIndex];
+                Vector3 weightedNormal = Vector3.zero;
+                for (int i = 0; i < 4; i++)
+                {
+                    int bone; float weight;
+                    if (i == 0) { bone = anchor.weights.boneIndex0; weight = anchor.weights.weight0; }
+                    else if (i == 1) { bone = anchor.weights.boneIndex1; weight = anchor.weights.weight1; }
+                    else if (i == 2) { bone = anchor.weights.boneIndex2; weight = anchor.weights.weight2; }
+                    else { bone = anchor.weights.boneIndex3; weight = anchor.weights.weight3; }
+                    if (weight <= 0f || bone < 0 || bone >= bones.Length ||
+                        bone >= bindposes.Length || !bones[bone]) continue;
+                    Matrix4x4 skin = bones[bone].localToWorldMatrix * bindposes[bone];
+                    weightedNormal += skin.MultiplyVector(anchor.normalInMeshSpace)
+                        * weight;
+                }
+                return weightedNormal.sqrMagnitude > 1e-6f
+                    ? weightedNormal.normalized : Vector3.up;
             }
         }
 
@@ -188,6 +204,40 @@ namespace CleaveNomad
         private const int MaxMeshVertices = 26000;
         private const int MaxMeshTriangles = 48000;
         private const int MaxCandidateTriangles = 4800;
+        private sealed class ReadableSkin
+        {
+            public Vector3[] vertices;
+            public BoneWeight[] weights;
+            public Matrix4x4[] bindposes;
+        }
+
+        // Shared by all NPCs wearing the same asset; avoid reading a full
+        // mesh's vertex and bone-weight arrays on every minor slash.
+        private static readonly Dictionary<Mesh, ReadableSkin> meshData =
+            new Dictionary<Mesh, ReadableSkin>(12);
+        private const int MaxCachedSkins = 12;
+
+        private static ReadableSkin Read(Mesh mesh)
+        {
+            if (!mesh || !mesh.isReadable) return null;
+            ReadableSkin data;
+            if (meshData.TryGetValue(mesh, out data)) return data;
+            if (mesh.vertexCount > MaxMeshVertices) return null;
+            data = new ReadableSkin {
+                vertices = mesh.vertices,
+                weights = mesh.boneWeights,
+                bindposes = mesh.bindposes
+            };
+            if (data.vertices.Length != mesh.vertexCount ||
+                data.weights.Length != mesh.vertexCount ||
+                data.bindposes.Length == 0) return null;
+            if (meshData.Count >= MaxCachedSkins) meshData.Clear();
+            meshData[mesh] = data;
+            return data;
+        }
+
+        public static void ClearCache() { meshData.Clear(); }
+
         private const float MaxHitOffset = 0.13f;
         private const float MaxSampleGap = 0.065f;
 
@@ -248,21 +298,18 @@ namespace CleaveNomad
             trace = null;
             score = float.MaxValue;
             Mesh source = renderer.sharedMesh;
-            if (!source || !source.isReadable ||
-                source.vertexCount > MaxMeshVertices) return false;
+            if (!source || source.vertexCount > MaxMeshVertices) return false;
             Transform[] bones = renderer.bones;
             if (bones == null || bones.Length == 0) return false;
 
             Mesh baked = new Mesh();
             try
             {
-                BoneWeight[] originalWeights = source.boneWeights;
-                Matrix4x4[] bindposes = source.bindposes;
-                Vector3[] originalVertices = source.vertices;
-                if (originalWeights.Length != source.vertexCount ||
-                    originalVertices.Length != source.vertexCount ||
-                    bindposes.Length == 0)
-                    return false;
+                ReadableSkin staticMesh = Read(source);
+                if (staticMesh == null) return false;
+                BoneWeight[] originalWeights = staticMesh.weights;
+                Matrix4x4[] bindposes = staticMesh.bindposes;
+                Vector3[] originalVertices = staticMesh.vertices;
 
                 renderer.BakeMesh(baked);
                 Vector3[] currentVertices = baked.vertices;
@@ -295,7 +342,10 @@ namespace CleaveNomad
                     if ((centroid - hit.position).sqrMagnitude > regionSq)
                         continue;
                     nearby.Add(t);
-                    if (nearby.Count >= MaxCandidateTriangles) break;
+                    // Never silently drop an arbitrary subset of a dense
+                    // skinned surface. Prefer the safe collider fallback
+                    // instead of painting a wound on the wrong triangles.
+                    if (nearby.Count >= MaxCandidateTriangles) return false;
                 }
                 if (nearby.Count == 0) return false;
 
