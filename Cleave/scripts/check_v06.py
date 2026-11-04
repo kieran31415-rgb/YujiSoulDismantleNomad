@@ -13,7 +13,7 @@ required=(
     "public override void FireAxis(float axis) { }",
     "if (spell != null && caster)",
     "public float fullPressureThreshold = 0.98f;",
-    "public float rearmPressureThreshold = 0.75f;",
+    "public float rearmPressureThreshold = 0.12f;",
     "if (pressure <= rearmPressureThreshold) armed = true;",
     "if (!armed || pressure < fullPressureThreshold ||",
     "if (!actualGrab && !adhered) return;",
