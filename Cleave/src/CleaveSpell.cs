@@ -14,8 +14,11 @@ namespace CleaveNomad
     /// </summary>
     public sealed class CleaveSpell : SpellCastCharge
     {
-        public float fullPressureThreshold = 0.85f;
+        public float fullPressureThreshold = 0.98f;
         public float rearmPressureThreshold = 0.75f;
+        public float minorStartPressure = 0.20f;
+        public float minorCutsPerSecond = 3.5f;
+        public float minorDamage = 4f;
         public float minFullCutInterval = 0.45f;
 
         // Broad *search* is not broad automatic cutting. A near touch or a
@@ -67,6 +70,7 @@ namespace CleaveNomad
 
         private RagdollHand activeHand;
         private CleavePalmFollower follower;
+        private CleaveMinorDriver minor;
         private bool axesCalibrated;
         private CleaveSelectionDriver selectionDriver;
         private int lastTickFrame = -1;
@@ -206,6 +210,35 @@ namespace CleaveNomad
             }
 
             float pressure = Mathf.Clamp01(hand.playerHand.controlHand.useAxis);
+            if (!minor) minor = hand.gameObject.AddComponent<CleaveMinorDriver>();
+            minor.startPressure = minorStartPressure;
+            minor.strongPressure = fullPressureThreshold;
+            minor.cutsPerSecond = minorCutsPerSecond;
+            minor.damagePerCut = minorDamage;
+
+            // Minor cuts require an established magnetic attachment or
+            // genuine in-game NPC grab, never proximity alone.
+            SurfaceContact minorContact = default(SurfaceContact);
+            bool minorValid = false;
+            if (actualGrab)
+                minorValid = GrabContact(grabbedPart, palm, inward, out minorContact);
+            else if (hasContact && follower && follower.IsAdhered)
+            {
+                minorContact = contact;
+                Vector3 minorPoint, minorNormal;
+                minorValid = follower.TryGetCutSurface(out minorPoint, out minorNormal);
+                if (minorValid)
+                {
+                    minorContact.position = minorPoint;
+                    minorContact.outward = minorNormal;
+                }
+            }
+            minor.Tick(minorValid ? minorContact.creature : null,
+                minorValid ? minorContact.part : null,
+                minorValid ? minorContact.collider : null,
+                minorContact.position, minorContact.outward, fingerAxis,
+                pressure, !armed);
+
             if (pressure <= rearmPressureThreshold) armed = true;
             if (!armed || pressure < fullPressureThreshold ||
                 Time.time < nextFullCut) return;
@@ -416,6 +449,8 @@ namespace CleaveNomad
             DropContact();
             if (follower) UnityEngine.Object.Destroy(follower);
             follower = null;
+            if (minor) UnityEngine.Object.Destroy(minor);
+            minor = null;
             activeHand = null;
             axesCalibrated = false;
             hasPreviousPalm = false;
