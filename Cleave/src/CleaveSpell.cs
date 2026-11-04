@@ -557,11 +557,12 @@ namespace CleaveNomad
         private void Update()
         {
             if (!protectionActive) return;
-            if (!hand || !target || hand.grabbedHandle)
+            if (!hand || !target)
             {
                 RestoreNow();
                 return;
             }
+            if (hand.grabbedHandle) RequestRelease();
             if (pendingRelease &&
                 (PairBoundsClear() || Time.time >= restoreDeadline))
                 RestoreNow();
@@ -588,102 +589,184 @@ namespace CleaveNomad
     }
 
     /// <summary>
-    /// Collisionless hand surface follower. No AddForce/AddTorque; the
-    /// controller remains authoritative and a very small rigidbody position
-    /// adjustment follows a moving NPC body point. Native grabbedHandle
-    /// always wins. Existing five-finger GrappleLimb blend remains.
+    /// Strong, non-native magnetic palm anchor: the virtual palm is clamped to
+    /// the OUTSIDE of one NPC body surface while the real controller may move
+    /// inward a little. This uses Rigidbody.MovePosition (not a joint or
+    /// AddForce against the NPC), paired with target-only collision ignore.
+    /// No NPC ragdoll velocity/position is altered by this class.
     /// </summary>
     public sealed class CleavePalmFollower : MonoBehaviour
     {
         private RagdollHand hand;
         private Creature target;
+        private RagdollPart targetPart;
         private Collider targetCollider;
-        private Rigidbody targetBody;
         private Rigidbody handBody;
         private Transform surfaceTransform;
         private Vector3 localPoint;
         private Vector3 localNormal;
         private Vector3 controllerPalmOffset;
-        private float releaseDistance, surfaceGap;
-        private CleavePalmCollisionGuard collisionGuard;
-        private float positionNudge, maxPalmDeviation, maximumAlignDegrees, settleTime;
-        private float armDistance, approachFade;
+        private Vector3 controllerPalmInward;
+        private float releaseDistance, pullAwayNormalDistance, surfaceGap;
+        private float maximumSnapStep, maximumAlignDegrees, settleTime;
         private float limbCurl, flatCurl, maximumCurl;
-        private float contactStarted, lastContactRefresh, lastTrackedGap, lastPhysicalGap;
+        private float contactStarted, lastPhysicalGap, lastFixedTick;
         private bool active, ownsPose, poseAvailable, poseMissingLogged;
+        private CleavePalmCollisionGuard collisionGuard;
         private HandPoseData grapplePose;
         private string currentPoseId;
+
+        public bool Attached
+        {
+            get
+            {
+                return active && hand && target && targetPart && targetCollider &&
+                    hand.playerHand && !hand.grabbedHandle &&
+                    target.gameObject.activeInHierarchy;
+            }
+        }
 
         public bool IsAdhered
         {
             get
             {
-                return active && poseAvailable && hand && hand.playerHand &&
-                    collisionGuard && collisionGuard.Protecting(hand, target) &&
-                    !hand.grabbedHandle && target && targetCollider &&
-                    Time.time - lastContactRefresh < 0.14f &&
+                return Attached && collisionGuard &&
+                    collisionGuard.Protecting(hand, target) &&
                     Time.time - contactStarted >= settleTime &&
-                    lastTrackedGap < 0.084f &&
-                    lastPhysicalGap < 0.095f;
+                    Time.time - lastFixedTick <= 0.11f &&
+                    lastPhysicalGap <= 0.065f;
             }
         }
 
-        public void SetSurface(RagdollHand sourceHand, Creature creature,
-            Collider collider, Rigidbody body, Vector3 point, Vector3 normal,
-            Vector3 controllerPalmLocalOffset, float release, float gap,
-            float maxNudge, float maxDeviation, float maxAlignDegrees,
-            float collisionApproach, float approachFalloff, float settle,
+        public bool Attach(RagdollHand source, Creature creature,
+            RagdollPart part, Collider collider, Rigidbody body,
+            Vector3 point, Vector3 outward, Vector3 controllerPalmLocal,
+            Vector3 controllerInwardLocal, float release, float pullRelease,
+            float gap, float maxStep, float alignDegrees, float settle,
             string poseId, float limbPose, float flatPose, float curlLimit)
         {
-            if (!sourceHand || !creature || !collider || sourceHand.grabbedHandle)
+            if (!source || !creature || !part || !collider || source.grabbedHandle ||
+                source.physicBody == null || source.physicBody.rigidBody == null)
+                return false;
+
+            Release();
+            hand = source;
+            target = creature;
+            targetPart = part;
+            targetCollider = collider;
+            handBody = source.physicBody.rigidBody;
+            surfaceTransform = body ? body.transform : collider.transform;
+            if (!surfaceTransform) { Release(); return false; }
+
+            localPoint = surfaceTransform.InverseTransformPoint(point);
+            localNormal = surfaceTransform.InverseTransformDirection(outward).normalized;
+            controllerPalmOffset = controllerPalmLocal;
+            controllerPalmInward = controllerInwardLocal;
+            releaseDistance = Mathf.Clamp(release, 0.15f, 0.35f);
+            pullAwayNormalDistance = Mathf.Clamp(pullRelease, 0.10f, 0.25f);
+            surfaceGap = Mathf.Clamp(gap, 0.012f, 0.045f);
+            maximumSnapStep = Mathf.Clamp(maxStep, 0.025f, 0.12f);
+            maximumAlignDegrees = Mathf.Clamp(alignDegrees, 0f, 7f);
+            settleTime = Mathf.Clamp(settle, 0.03f, 0.15f);
+            limbCurl = Mathf.Clamp01(limbPose);
+            flatCurl = Mathf.Clamp01(flatPose);
+            maximumCurl = Mathf.Clamp(curlLimit, 0.20f, 0.9f);
+            contactStarted = Time.time;
+            lastFixedTick = Time.time;
+            lastPhysicalGap = float.MaxValue;
+
+            collisionGuard = source.GetComponent<CleavePalmCollisionGuard>();
+            if (!collisionGuard)
+                collisionGuard = source.gameObject.AddComponent<CleavePalmCollisionGuard>();
+            collisionGuard.Protect(source, creature);
+            active = collisionGuard.Protecting(source, creature);
+            if (!active) { Release(); return false; }
+
+            BeginFingerPose(poseId);
+            return true;
+        }
+
+        public bool TryGetCutSurface(out Vector3 position, out Vector3 outward)
+        {
+            position = Vector3.zero;
+            outward = Vector3.zero;
+            if (!Attached || !surfaceTransform) return false;
+            position = surfaceTransform.TransformPoint(localPoint);
+            outward = surfaceTransform.TransformDirection(localNormal).normalized;
+            return outward.sqrMagnitude > 0.5f;
+        }
+
+        private void FixedUpdate()
+        {
+            if (!active) return;
+            if (!Attached || !surfaceTransform || !handBody || !collisionGuard ||
+                !collisionGuard.Protecting(hand, target))
             {
                 Release();
                 return;
             }
-            // Sliding onto another collider of the SAME NPC must not reset
-            // the adhesion timer or drop the partial finger pose.
-            bool changed = !active || creature != target || hand != sourceHand;
-            if (changed)
+
+            Vector3 surface = surfaceTransform.TransformPoint(localPoint);
+            Vector3 outward = surfaceTransform.TransformDirection(localNormal);
+            if (outward.sqrMagnitude < 0.5f) { Release(); return; }
+            outward.Normalize();
+
+            Vector3 trackedPalm = hand.playerHand.transform.TransformPoint(
+                controllerPalmOffset);
+            Vector3 controllerDelta = trackedPalm - surface;
+            float normalDistance = Vector3.Dot(controllerDelta, outward);
+            float tangentDistance = (controllerDelta - outward * normalDistance).magnitude;
+
+            // Deliberate retreat from the surface or moving off the body
+            // releases immediately, with NO press/release button involved.
+            // Pushing slightly *into* the NPC instead holds the palm at skin.
+            if (normalDistance > pullAwayNormalDistance ||
+                tangentDistance > releaseDistance ||
+                normalDistance < -0.24f)
             {
                 Release();
-                contactStarted = Time.time;
+                return;
             }
 
-            hand = sourceHand;
-            target = creature;
-            targetCollider = collider;
-            targetBody = body;
-            handBody = sourceHand.physicBody != null
-                ? sourceHand.physicBody.rigidBody : null;
-            surfaceTransform = body ? body.transform : collider.transform;
-            localPoint = surfaceTransform.InverseTransformPoint(point);
-            localNormal = surfaceTransform.InverseTransformDirection(normal).normalized;
-            controllerPalmOffset = controllerPalmLocalOffset;
-            releaseDistance = Mathf.Max(0.10f, release);
-            surfaceGap = Mathf.Max(0.006f, gap);
-            positionNudge = Mathf.Clamp(maxNudge, 0f, 0.005f);
-            maxPalmDeviation = Mathf.Clamp(maxDeviation, 0.035f, 0.09f);
-            maximumAlignDegrees = Mathf.Clamp(maxAlignDegrees, 0f, 3f);
-            armDistance = Mathf.Clamp(collisionApproach, 0.10f, 0.20f);
-            approachFade = Mathf.Clamp(approachFalloff, 0.055f, 0.13f);
-            settleTime = Mathf.Clamp(settle, 0.03f, 0.3f);
-            limbCurl = Mathf.Clamp01(limbPose);
-            flatCurl = Mathf.Clamp01(flatPose);
-            maximumCurl = Mathf.Clamp(curlLimit, 0.15f, 0.85f);
-            lastContactRefresh = Time.time;
-            active = true;
+            // A strong exterior surface clamp replaces v0.5's minuscule
+            // follower. With hand-to-target solid collisions suppressed,
+            // the clamp cannot physically punch the NPC backward. It also
+            // prevents the visible palm from freely phasing through the
+            // NPC as it did in v0.5.
+            Vector3 physicalPalm = hand.palmCollider.bounds.center;
+            Vector3 desiredPalm = surface + outward * surfaceGap;
+            Vector3 correction = desiredPalm - physicalPalm;
+            Vector3 step = Vector3.ClampMagnitude(correction, maximumSnapStep);
+            if (step.sqrMagnitude > 0.00000005f)
+                handBody.MovePosition(handBody.position + step);
 
-            // Suppress target-only SOLID impacts from approach distance.
-            // This precedes the palm correction and finger pose: neither
-            // can knock the NPC backwards. Grab triggers are not suppressed.
-            if (!collisionGuard)
-                collisionGuard = sourceHand.GetComponent<CleavePalmCollisionGuard>();
-            if (!collisionGuard)
-                collisionGuard = sourceHand.gameObject.AddComponent<CleavePalmCollisionGuard>();
-            collisionGuard.Protect(sourceHand, creature);
+            lastPhysicalGap = Vector3.Distance(physicalPalm, desiredPalm);
+            lastFixedTick = Time.time;
 
-            if (changed || currentPoseId != poseId)
-                BeginFingerPose(poseId);
+            // Only a partial alignment of the palm normal. Never force
+            // rotation about that normal: the controller wrist determines
+            // the original arbitrary slicing plane.
+            if (maximumAlignDegrees > 0f)
+            {
+                Vector3 physicalInward = hand.PalmDir;
+                Vector3 trackedInward = hand.playerHand.transform
+                    .TransformDirection(controllerPalmInward);
+                if (physicalInward.sqrMagnitude > 0.5f &&
+                    trackedInward.sqrMagnitude > 0.5f)
+                {
+                    physicalInward.Normalize();
+                    trackedInward.Normalize();
+                    // Only align a palm broadly oriented toward the NPC;
+                    // don't flip the hand by 180 degrees during a brush.
+                    if (Vector3.Dot(trackedInward, -outward) > -0.25f)
+                    {
+                        Quaternion aligned = Quaternion.FromToRotation(
+                            physicalInward, -outward) * handBody.rotation;
+                        handBody.MoveRotation(Quaternion.RotateTowards(
+                            handBody.rotation, aligned, maximumAlignDegrees));
+                    }
+                }
+            }
         }
 
         private void BeginFingerPose(string poseId)
@@ -700,113 +783,41 @@ namespace CleaveNomad
                 {
                     if (!poseMissingLogged)
                     {
-                        Debug.LogWarning("[Cleave v0.5] Missing hand pose: " + poseId);
+                        Debug.LogWarning("[Cleave v0.6] Missing hand pose: " + poseId);
                         poseMissingLogged = true;
                     }
                     return;
                 }
-                // A pose blend only. No hand.grabbedHandle, grip constraint,
-                // or game grab API is ever invoked.
                 hand.poser.SetTargetPose(grapplePose, true, true, true, true, true);
                 hand.poser.SetTargetWeight(0f, true);
                 ownsPose = true;
                 poseAvailable = true;
-                Debug.Log("[Cleave v0.5] Collisionless adhesion + adaptive fingers enabled");
             }
             catch (Exception exception)
             {
-                Debug.LogWarning("[Cleave v0.5] Finger pose unavailable: " + exception.Message);
+                Debug.LogWarning("[Cleave v0.6] Magnetic finger pose unavailable: " +
+                    exception.Message);
                 poseAvailable = false;
                 ownsPose = false;
             }
         }
 
-        private void FixedUpdate()
-        {
-            if (!active) return;
-            if (!hand || !hand.playerHand || !hand.palmCollider ||
-                !targetCollider || !target || !target.gameObject.activeInHierarchy ||
-                !surfaceTransform || hand.grabbedHandle ||
-                Time.time - lastContactRefresh > 0.14f)
-            {
-                Release();
-                return;
-            }
-
-            Vector3 surface = surfaceTransform.TransformPoint(localPoint);
-            Vector3 outward = surfaceTransform.TransformDirection(localNormal).normalized;
-            Vector3 trackedPalm = hand.playerHand.transform.TransformPoint(controllerPalmOffset);
-            Vector3 physicalPalm = hand.palmCollider.bounds.center;
-
-            lastTrackedGap = Vector3.Distance(trackedPalm, surface);
-            lastPhysicalGap = Vector3.Distance(physicalPalm, surface);
-            if (lastTrackedGap > releaseDistance ||
-                lastPhysicalGap > releaseDistance + 0.025f)
-            {
-                Release();
-                return;
-            }
-
-            Vector3 delta = surface + outward * surfaceGap - physicalPalm;
-
-            // As the real controller approaches the NPC, progressively ease
-            // in the visual adjustment. No force, no acceleration and no
-            // actual grab constraint; target collisions are ignored.
-            float proximity = Mathf.Clamp01((armDistance - lastTrackedGap) /
-                Mathf.Max(0.015f, approachFade));
-            float ease = proximity * proximity * (3f - 2f * proximity);
-            if (handBody && positionNudge > 0f && ease > 0f)
-            {
-                Vector3 displacement = Vector3.ClampMagnitude(
-                    delta, positionNudge * ease);
-                // Never drag the virtual hand outside a small radius around
-                // the real tracked palm. Pulling away takes precedence.
-                if (Vector3.Distance(physicalPalm + displacement, trackedPalm) <
-                    maxPalmDeviation)
-                {
-                    handBody.MovePosition(handBody.position + displacement);
-                }
-            }
-
-            // Only tip the palm toward the normal. Leave the palm-normal
-            // twist component (wrist-controlled Cleave plane) completely free.
-            if (handBody && maximumAlignDegrees > 0f && ease > 0.15f)
-            {
-                Vector3 physicalInward = hand.PalmDir;
-                if (physicalInward.sqrMagnitude > 0.5f)
-                {
-                    physicalInward.Normalize();
-                    if (Vector3.Dot(physicalInward, -outward) > 0.2f)
-                    {
-                        Quaternion targetRotation = Quaternion.FromToRotation(
-                            physicalInward, -outward) * handBody.rotation;
-                        handBody.MoveRotation(Quaternion.RotateTowards(
-                            handBody.rotation, targetRotation,
-                            maximumAlignDegrees * ease));
-                    }
-                }
-            }
-        }
-
         private void LateUpdate()
         {
-            if (!active || !poseAvailable || !ownsPose || !hand ||
-                hand.grabbedHandle || !hand.poser || !targetCollider) return;
+            if (!Attached || !poseAvailable || !ownsPose || !hand.poser ||
+                !targetCollider) return;
 
-            // Limb capsules need a stronger wrap than the broad torso.
-            // Start with open fingers during approach; curl only when near
-            // the flesh, avoiding a premature visible "grabbing" gesture.
-            float fingerEase = Mathf.Clamp01((0.125f - lastTrackedGap) / 0.065f);
+            // Thin limbs curl more firmly; broad torso/back surfaces remain
+            // more open. Fingertips have independent ClosestPoint-based curls.
+            float fingerEase = Mathf.Clamp01((0.13f - lastPhysicalGap) / 0.10f);
             float baseline = (targetCollider is CapsuleCollider ? limbCurl : flatCurl)
                 * fingerEase;
-            float thumb = FingerCurl(HandPoseData.FingerType.Thumb, baseline * 0.75f);
+            float thumb = FingerCurl(HandPoseData.FingerType.Thumb, baseline * 0.82f);
             float index = FingerCurl(HandPoseData.FingerType.Index, baseline);
             float middle = FingerCurl(HandPoseData.FingerType.Middle, baseline);
             float ring = FingerCurl(HandPoseData.FingerType.Ring, baseline);
             float little = FingerCurl(HandPoseData.FingerType.Little, baseline * 0.92f);
 
-            // These are the game's five actual per-finger pose interpolators;
-            // merely rotating the palm would leave fingertips floating.
             hand.poser.SetTargetWeight(Mathf.Max(index, middle), false);
             hand.poser.UpdatePoseThumb(thumb);
             hand.poser.UpdatePoseIndex(index);
@@ -815,16 +826,15 @@ namespace CleaveNomad
             hand.poser.UpdatePoseLittle(little);
         }
 
-        private float FingerCurl(HandPoseData.FingerType fingerType, float baseline)
+        private float FingerCurl(HandPoseData.FingerType type, float baseline)
         {
-            RagdollHand.Finger finger = hand.GetFinger(fingerType);
+            RagdollHand.Finger finger = hand.GetFinger(type);
             if (finger == null || !finger.tip) return baseline;
             Vector3 tip = finger.tip.position;
             Vector3 nearest = targetCollider.ClosestPoint(tip);
             float gap = Vector3.Distance(tip, nearest);
-            // Individual tips overhanging a curved forearm curl further.
-            float add = Mathf.Clamp01((gap - 0.008f) / 0.055f) * 0.20f;
-            return Mathf.Clamp(baseline + add, 0.05f, maximumCurl);
+            float extra = Mathf.Clamp01((gap - 0.008f) / 0.055f) * 0.23f;
+            return Mathf.Clamp(baseline + extra, 0.04f, maximumCurl);
         }
 
         public void Release()
@@ -832,24 +842,22 @@ namespace CleaveNomad
             if (collisionGuard) collisionGuard.RequestRelease();
             if (ownsPose && hand && hand.poser && !hand.grabbedHandle)
             {
-                // If a native grip took over, its pose supersedes ours.
-                // Do NOT reset the game's own grab pose while held.
                 try { hand.poser.ResetTargetPose(); }
                 catch (Exception exception)
                 {
-                    Debug.LogWarning("[Cleave v0.5] Hand pose reset: " + exception.Message);
+                    Debug.LogWarning("[Cleave v0.6] Pose reset: " + exception.Message);
                 }
             }
+
             active = false;
             ownsPose = false;
             poseAvailable = false;
             hand = null;
             target = null;
+            targetPart = null;
             targetCollider = null;
-            targetBody = null;
             handBody = null;
             surfaceTransform = null;
-            lastTrackedGap = float.MaxValue;
             lastPhysicalGap = float.MaxValue;
         }
 
