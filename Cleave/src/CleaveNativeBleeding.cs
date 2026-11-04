@@ -63,7 +63,10 @@ namespace CleaveNomad
 
         public static bool TryBleed(CleaveHitInfo hit, float duration)
         {
-            if (current == null || !hit.Valid || hit.creature.isKilled)
+            // A lethal sword slash should still bleed after the creature
+            // enters its killed/ragdoll state. Valid checks active ownership
+            // and the emitter cleanup handles despawn or expiration.
+            if (current == null || !hit.Valid)
                 return false;
             return current.Spawn(hit, duration);
         }
