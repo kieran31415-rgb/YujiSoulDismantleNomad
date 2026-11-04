@@ -31,13 +31,13 @@ namespace CleaveNomad
 
         private bool EnsureDamager()
         {
-            if (nativeDamager && bladeMaterial) return true;
+            if (nativeDamager && bladeMaterial != null) return true;
             try
             {
                 bladeMaterial = Catalog.GetData<MaterialData>("Blade");
                 DamagerData damageData =
                     Catalog.GetData<DamagerData>("AxeSlashMassive");
-                if (!bladeMaterial || damageData == null)
+                if (bladeMaterial == null || damageData == null)
                 {
                     if (!initializationWarned)
                     {
