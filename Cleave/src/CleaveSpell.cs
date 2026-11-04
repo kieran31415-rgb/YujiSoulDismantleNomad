@@ -19,7 +19,9 @@ namespace CleaveNomad
         public float minorInterval = 0.285f;
         public float minorDamage = 3.0f;
         public float minorStaggerSeconds = 0.36f;
-        public float rearmPressureThreshold = 0.75f;
+        // Require a near-complete release after Strong Cleave, matching
+        // Minor Cleave's same-squeeze lockout.
+        public float rearmPressureThreshold = 0.12f;
         public float minFullCutInterval = 0.45f;
 
         // Broad *search* is not broad automatic cutting. A near touch or a
