@@ -239,6 +239,8 @@ namespace CleaveNomad
             bool queued = ZandatsuScript.TryCleave(cut.creature, cut.part,
                 cut.position, fingerAxis, cut.outward);
             if (!queued) return; // magnetic hold remains after a failed slice
+            // V.1 cosmetic hook only: plays the supplied sound on a real cut.
+            CleaveV1Cosmetics.PlayCut(cut.position);
 
             nextFullCut = Time.time + Mathf.Max(0.25f, minFullCutInterval);
             Debug.Log("[Cleave v0.6] Mesh cut queued via " +
