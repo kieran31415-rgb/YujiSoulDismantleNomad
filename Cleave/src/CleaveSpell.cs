@@ -83,6 +83,7 @@ namespace CleaveNomad
             new CleaveAdhesionHaptics();
         private bool axesCalibrated;
         private CleaveSelectionDriver selectionDriver;
+        private CleaveCastingHandPose castingHandPose;
         private int lastTickFrame = -1;
         private Vector3 localPalmOffset;
         private Vector3 localPalmInward;
@@ -99,6 +100,8 @@ namespace CleaveNomad
                 if (selectionDriver) UnityEngine.Object.Destroy(selectionDriver);
                 selectionDriver = caster.gameObject.AddComponent<CleaveSelectionDriver>();
                 selectionDriver.Bind(this, caster);
+                if (castingHandPose) UnityEngine.Object.Destroy(castingHandPose);
+                castingHandPose = caster.gameObject.AddComponent<CleaveCastingHandPose>();
             }
         }
 
@@ -107,6 +110,7 @@ namespace CleaveNomad
             if (spellCaster == null ||
                 !object.ReferenceEquals(spellCaster.spellInstance, this))
             {
+                if (castingHandPose) castingHandPose.Release();
                 DropContact();
                 return;
             }
@@ -134,12 +138,14 @@ namespace CleaveNomad
             if (!hand || !hand.palmCollider || !hand.playerHand ||
                 hand.playerHand.controlHand == null)
             {
+                if (castingHandPose) castingHandPose.Release();
                 DropContact();
                 return;
             }
 
             if (activeHand != hand)
             {
+                if (castingHandPose) castingHandPose.Release();
                 DropContact();
                 if (follower) UnityEngine.Object.Destroy(follower);
                 follower = null;
@@ -202,6 +208,9 @@ namespace CleaveNomad
                     SurfaceContact found;
                     if (FindSurface(palm, inward, movement, hand, out found))
                     {
+                        // The casting-hand pose must yield BEFORE the
+                        // magnetic follower claims GrappleLimb finger pose.
+                        if (castingHandPose) castingHandPose.Release();
                         EnsureFollower(hand);
                         if (follower && follower.Attach(hand, found.creature,
                             found.part, found.collider, found.body, found.position,
@@ -225,6 +234,13 @@ namespace CleaveNomad
             }
 
             float pressure = Mathf.Clamp01(hand.playerHand.controlHand.useAxis);
+            // While holding Cleave's trigger in free space, use a subtle,
+            // slightly open hand instead of the default one-finger curl.
+            // Do not touch actual grabs or the existing magnetic grip pose.
+            if (castingHandPose)
+                castingHandPose.Request(hand, pressure >= 0.10f &&
+                    !hand.grabbedHandle &&
+                    (follower == null || !follower.Attached));
             // v1.1: Minor Cleave is a distinct optional system; full-pressure
             // Zandatsu and its successful-release logic are untouched.
             minor.minorPressureThreshold = Mathf.Clamp(minorPressureThreshold, 0.05f, 0.50f);
@@ -469,6 +485,12 @@ namespace CleaveNomad
             hasPreviousPalm = false;
             if (selectionDriver) UnityEngine.Object.Destroy(selectionDriver);
             selectionDriver = null;
+            if (castingHandPose)
+            {
+                castingHandPose.Release();
+                UnityEngine.Object.Destroy(castingHandPose);
+                castingHandPose = null;
+            }
             lastTickFrame = -1;
             armed = true;
             minor.Reset();
