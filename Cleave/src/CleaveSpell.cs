@@ -90,6 +90,12 @@ namespace CleaveNomad
 
         internal void SelectedTick()
         {
+            if (spellCaster == null ||
+                !object.ReferenceEquals(spellCaster.spellInstance, this))
+            {
+                DropContact();
+                return;
+            }
             if (Time.frameCount == lastTickFrame) return;
             lastTickFrame = Time.frameCount;
             try { Tick(); }
