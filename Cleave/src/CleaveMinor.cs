@@ -19,11 +19,8 @@ namespace CleaveNomad
         public Vector3 surfaceLine;
         public float time;
         public bool strong;
-        // True when native sword impact effects were successfully spawned.
-        // A false result keeps the 1.4 surface-wound fallback.
-        public bool nativeWoundEffect;
-        // Constructed just once per actual strike. Both visible scar and
-        // transient flash use this SAME resolved surface.
+        // Optional geometric anchors are used ONLY for Sukuna's black/white
+        // flash, never for synthetic injuries or blood.
         public CleaveSkinTrace skinTrace;
         public CleaveSurfaceStroke colliderTrace;
 
@@ -48,14 +45,12 @@ namespace CleaveNomad
         public static event Action<CleaveHitInfo> MinorLanded;
         public static event Action<CleaveHitInfo> StrongQueued;
 
-        /// <summary>
-        /// The authoritative location is resolved BEFORE damage is applied.
-        /// Every accepted Minor Cleave then has one path for damage origin,
-        /// visible lesion, blood and instant black/white flash.
-        /// </summary>
-        public static bool TryPrepareMinor(ref CleaveHitInfo hit)
+        // This is VISUAL-ONLY geometry. Native damage/wounds take their
+        // original touch position and collider from the game. Visual
+        // projection must never block or redirect a native sword hit.
+        private static void PrepareOptionalFlash(ref CleaveHitInfo hit)
         {
-            if (!hit.Valid) return false;
+            if (!hit.Valid) return;
             try
             {
                 CleaveSkinTrace skin;
@@ -63,42 +58,32 @@ namespace CleaveNomad
                     skin != null && skin.Valid)
                 {
                     hit.skinTrace = skin;
-                    hit.position = skin.ContactWorldPosition;
-                    hit.outward = skin.ContactNormal;
-                    return true;
+                    return;
                 }
             }
             catch (Exception error)
             {
-                Debug.LogWarning("[Cleave 1.4] Skinned wound unavailable: " +
+                Debug.LogWarning("[Cleave 1.5.2] Optional flash geometry: " +
                     error.Message);
             }
-
-            // One shared rigid-part approximation, ONLY if skinning is
-            // unsupported by the current NPC outfit/mesh.
             try
             {
-                CleaveSurfaceStroke fallback;
-                if (CleaveStrokeProjector.TryBuild(hit, 0.28f, out fallback))
-                {
-                    hit.colliderTrace = fallback;
-                    return true;
-                }
+                CleaveSurfaceStroke stroke;
+                if (CleaveStrokeProjector.TryBuild(hit, 0.28f, out stroke))
+                    hit.colliderTrace = stroke;
             }
             catch (Exception error)
             {
-                Debug.LogWarning("[Cleave 1.4] Fallback wound unavailable: " +
+                Debug.LogWarning("[Cleave 1.5.2] Optional flash geometry: " +
                     error.Message);
             }
-            return false;
         }
 
         public static void Minor(CleaveHitInfo hit)
         {
-            // Geometry was already accepted before health damage. Cosmetic
-            // handlers cannot alter the hit, no projection can be repeated.
-            if (hit.Valid && (hit.skinTrace != null || hit.colliderTrace != null))
-                Dispatch(MinorLanded, hit);
+            if (!hit.Valid) return;
+            PrepareOptionalFlash(ref hit);
+            Dispatch(MinorLanded, hit);
         }
 
         public static void Strong(CleaveHitInfo hit)
@@ -222,26 +207,21 @@ namespace CleaveNomad
             CleaveHitInfo hit = CleaveHitBus.Create(creature, part, collider,
                 position, outward, wristAxis, false);
             if (!hit.Valid) return false;
-            // Reject a hit without a resolvable wound. Previously this would
-            // damage the NPC with no corresponding injury or bleeding.
-            if (!CleaveHitBus.TryPrepareMinor(ref hit)) return false;
-
-            // Claim the interval before damage/event callbacks. One timer
-            // belongs to the spell hand, not to each target or body part.
+            // Claim the interval before the native hit attempt. If Quest has
+            // no suitable sword material/effect, do NOT fabricate damage or
+            // a red wound instead. Avoid retrying failures every frame.
             nextHitAt = Time.time + Mathf.Clamp(slashIntervalSeconds, 0.18f, 0.75f);
 
-            // Real sword-type hits carry the touched ragdoll part, collider
-            // normal, damager direction and material context. The previous
-            // simple Damage(float) path never instructed the game to make
-            // a natural sword injury. Keep it as a safe fallback.
+            // No generic-health-damage fallback, no drawn red scar, no
+            // artificial bleeding. Only the game's actual sword-type hit.
             try
             {
                 if (!CleaveNativeSwordSlash.TrySlash(ref hit, damagePerHit))
-                    creature.Damage(Mathf.Max(0.15f, damagePerHit), DamageType.Slash);
+                    return false;
             }
             catch (Exception error)
             {
-                Debug.LogWarning("[Cleave Minor] Slash damage failed: " +
+                Debug.LogWarning("[Cleave Minor] Native slash failed: " +
                     error.Message);
                 return false;
             }
