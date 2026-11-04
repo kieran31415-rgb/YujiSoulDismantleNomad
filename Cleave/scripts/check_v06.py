@@ -75,7 +75,7 @@ assert s.index("if (!actualGrab && !adhered) return;") < s.index("armed = false;
 assert s.index("armed = false; // one real cut attempt") < s.index("ZandatsuScript.TryCleave")
 assert "contactedPart.ragdoll.creature != creature" in zpatch
 assert cfg["fullPressureThreshold"] == .98
-assert cfg["rearmPressureThreshold"] == .75
+assert cfg["rearmPressureThreshold"] == .12
 assert cfg["surfaceGap"] >= .012
 assert cfg["closeCaptureDistance"] < cfg["swipeCaptureDistance"]
 assert cfg["reattachmentLockout"] >= .15
@@ -83,5 +83,5 @@ assert cfg["adhesionSettleSeconds"] <= .05
 assert cfg["openHandPoseId"] is None and cfg["closeHandPoseId"] is None
 assert cfg["chargeEffectId"] is None and cfg["fingerEffectId"] is None
 assert cfg["allowGripCast"] is False
-assert manifest["ModVersion"] in ("0.6.0", "1.0.0", "1.1.0", "1.2.0", "1.3.0")
+assert manifest["ModVersion"] in ("0.6.0", "1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.3.1")
 print("Cleave v0.6 magnetic-grip preflight: PASS")
