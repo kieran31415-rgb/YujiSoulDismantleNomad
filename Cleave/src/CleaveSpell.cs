@@ -15,8 +15,8 @@ namespace CleaveNomad
     public sealed class CleaveSpell : SpellCastCharge
     {
         public float fullPressureThreshold = 0.98f;
-        public float minorPressureThreshold = 0.20f;
-        public float minorInterval = 0.285f;
+        public float minorPressureThreshold = 0.05f;
+        public float minorInterval = 0.25f;
         public float minorDamage = 3.0f;
         public float minorStaggerSeconds = 0.36f;
         // Size of the *game's native* FleshSlash wound, NOT the decorative
@@ -248,7 +248,7 @@ namespace CleaveNomad
                     (follower == null || !follower.Attached));
             // v1.1: Minor Cleave is a distinct optional system; full-pressure
             // Zandatsu and its successful-release logic are untouched.
-            minor.minorPressureThreshold = Mathf.Clamp(minorPressureThreshold, 0.05f, 0.50f);
+            minor.minorPressureThreshold = Mathf.Clamp(minorPressureThreshold, 0.02f, 0.50f);
             minor.strongPressureThreshold = fullPressureThreshold;
             minor.reenablePressure = rearmPressureThreshold;
             minor.slashIntervalSeconds = minorInterval;
