@@ -14,7 +14,11 @@ namespace CleaveNomad
     /// </summary>
     public sealed class CleaveSpell : SpellCastCharge
     {
-        public float fullPressureThreshold = 0.85f;
+        public float fullPressureThreshold = 0.98f;
+        public float minorPressureThreshold = 0.20f;
+        public float minorInterval = 0.285f;
+        public float minorDamage = 3.0f;
+        public float minorStaggerSeconds = 0.36f;
         public float rearmPressureThreshold = 0.75f;
         public float minFullCutInterval = 0.45f;
 
@@ -67,6 +71,7 @@ namespace CleaveNomad
 
         private RagdollHand activeHand;
         private CleavePalmFollower follower;
+        private CleaveMinor minor = new CleaveMinor();
         private bool axesCalibrated;
         private CleaveSelectionDriver selectionDriver;
         private int lastTickFrame = -1;
@@ -206,6 +211,32 @@ namespace CleaveNomad
             }
 
             float pressure = Mathf.Clamp01(hand.playerHand.controlHand.useAxis);
+            // v1.1: Minor Cleave is a distinct optional system; full-pressure
+            // Zandatsu and its successful-release logic are untouched.
+            minor.minorPressureThreshold = Mathf.Clamp(minorPressureThreshold, 0.05f, 0.50f);
+            minor.strongPressureThreshold = fullPressureThreshold;
+            minor.slashIntervalSeconds = minorInterval;
+            minor.damagePerHit = minorDamage;
+            minor.staggerSeconds = minorStaggerSeconds;
+            minor.ObservePressure(pressure);
+            if (minor.CanStrike(pressure))
+            {
+                bool minorAdhered = !actualGrab && hasContact && follower &&
+                    follower.IsAdhered;
+                if (actualGrab || minorAdhered)
+                {
+                    SurfaceContact weakCut = contact;
+                    bool validWeak = actualGrab
+                        ? GrabContact(grabbedPart, palm, inward, out weakCut)
+                        : follower.TryGetCutSurface(out weakCut.position,
+                            out weakCut.outward);
+                    if (validWeak && weakCut.creature && weakCut.part && weakCut.collider)
+                        minor.TryStrike(weakCut.creature, weakCut.part,
+                            weakCut.collider, weakCut.position, weakCut.outward,
+                            fingerAxis);
+                }
+            }
+
             if (pressure <= rearmPressureThreshold) armed = true;
             if (!armed || pressure < fullPressureThreshold ||
                 Time.time < nextFullCut) return;
@@ -241,6 +272,8 @@ namespace CleaveNomad
             if (!queued) return; // magnetic hold remains after a failed slice
             // V.1 cosmetic hook only: plays the supplied sound on a real cut.
             CleaveV1Cosmetics.PlayCut(cut.position);
+            CleaveHitBus.Strong(CleaveHitBus.Create(cut.creature, cut.part,
+                cut.collider, cut.position, cut.outward, fingerAxis, true));
 
             nextFullCut = Time.time + Mathf.Max(0.25f, minFullCutInterval);
             Debug.Log("[Cleave v0.6] Mesh cut queued via " +
@@ -423,6 +456,7 @@ namespace CleaveNomad
             selectionDriver = null;
             lastTickFrame = -1;
             armed = true;
+            minor.Reset();
             nextScan = 0f;
             nextFullCut = 0f;
             reattachAfter = 0f;
