@@ -114,6 +114,8 @@ namespace CleaveNomad
         public float slashIntervalSeconds = 0.285f;
         public float damagePerHit = 3.0f;
         public float staggerSeconds = 0.36f;
+        public float nativeWoundLengthMultiplier = 2.5f;
+        public float nativeBleedingSeconds = 1.50f;
 
         private bool suppressedAfterStrong;
         private float nextHitAt;
@@ -164,7 +166,8 @@ namespace CleaveNomad
             // artificial bleeding. Only the game's actual sword-type hit.
             try
             {
-                if (!CleaveNativeSwordSlash.TrySlash(ref hit, damagePerHit))
+                if (!CleaveNativeSwordSlash.TrySlash(ref hit, damagePerHit,
+                    nativeWoundLengthMultiplier, nativeBleedingSeconds))
                     return false;
             }
             catch (Exception error)
