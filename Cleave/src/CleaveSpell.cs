@@ -181,7 +181,8 @@ namespace CleaveNomad
                 if (hasContact && (follower == null || !follower.Attached))
                     DropContact();
 
-                if (!hasContact && Time.time >= nextScan)
+                if (!hasContact && Time.time >= nextScan &&
+                    (follower == null || follower.CanAttach))
                 {
                     nextScan = Time.time + Mathf.Max(0.015f, surfaceScanInterval);
                     SurfaceContact found;
@@ -611,7 +612,12 @@ namespace CleaveNomad
         private float maximumSnapStep, maximumAlignDegrees, settleTime;
         private float limbCurl, flatCurl, maximumCurl;
         private float contactStarted, lastPhysicalGap, lastFixedTick;
+        private float releaseBlockUntil;
         private bool active, ownsPose, poseAvailable, poseMissingLogged;
+
+        // A pull-away must not snap straight back because the game's
+        // fingertip meshes are still near the NPC for a frame or two.
+        public bool CanAttach { get { return Time.time >= releaseBlockUntil; } }
         private CleavePalmCollisionGuard collisionGuard;
         private HandPoseData grapplePose;
         private string currentPoseId;
@@ -839,6 +845,8 @@ namespace CleaveNomad
 
         public void Release()
         {
+            if (active)
+                releaseBlockUntil = Time.time + 0.14f;
             if (collisionGuard) collisionGuard.RequestRelease();
             if (ownsPose && hand && hand.poser && !hand.grabbedHandle)
             {
