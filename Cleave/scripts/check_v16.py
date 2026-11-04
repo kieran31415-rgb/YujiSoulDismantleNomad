@@ -16,8 +16,8 @@ orb=json.loads((root/"Effects/Effect_SpellOrbCleaveHidden.json").read_text())
 spell=json.loads((root/"Spells/Spell_Cleave.json").read_text())
 item=json.loads((root/"Items/Item_Spell_Cleave.json").read_text())
 meta=json.loads((root/"manifest.json").read_text())
-assert meta["Name"] == spell["wheelDisplayName"] == item["displayName"] in ("Cleave 1.6", "Cleave 1.7", "Cleave 1.8")
-assert meta["ModVersion"] in ("1.6.0", "1.7.0", "1.8.0")
+assert meta["Name"] == spell["wheelDisplayName"] == item["displayName"] in ("Cleave 1.6", "Cleave 1.7", "Cleave 1.8", "Cleave 1.9")
+assert meta["ModVersion"] in ("1.6.0", "1.7.0", "1.8.0", "1.9.0")
 assert spell["id"] == "CleaveNomad" and item["id"] == "SpellCleaveNomad"
 assert spell["iconEffectId"] == item["iconEffectId"] == orb["id"] == "SpellOrbCleaveHidden"
 assert orb["modules"] and len(orb["modules"]) == 1
