@@ -12,7 +12,7 @@ required=(
     "public override void Fire(bool active) { }",
     "public override void FireAxis(float axis) { }",
     "if (spell != null && caster)",
-    "public float fullPressureThreshold = 0.85f;",
+    "public float fullPressureThreshold = 0.98f;",
     "public float rearmPressureThreshold = 0.75f;",
     "if (pressure <= rearmPressureThreshold) armed = true;",
     "if (!armed || pressure < fullPressureThreshold ||",
@@ -74,7 +74,7 @@ for forbidden in (
 assert s.index("if (!actualGrab && !adhered) return;") < s.index("armed = false; // one real cut attempt")
 assert s.index("armed = false; // one real cut attempt") < s.index("ZandatsuScript.TryCleave")
 assert "contactedPart.ragdoll.creature != creature" in zpatch
-assert cfg["fullPressureThreshold"] == .85
+assert cfg["fullPressureThreshold"] == .98
 assert cfg["rearmPressureThreshold"] == .75
 assert cfg["surfaceGap"] >= .012
 assert cfg["closeCaptureDistance"] < cfg["swipeCaptureDistance"]
@@ -83,5 +83,5 @@ assert cfg["adhesionSettleSeconds"] <= .05
 assert cfg["openHandPoseId"] is None and cfg["closeHandPoseId"] is None
 assert cfg["chargeEffectId"] is None and cfg["fingerEffectId"] is None
 assert cfg["allowGripCast"] is False
-assert manifest["ModVersion"] in ("0.6.0", "1.0.0")
+assert manifest["ModVersion"] in ("0.6.0", "1.0.0", "1.1.0", "1.2.0", "1.3.0")
 print("Cleave v0.6 magnetic-grip preflight: PASS")
