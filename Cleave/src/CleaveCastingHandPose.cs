@@ -15,6 +15,8 @@ namespace CleaveNomad
     ///
     /// The pose only runs while the owner requests it each frame.
     /// </summary>
+    // Drive the relaxed casting pose after standard hand animation updates.
+    [DefaultExecutionOrder(10000)]
     public sealed class CleaveCastingHandPose : MonoBehaviour
     {
         private RagdollHand hand;
