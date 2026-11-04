@@ -5,8 +5,8 @@ using UnityEngine;
 namespace CleaveNomad
 {
     /// <summary>
-    /// Carries the exact selected ragdoll surface and wrist-driven slash line
-    /// to optional, independent wound and visual modules. All coordinates are
+    /// Carries the exact native hit position, ragdoll part and wrist-aligned
+    /// straight slash direction to independent cosmetic subscribers. All coordinates are
     /// sampled on the Unity main thread.
     /// </summary>
     public struct CleaveHitInfo
@@ -19,10 +19,6 @@ namespace CleaveNomad
         public Vector3 surfaceLine;
         public float time;
         public bool strong;
-        // Optional geometric anchors are used ONLY for Sukuna's black/white
-        // flash, never for synthetic injuries or blood.
-        public CleaveSkinTrace skinTrace;
-        public CleaveSurfaceStroke colliderTrace;
 
         public bool Valid
         {
@@ -45,64 +41,16 @@ namespace CleaveNomad
         public static event Action<CleaveHitInfo> MinorLanded;
         public static event Action<CleaveHitInfo> StrongQueued;
 
-        // This is VISUAL-ONLY geometry. Native damage/wounds take their
-        // original touch position and collider from the game. Visual
-        // projection must never block or redirect a native sword hit.
-        private static void PrepareOptionalFlash(ref CleaveHitInfo hit)
-        {
-            if (!hit.Valid) return;
-            try
-            {
-                CleaveSkinTrace skin;
-                if (CleaveSkinProjector.TryBuild(hit, 0.28f, out skin) &&
-                    skin != null && skin.Valid)
-                {
-                    hit.skinTrace = skin;
-                    return;
-                }
-            }
-            catch (Exception error)
-            {
-                Debug.LogWarning("[Cleave 1.5.2] Optional flash geometry: " +
-                    error.Message);
-            }
-            try
-            {
-                CleaveSurfaceStroke stroke;
-                if (CleaveStrokeProjector.TryBuild(hit, 0.28f, out stroke))
-                    hit.colliderTrace = stroke;
-            }
-            catch (Exception error)
-            {
-                Debug.LogWarning("[Cleave 1.5.2] Optional flash geometry: " +
-                    error.Message);
-            }
-        }
-
         public static void Minor(CleaveHitInfo hit)
         {
-            if (!hit.Valid) return;
-            PrepareOptionalFlash(ref hit);
+            // The cosmetic renderer now constructs one straight line from
+            // the ORIGINAL touch point and wrist axis. No expensive
+            // per-hit skin baking or collider-ribbon tracing is necessary.
             Dispatch(MinorLanded, hit);
         }
 
         public static void Strong(CleaveHitInfo hit)
         {
-            if (!hit.Valid) return;
-            // The Zandatsu worker may replace the skinned mesh before the
-            // queued Strong slash has finished drawing. Its surface remains
-            // a single shared snapshot in the original collider space.
-            try
-            {
-                CleaveSurfaceStroke fallback;
-                if (CleaveStrokeProjector.TryBuild(hit, 0.70f, out fallback))
-                    hit.colliderTrace = fallback;
-            }
-            catch (Exception error)
-            {
-                Debug.LogWarning("[Cleave 1.4] Strong slash geometry failed: " +
-                    error.Message);
-            }
             Dispatch(StrongQueued, hit);
         }
 
