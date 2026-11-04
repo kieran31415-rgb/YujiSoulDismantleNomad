@@ -8,7 +8,7 @@ cos=Path("Cleave/src/CleaveV1Cosmetics.cs").read_text()
 blood=Path("Cleave/src/CleaveBloodWounds.cs").read_text()
 cfg=json.loads(Path("Cleave/Spells/Spell_Cleave.json").read_text())
 meta=json.loads(Path("Cleave/manifest.json").read_text())
-assert meta["ModVersion"] in ("1.3.1", "1.4.0")
+assert meta["ModVersion"] in ("1.3.1", "1.4.0", "1.5.0")
 assert cfg["fullPressureThreshold"] == .98
 assert cfg["rearmPressureThreshold"] == .12
 assert "public float rearmPressureThreshold = 0.12f;" in core
