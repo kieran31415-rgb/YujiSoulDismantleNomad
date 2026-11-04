@@ -40,9 +40,19 @@ namespace CleaveNomad
                 {
                     root = Path.Combine(Application.persistentDataPath, "Mods", "Cleave");
                 }
-                LoadAudio(Path.Combine(root, "Sounds", "heavy-slash.wav"));
-                LoadIcon(Path.Combine(root, "Icons", "cleave-knife.png"));
-                Debug.Log("[Cleave V.1] Cosmetic assets initialized from " + root);
+                try { LoadAudio(Path.Combine(root, "Sounds", "heavy-slash.wav")); }
+                catch (Exception audioError)
+                {
+                    Debug.LogWarning("[Cleave V.1] Cut audio unavailable: " +
+                        audioError.Message);
+                }
+                try { LoadIcon(Path.Combine(root, "Icons", "cleave-knife.png")); }
+                catch (Exception iconError)
+                {
+                    Debug.LogWarning("[Cleave V.1] Knife icon unavailable: " +
+                        iconError.Message);
+                }
+                Debug.Log("[Cleave V.1] Cosmetic assets checked at " + root);
             }
             catch (Exception error)
             {
@@ -270,8 +280,10 @@ namespace CleaveNomad
             string id = Member(candidate, "id") as string;
             object linked = Member(candidate, "linkedObject");
             string linkedId = Member(linked, "id") as string;
+            string displayed = Member(candidate, "displayName") as string;
             if (id == "SpellCleaveNomad" || id == "CleaveNomad" ||
-                linkedId == "SpellCleaveNomad" || linkedId == "CleaveNomad")
+                linkedId == "SpellCleaveNomad" || linkedId == "CleaveNomad" ||
+                displayed == "Cleave V.1")
             {
                 return Member(candidate, "transform") as Transform;
             }
