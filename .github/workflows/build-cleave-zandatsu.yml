@@ -1,7 +1,7 @@
 name: Compile Cleave + Zandatsu experiment
 on:
   push:
-    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion, cleave-v0.5-soft-contact, cleave-v0.6-magnetic-grip, cleave-v1-cosmetics, cleave-v1.1-minor, cleave-v1.2-bleeding, cleave-v1.3-slash-visuals, cleave-v1.3.1-audit-fixes, cleave-v1.4-skin-wounds, cleave-v1.5-native-sword-slashes, cleave-v1.5.1-adhesion-haptics, cleave-v1.5.2-native-only, cleave-v1.6-wheel-slash-pose]
+    branches: [cleave-zandatsu-build, cleave-v0.4-adhesion, cleave-v0.5-soft-contact, cleave-v0.6-magnetic-grip, cleave-v1-cosmetics, cleave-v1.1-minor, cleave-v1.2-bleeding, cleave-v1.3-slash-visuals, cleave-v1.3.1-audit-fixes, cleave-v1.4-skin-wounds, cleave-v1.5-native-sword-slashes, cleave-v1.5.1-adhesion-haptics, cleave-v1.5.2-native-only, cleave-v1.6-wheel-slash-pose, cleave-v1.7-shrine-slash-animation]
   workflow_dispatch:
 
 permissions:
@@ -63,6 +63,7 @@ jobs:
           python3 Cleave/scripts/check_v151.py
           # v1.6 intentionally discards its legacy skin/collider ribbon code.
           python3 Cleave/scripts/check_v16.py
+          python3 Cleave/scripts/check_v17.py
 
       - name: Compile Zandatsu 0.7.0 with Cleave bridge
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
