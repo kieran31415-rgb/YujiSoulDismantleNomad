@@ -419,6 +419,8 @@ namespace CleaveNomad
     public sealed class CleaveBloodDrop : MonoBehaviour
     {
         private Vector3 velocity;
+        // Avoid Camera.main lookups for each of up to 46 droplets every frame.
+        private static Camera cachedMainCamera;
         private float life;
         private float born;
 
@@ -434,7 +436,8 @@ namespace CleaveNomad
             float delta = Mathf.Min(Time.deltaTime, 0.05f);
             velocity += Vector3.down * (2.1f * delta);
             transform.position += velocity * delta;
-            Camera camera = Camera.main;
+            if (!cachedMainCamera) cachedMainCamera = Camera.main;
+            Camera camera = cachedMainCamera;
             if (camera)
                 transform.rotation = Quaternion.LookRotation(
                     camera.transform.position - transform.position,
