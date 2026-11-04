@@ -23,15 +23,10 @@ namespace CleaveNomad
         private int nativeEffectsPlayed;
         private int nativeEffectsFailed;
         private bool initializationWarned;
-        // Adjust only the pooled instances of the game's EffectReveal.
-        // Native FleshSlash already draws the sword injury; we enlarge
-        // that SAME wound rather than painting a fake scar over the NPC.
-        private struct RevealSize
-        {
-            public EffectReveal reveal;
-            public float min;
-            public float max;
-        }
+        // The dedicated CleaveLongFleshSlash catalog effect uses the game's
+        // actual FleshSlash reveal mask. Its RevealData expands only the
+        // cut axis to 2.5x (not the width); unlike 1.8 there is no transient
+        // edit/restore race against the pooled game effect.
 
         public override void ScriptLoaded(ModManager.ModData modData)
         {
@@ -151,69 +146,57 @@ namespace CleaveNomad
                 return false;
             }
 
-            // Native wound reveal, extended to at least 2.5 times the
-            // game's usual slash size. The game still owns the actual
-            // FleshSlash wound, skin placement, texture, and gore settings.
-            // We restore every pooled EffectReveal size after Play() to
-            // avoid making other weapons produce huge wounds.
-            bool revealed = false;
+            // Keep the ordinary native collision effects intact. The damage
+            // event above happens exactly once; effects below are visual only.
             try
             {
-                EffectInstance effect;
-                if (strike.SpawnEffect(bladeMaterial, npcMaterial,
-                    false, out effect) && effect != null)
+                EffectInstance materialEffect;
+                if (strike.SpawnEffect(bladeMaterial, npcMaterial, false,
+                    out materialEffect) && materialEffect != null)
                 {
-                    var previous = new List<RevealSize>(4);
-                    try
-                    {
-                        if (effect.effects != null)
-                        {
-                            foreach (Effect component in effect.effects)
-                            {
-                                EffectReveal reveal = component as EffectReveal;
-                                if (!reveal ||
-                                    reveal.applyOn != EffectReveal.Direction.Target)
-                                    continue;
-                                previous.Add(new RevealSize
-                                {
-                                    reveal = reveal,
-                                    min = reveal.minSize,
-                                    max = reveal.maxSize
-                                });
-                                float multiplier = Mathf.Clamp(
-                                    woundLengthMultiplier, 2.5f, 4f);
-                                reveal.minSize = reveal.minSize * multiplier;
-                                reveal.maxSize = reveal.maxSize * multiplier;
-                                revealed = true;
-                            }
-                        }
-                        effect.source = hit.creature;
-                        effect.Play();
-                        nativeEffectsPlayed++;
-                    }
-                    finally
-                    {
-                        // EffectReveal.Play has already sampled its native
-                        // size. Do not leak modified values into the pool.
-                        foreach (RevealSize original in previous)
-                        {
-                            if (!original.reveal) continue;
-                            original.reveal.minSize = original.min;
-                            original.reveal.maxSize = original.max;
-                        }
-                    }
+                    materialEffect.source = hit.creature;
+                    materialEffect.Play();
+                    nativeEffectsPlayed++;
                 }
                 else
                 {
                     nativeEffectsFailed++;
-                    Debug.LogWarning("[Cleave 1.8] Native sword hit damage " +
-                        "succeeded but no native wound/impact was found.");
                 }
             }
             catch (Exception error)
             {
                 nativeEffectsFailed++;
-                Debug.LogWarning("[Cleave 1.8] Native long wound unavailable: " +
+                Debug.LogWarning("[Cleave 1.9] Native impact unavailable: " +
+                    error.Message);
+            }
+
+            // v1.8 modified EffectReveal.minSize/maxSize and restored them
+            // immediately; Quest displayed only the usual small wound.
+            // v1.9 loads a separate, stable catalog configuration with
+            // RevealData.heightMultiplier=2.5 and widthMultiplier=1.
+            // Passing the original collision is essential: it identifies
+            // the actual target's skinned ragdoll surface.
+            bool revealed = false;
+            try
+            {
+                EffectData longer = Catalog.GetData<EffectData>(
+                    "CleaveLongFleshSlash");
+                if (longer != null)
+                {
+                    EffectInstance elongated = longer.Spawn(
+                        hit.position, Quaternion.LookRotation(normal, tangent),
+                        hit.part.transform, strike, true, null, false, 1f, 1f);
+                    if (elongated != null)
+                    {
+                        elongated.source = hit.creature;
+                        elongated.Play();
+                        revealed = true;
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("[Cleave 1.9] Long native wound unavailable: " +
                     error.Message);
             }
 
@@ -224,8 +207,8 @@ namespace CleaveNomad
             if (!revealed && !initializationWarned)
             {
                 initializationWarned = true;
-                Debug.LogWarning("[Cleave 1.8] No native EffectReveal on the " +
-                    "selected material; damage and native bleeding still apply.");
+                Debug.LogWarning("[Cleave 1.9] Native long wound effect unavailable for " +
+                    "this target; damage and native bleeding still apply.");
             }
             return true;
         }
