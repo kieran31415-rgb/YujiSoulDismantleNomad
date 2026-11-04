@@ -1,0 +1,112 @@
+name: Export Cleave 1.5.1 review source
+on:
+  push:
+    branches: [cleave-v1.5.1-source-export]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out pinned MIT Zandatsu sources
+        run: |
+          git clone --depth 1 https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
+          test "$(git -C Zandatsu rev-parse HEAD)" = "294b4d158a22f36901ed555f0175828dcd168239"
+          python3 Cleave/scripts/patch_zandatsu.py
+      - name: Export complete source files without proprietary game assemblies
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+
+          output = Path('Cleave_1.5.1_COMPLETE_SOURCE_FOR_REVIEW.zip')
+          source_files = []
+          source_files += [p for p in Path('Cleave').rglob('*') if p.is_file()]
+          source_files += [Path('.github/workflows/build-cleave-zandatsu.yml')]
+          source_files += [Path('.github/workflows/export-cleave-source.yml')]
+
+          root = Path('Zandatsu')
+          source_files += [p for p in (root / 'src').rglob('*.cs') if p.is_file()]
+          source_files += [p for p in (root / 'sdk').rglob('*.shader') if p.is_file()]
+          source_files += [root / name for name in
+            ('Zandatsu.csproj','manifest.json','LICENSE','README.md',
+             'references/README.md') if (root/name).is_file()]
+          source_files += [p for p in (root/'lab').rglob('*.cs') if p.is_file()]
+
+          readme = """# Cleave 1.5.1 source for independent technical review
+
+          The archive contains the exact source, spell/item JSON settings,
+          packaging workflow, regression scripts and patched Zandatsu
+          integration used for Cleave 1.5.1.
+
+          Main code:
+          - Cleave/src/CleaveSpell.cs: magnetic palm adhesion, triggers,
+            contact, full-power Zandatsu bridge
+          - Cleave/src/CleaveMinor.cs: partial-trigger repeated Minor Cleave,
+            damage, hit-stun and shared hit geometry
+          - Cleave/src/CleaveNativeSwordSlash.cs: attempt to invoke native
+            sword-style slash collision, wound/reveal effects
+          - Cleave/src/CleaveSkinWound.cs: animated skinned mesh geometry
+          - Cleave/src/CleaveBloodWounds.cs: bleeding and wound fallback
+          - Cleave/src/CleaveSlashVisuals.cs: black/white overlays
+          - Cleave/src/CleaveAdhesionHaptics.cs: single gentle attach vibration
+          - Cleave/src/CleaveV1Cosmetics.cs: Heavy Slash sound and spell icon
+          - Cleave/scripts/patch_zandatsu.py: applies Cleave API modifications
+            to the MIT Zandatsu project
+          - Zandatsu/src/ZandatsuScript.cs: PATCHED Zandatsu bridge
+          - .github/workflows/build-cleave-zandatsu.yml: original build recipe
+
+          Design intent: 20-97% trigger repeating Minor Cleave (roughly 3.5
+          per second), 98% full squeeze Strong Cleave; magnetic palm
+          attachment with controller pull-away release, retaining native grab.
+          Strong cuts retain wrist orientation and the modified Zandatsu
+          mesh slice. Minor hits try the game's native sword collision/wound
+          system, falling back to skinned surface marks and bleeding.
+          A brief haptic pulse occurs only at magnetic attachment.
+
+          All versions 1.1-1.5.1 were COMPILED against PC 1.3.2 reference
+          DLLs via GitHub Actions; Unity/Quest runtime behaviour of added
+          minor wounds, blood effects, visuals and haptics remains UNTESTED.
+          Compilation alone is not verification of Quest gameplay.
+
+          Review priorities: Unity API safety; effects spawned when the
+          listener unloads; native slash collision/EffectReveal behaviour;
+          whether hit-stun is actually 0.36 seconds; skin-ribbon attachment
+          and performance on Quest; non-readable meshes; potential physical
+          glitches if the player hand is magnetically pinned; no double
+          damage; state after a successful Zandatsu cut. Do not assume a
+          confirmed queued Zandatsu attempt means the mesh finished slicing.
+
+          Private game DLL/reference bundle, generated binaries and
+          original image/audio assets are NOT included by this workflow;
+          they are external resources, not raw source. The build workflow
+          retrieves PC compile references at build time. Zandatsu remains
+          MIT licensed: see Zandatsu/LICENSE and creator's attribution.
+
+          Source branch: cleave-v1.5.1-adhesion-haptics
+          Creator Zandatsu commit: 294b4d158a22f36901ed555f0175828dcd168239
+          """
+          readme = '\n'.join(line.strip() for line in readme.splitlines()) + '\n'
+          with ZipFile(output,'w',ZIP_DEFLATED,compresslevel=9) as zipped:
+              zipped.writestr('README_FOR_CLAUDE.md', readme)
+              for p in sorted(set(source_files)):
+                  zipped.write(p, p.as_posix())
+          with ZipFile(output) as zipped:
+              names = zipped.namelist()
+              assert 'Cleave/src/CleaveSpell.cs' in names
+              assert 'Cleave/src/CleaveAdhesionHaptics.cs' in names
+              assert 'Cleave/src/CleaveNativeSwordSlash.cs' in names
+              assert 'Zandatsu/src/ZandatsuScript.cs' in names
+              assert 'Zandatsu/LICENSE' in names
+              print('Source exported:', len(names), 'files',
+                    output.stat().st_size, 'bytes')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cleave-1.5.1-Complete-Review-Source
+          path: Cleave_1.5.1_COMPLETE_SOURCE_FOR_REVIEW.zip
+          if-no-files-found: error
