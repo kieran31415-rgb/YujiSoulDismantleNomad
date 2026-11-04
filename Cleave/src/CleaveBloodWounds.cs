@@ -186,8 +186,16 @@ namespace CleaveNomad
             public int pulseCount;
         }
 
+        private sealed class NativeBurst
+        {
+            public EffectInstance effect;
+            public float endAt;
+        }
+
         private readonly List<Wound> wounds = new List<Wound>();
         private readonly List<GameObject> drops = new List<GameObject>();
+        private readonly List<NativeBurst> nativeBursts = new List<NativeBurst>();
+        private float nextNativeBlood;
         private Material dropMaterial;
         private Mesh dropMesh;
         private float nextCleanup;
@@ -287,6 +295,16 @@ namespace CleaveNomad
                     Pulse(w);
                 }
             }
+            // Explicitly end burst effects: the game's slice effects may
+            // otherwise persist when driven outside a real dismemberment.
+            for (int i = nativeBursts.Count - 1; i >= 0; i--)
+            {
+                NativeBurst burst = nativeBursts[i];
+                if (time < burst.endAt) continue;
+                StopNative(burst);
+                nativeBursts.RemoveAt(i);
+            }
+
             if (time > nextCleanup)
             {
                 nextCleanup = time + 0.4f;
@@ -307,8 +325,9 @@ namespace CleaveNomad
             // Use the game's existing gore effect *sparingly*, only when this
             // specific body part supplies one. Do not request a dismemberment
             // or force the creature into a sliced state.
-            if (wound.pulseCount == 1)
+            if (wound.pulseCount == 1 && Time.time >= nextNativeBlood)
             {
+                nextNativeBlood = Time.time + 0.44f;
                 try
                 {
                     EffectData native = wound.part && wound.part.data != null
@@ -322,8 +341,12 @@ namespace CleaveNomad
                         {
                             fx.SetIntensity(0.18f);
                             fx.Play();
-                            // Note: this effect is optional, a very short
-                            // burst. Drops and the wound still work if absent.
+                            nativeBursts.Add(new NativeBurst
+                            {
+                                effect = fx, endAt = Time.time + 0.17f
+                            });
+                            // One short optional burst at a time; the
+                            // guaranteed droplet/wound effect works alone.
                         }
                     }
                 }
@@ -360,6 +383,16 @@ namespace CleaveNomad
             drops.Add(go);
         }
 
+        private static void StopNative(NativeBurst burst)
+        {
+            try { if (burst != null && burst.effect != null)
+                burst.effect.End(false, -1f); }
+            catch (Exception error)
+            {
+                Debug.LogWarning("[Cleave 1.2] Native blood stop: " + error.Message);
+            }
+        }
+
         private static void Release(Wound wound)
         {
             if (wound != null && wound.mark)
@@ -374,6 +407,8 @@ namespace CleaveNomad
             foreach (GameObject drop in drops)
                 if (drop) UnityEngine.Object.Destroy(drop);
             drops.Clear();
+            foreach (NativeBurst burst in nativeBursts) StopNative(burst);
+            nativeBursts.Clear();
             if (dropMaterial) UnityEngine.Object.Destroy(dropMaterial);
             if (dropMesh) UnityEngine.Object.Destroy(dropMesh);
             base.ScriptUnload();
