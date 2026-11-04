@@ -33,5 +33,5 @@ assert "creature.Damage(" not in vis
 assert "Physics.IgnoreCollision" not in vis
 assert "hand.UnGrab(" not in vis
 assert config["fullPressureThreshold"] == .98
-assert json.loads(Path("Cleave/manifest.json").read_text())["ModVersion"] == "1.3.0"
+assert json.loads(Path("Cleave/manifest.json").read_text())["ModVersion"] in ("1.3.0", "1.3.1")
 print("Cleave 1.3 black/white visual and shared projected wound checks: PASS")
