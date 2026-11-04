@@ -422,12 +422,19 @@ namespace CleaveNomad
                     BoneWeight bw = Blend(originalWeights[p.a], originalWeights[p.b],
                         originalWeights[p.c], bary, bones.Length, bindposes.Length);
                     if (bw.weight0 <= 0f) return false;
+                    // Use the ORIGINAL bind/rest-pose face normal. The
+                    // source p.normal is already animated, and applying
+                    // bone skinning to that would rotate it twice.
+                    Vector3 restNormal = Vector3.Cross(
+                        originalVertices[p.b] - originalVertices[p.a],
+                        originalVertices[p.c] - originalVertices[p.a]);
+                    if (restNormal.sqrMagnitude < 1e-9f) return false;
+                    restNormal.Normalize();
                     anchors[i - left] = new CleaveSkinTrace.Anchor {
                         basePoint = originalVertices[p.a] * bary.x +
                                     originalVertices[p.b] * bary.y +
                                     originalVertices[p.c] * bary.z,
-                        normalInMeshSpace = renderer.transform.InverseTransformDirection(
-                            p.normal).normalized,
+                        normalInMeshSpace = restNormal,
                         weights = bw
                     };
                 }
