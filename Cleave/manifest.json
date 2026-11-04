@@ -1,8 +1,8 @@
 {
-  "Name": "Cleave 1.7",
-  "Description": "Shrine-inspired long tapered black-white slashes, animated 0.34s Minor/0.42s Strong inward retreat; preserves native sword wounds, magnetic grip and Zandatsu.",
+  "Name": "Cleave 1.8",
+  "Description": "Cleave 1.7 with 2.5x longer native FleshSlash injury size, actual native SliceFleshChild blood emissions lasting up to 1.5s per Minor cut, one damage event per slash. No synthetic blood.",
   "Author": "Private Cleave test; Zandatsu by StainlessHalo",
-  "ModVersion": "1.7.0",
+  "ModVersion": "1.8.0",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
