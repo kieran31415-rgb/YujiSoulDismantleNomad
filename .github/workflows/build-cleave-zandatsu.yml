@@ -54,6 +54,9 @@ jobs:
                   print('Reference ready:', name)
           PY
 
+      - name: Verify open-palm surface targeting invariants
+        run: python3 Cleave/scripts/check_v03.py
+
       - name: Compile Zandatsu 0.7.0 with Cleave bridge
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
 
