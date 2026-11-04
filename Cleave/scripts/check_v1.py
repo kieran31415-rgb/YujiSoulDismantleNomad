@@ -8,8 +8,8 @@ item = json.loads(Path("Cleave/Items/Item_Spell_Cleave.json").read_text())
 spell = json.loads(Path("Cleave/Spells/Spell_Cleave.json").read_text())
 manifest = json.loads(Path("Cleave/manifest.json").read_text())
 
-assert manifest["Name"] in ("Cleave V.1", "Cleave 1.1", "Cleave 1.2", "Cleave 1.3", "Cleave 1.3.1", "Cleave 1.4", "Cleave 1.5", "Cleave 1.5.1")
-assert manifest["ModVersion"] in ("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.3.1", "1.4.0", "1.5.0", "1.5.1")
+assert manifest["Name"] in ("Cleave V.1", "Cleave 1.1", "Cleave 1.2", "Cleave 1.3", "Cleave 1.3.1", "Cleave 1.4", "Cleave 1.5", "Cleave 1.5.1", "Cleave 1.5.2")
+assert manifest["ModVersion"] in ("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.3.1", "1.4.0", "1.5.0", "1.5.1", "1.5.2")
 assert spell["wheelDisplayName"] == item["displayName"] and "Cleave" in spell["wheelDisplayName"]
 assert spell["id"] == "CleaveNomad" and item["id"] == "SpellCleaveNomad"
 assert spell["fullPressureThreshold"] in (.85, .98)
