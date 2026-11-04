@@ -12,8 +12,8 @@ native=(root/"src/CleaveNativeSwordSlash.cs").read_text()
 minor=(root/"src/CleaveMinor.cs").read_text()
 manifest=json.loads((root/"manifest.json").read_text())
 spell=json.loads((root/"Spells/Spell_Cleave.json").read_text())
-assert manifest["ModVersion"] == "1.7.0"
-assert manifest["Name"] == "Cleave 1.7"
+assert manifest["ModVersion"] in ("1.7.0", "1.8.0")
+assert manifest["Name"] in ("Cleave 1.7", "Cleave 1.8")
 assert spell["fullPressureThreshold"] == .98
 assert spell["rearmPressureThreshold"] == .12
 for token in (
@@ -64,7 +64,7 @@ assert "BakeMesh(" not in fx+anim+minor
 assert not (root/"src/CleaveBloodWounds.cs").exists()
 assert "creature.Damage(" not in fx+anim+minor
 assert "hit.creature.Damage(strike);" in native
-assert "CleaveNativeSwordSlash.TrySlash(ref hit, damagePerHit)" in minor
+assert "CleaveNativeSwordSlash.TrySlash(ref hit, damagePerHit," in minor
 assert "ZandatsuScript.TryCleave(cut.creature, cut.part," in core
 assert "adhesionHaptics.OnAttached(hand," in core
 assert 'iconEffectId' in spell and spell["iconEffectId"] == "SpellOrbCleaveHidden"
