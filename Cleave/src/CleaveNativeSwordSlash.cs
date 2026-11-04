@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ThunderRoad;
 using UnityEngine;
 
@@ -22,6 +23,15 @@ namespace CleaveNomad
         private int nativeEffectsPlayed;
         private int nativeEffectsFailed;
         private bool initializationWarned;
+        // Adjust only the pooled instances of the game's EffectReveal.
+        // Native FleshSlash already draws the sword injury; we enlarge
+        // that SAME wound rather than painting a fake scar over the NPC.
+        private struct RevealSize
+        {
+            public EffectReveal reveal;
+            public float min;
+            public float max;
+        }
 
         public override void ScriptLoaded(ModManager.ModData modData)
         {
@@ -66,13 +76,16 @@ namespace CleaveNomad
             }
         }
 
-        public static bool TrySlash(ref CleaveHitInfo hit, float damage)
+        public static bool TrySlash(ref CleaveHitInfo hit, float damage,
+            float woundLengthMultiplier, float bleedingSeconds)
         {
             if (current == null || !hit.Valid) return false;
-            return current.Apply(ref hit, damage);
+            return current.Apply(ref hit, damage, woundLengthMultiplier,
+                bleedingSeconds);
         }
 
-        private bool Apply(ref CleaveHitInfo hit, float damage)
+        private bool Apply(ref CleaveHitInfo hit, float damage,
+            float woundLengthMultiplier, float bleedingSeconds)
         {
             if (!hit.Valid || hit.creature.isKilled) return false;
 
@@ -138,31 +151,81 @@ namespace CleaveNomad
                 return false;
             }
 
-            // Spawn only the game's native collision effects. They may
-            // include EffectReveal (native sword wound/bleeding), or may be
-            // absent on a Quest outfit/material. Never simulate a wound.
+            // Native wound reveal, extended to at least 2.5 times the
+            // game's usual slash size. The game still owns the actual
+            // FleshSlash wound, skin placement, texture, and gore settings.
+            // We restore every pooled EffectReveal size after Play() to
+            // avoid making other weapons produce huge wounds.
+            bool revealed = false;
             try
             {
                 EffectInstance effect;
                 if (strike.SpawnEffect(bladeMaterial, npcMaterial,
                     false, out effect) && effect != null)
                 {
-                    effect.source = hit.creature;
-                    effect.Play();
-                    nativeEffectsPlayed++;
+                    var previous = new List<RevealSize>(4);
+                    try
+                    {
+                        if (effect.effects != null)
+                        {
+                            foreach (Effect component in effect.effects)
+                            {
+                                EffectReveal reveal = component as EffectReveal;
+                                if (!reveal ||
+                                    reveal.applyOn != EffectReveal.Direction.Target)
+                                    continue;
+                                previous.Add(new RevealSize
+                                {
+                                    reveal = reveal,
+                                    min = reveal.minSize,
+                                    max = reveal.maxSize
+                                });
+                                float multiplier = Mathf.Clamp(
+                                    woundLengthMultiplier, 2.5f, 4f);
+                                reveal.minSize = reveal.minSize * multiplier;
+                                reveal.maxSize = reveal.maxSize * multiplier;
+                                revealed = true;
+                            }
+                        }
+                        effect.source = hit.creature;
+                        effect.Play();
+                        nativeEffectsPlayed++;
+                    }
+                    finally
+                    {
+                        // EffectReveal.Play has already sampled its native
+                        // size. Do not leak modified values into the pool.
+                        foreach (RevealSize original in previous)
+                        {
+                            if (!original.reveal) continue;
+                            original.reveal.minSize = original.min;
+                            original.reveal.maxSize = original.max;
+                        }
+                    }
                 }
                 else
                 {
                     nativeEffectsFailed++;
-                    Debug.LogWarning("[Cleave 1.5.2] Native sword hit did damage " +
-                        "but no native impact effect was available on this material.");
+                    Debug.LogWarning("[Cleave 1.8] Native sword hit damage " +
+                        "succeeded but no native wound/impact was found.");
                 }
             }
             catch (Exception error)
             {
                 nativeEffectsFailed++;
-                Debug.LogWarning("[Cleave 1.5.2] Native sword effect unavailable: " +
+                Debug.LogWarning("[Cleave 1.8] Native long wound unavailable: " +
                     error.Message);
+            }
+
+            // The original slash collision is the ONLY damage event.
+            // Blade & Sorcery's own slice blood particle is a separate
+            // effect; no red ribbon, decal, or custom droplets are created.
+            CleaveNativeBleeding.TryBleed(hit, bleedingSeconds);
+            if (!revealed && !initializationWarned)
+            {
+                initializationWarned = true;
+                Debug.LogWarning("[Cleave 1.8] No native EffectReveal on the " +
+                    "selected material; damage and native bleeding still apply.");
             }
             return true;
         }
