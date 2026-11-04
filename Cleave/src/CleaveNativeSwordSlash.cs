@@ -42,8 +42,9 @@ namespace CleaveNomad
                     if (!initializationWarned)
                     {
                         initializationWarned = true;
-                        Debug.LogWarning("[Cleave 1.5] Sword hit materials unavailable. " +
-                            "Native wound effect disabled; basic Slash damage still possible.");
+                        Debug.LogWarning("[Cleave 1.5.2] Native Blade material or " +
+                            "AxeSlashMassive damager unavailable; Minor Cleave is " +
+                            "disabled rather than painting an artificial wound.");
                     }
                     return false;
                 }
@@ -84,8 +85,11 @@ namespace CleaveNomad
             if (tangent.sqrMagnitude < 0.05f) return false;
             tangent.Normalize();
 
-            bool hasDamager = EnsureDamager();
+            // A real sword hit requires the game's own material and damager.
+            // No generic HP-only or fake red-mark fallback is permitted.
+            if (!EnsureDamager()) return false;
             ColliderGroup group = hit.collider.GetComponentInParent<ColliderGroup>();
+            if (!group) return false;
             MaterialData npcMaterial = null;
             try { npcMaterial = MaterialData.GetMaterial(hit.collider); }
             catch (Exception error)
@@ -93,6 +97,7 @@ namespace CleaveNomad
                 Debug.LogWarning("[Cleave 1.5] NPC material lookup: " + error.Message);
             }
 
+            if (npcMaterial == null) return false;
             if (nativeDamager)
             {
                 nativeDamager.transform.position = hit.position +
@@ -107,7 +112,7 @@ namespace CleaveNomad
                 DamageType.Slash, Mathf.Max(0.15f, damage))
             {
                 hitRagdollPart = hit.part,
-                damager = hasDamager ? nativeDamager : null,
+                damager = nativeDamager,
                 pushLevel = 0
             };
             CollisionInstance strike = new CollisionInstance(wound)
@@ -118,7 +123,7 @@ namespace CleaveNomad
                 intensity = 0.70f,
                 targetCollider = hit.collider,
                 targetColliderGroup = group,
-                sourceMaterial = hasDamager ? bladeMaterial : null,
+                sourceMaterial = bladeMaterial,
                 targetMaterial = npcMaterial
             };
 
@@ -133,46 +138,31 @@ namespace CleaveNomad
                 return false;
             }
 
-            // Spawn the actual collision-driven sword impact effect. This
-            // is responsible for whatever native slash reveal/blood is
-            // supported by this NPC's material and the Quest game build.
-            // It must not be confused with guaranteed bleeding.
-            hit.nativeWoundEffect = false;
-            if (hasDamager && npcMaterial != null)
+            // Spawn only the game's native collision effects. They may
+            // include EffectReveal (native sword wound/bleeding), or may be
+            // absent on a Quest outfit/material. Never simulate a wound.
+            try
             {
-                try
+                EffectInstance effect;
+                if (strike.SpawnEffect(bladeMaterial, npcMaterial,
+                    false, out effect) && effect != null)
                 {
-                    EffectInstance effect;
-                    if (strike.SpawnEffect(bladeMaterial, npcMaterial,
-                        false, out effect) && effect != null)
-                    {
-                        effect.source = hit.creature;
-                        bool includesNativeReveal = false;
-                        // A native hit can produce ONLY a sound or sparks.
-                        // Suppress our red wound fallback exclusively when
-                        // the game's real wound/reveal effect was spawned.
-                        if (effect.effects != null)
-                            foreach (Effect component in effect.effects)
-                                if (component is EffectReveal)
-                                {
-                                    includesNativeReveal = true;
-                                    break;
-                                }
-                        effect.Play();
-                        hit.nativeWoundEffect = includesNativeReveal;
-                        nativeEffectsPlayed++;
-                    }
-                    else
-                    {
-                        nativeEffectsFailed++;
-                    }
+                    effect.source = hit.creature;
+                    effect.Play();
+                    nativeEffectsPlayed++;
                 }
-                catch (Exception error)
+                else
                 {
                     nativeEffectsFailed++;
-                    Debug.LogWarning("[Cleave 1.5] Native slash reveal unavailable: " +
-                        error.Message);
+                    Debug.LogWarning("[Cleave 1.5.2] Native sword hit did damage " +
+                        "but no native impact effect was available on this material.");
                 }
+            }
+            catch (Exception error)
+            {
+                nativeEffectsFailed++;
+                Debug.LogWarning("[Cleave 1.5.2] Native sword effect unavailable: " +
+                    error.Message);
             }
             return true;
         }
