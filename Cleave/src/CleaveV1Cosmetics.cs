@@ -283,7 +283,9 @@ namespace CleaveNomad
             string displayed = Member(candidate, "displayName") as string;
             if (id == "SpellCleaveNomad" || id == "CleaveNomad" ||
                 linkedId == "SpellCleaveNomad" || linkedId == "CleaveNomad" ||
-                displayed == "Cleave V.1")
+                displayed == "Cleave V.1" || displayed == "Cleave 1.1" ||
+                displayed == "Cleave 1.2" || displayed == "Cleave 1.3" ||
+                displayed == "Cleave 1.3.1")
             {
                 return Member(candidate, "transform") as Transform;
             }
