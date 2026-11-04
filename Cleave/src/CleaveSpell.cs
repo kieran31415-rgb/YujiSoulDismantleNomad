@@ -6,9 +6,9 @@ using Zandatsu;
 namespace CleaveNomad
 {
     /// <summary>
-    /// v0.3: physical NPC-surface contact and non-locking palm adhesion.
-    /// Grabbable handles are NOT consulted. The confirmed v0.2 Zandatsu cut path
-    /// is preserved: same TryCleave bridge, palm position, wrist-controlled angle.
+    /// v0.4: spell selection enables soft contact adhesion (never charge-to-adhere).
+    /// Full pressure may cut ONLY with settled adhesion or an actual NPC grab.
+    /// Keeps the proven v0.3 arbitrary-mesh cutting path and wrist-cut orientation.
     /// </summary>
     public sealed class CleaveSpell : SpellCastCharge
     {
@@ -25,13 +25,24 @@ namespace CleaveNomad
         public float surfaceScanInterval = 0.025f;
         public float maximumContactAge = 0.11f;
         public float minimumFacing = 0.28f;
+        public float adhesionSealDistance = 0.072f;
+        public float adhesionSettleSeconds = 0.075f;
 
-        // Soft force parameters; no grabs, fixed joints, or hand teleports.
-        public float adhesionNormalSpring = 100f;
-        public float adhesionTangentSpring = 24f;
-        public float adhesionDamping = 7f;
-        public float adhesionMaximumForce = 18f;
-        public float palmFlattenTorque = 2.2f;
+        // Stronger than the unnoticeable v0.3 force, but positional correction
+        // is explicitly clamped and can NEVER outpull an escaping controller.
+        public float adhesionNormalSpring = 340f;
+        public float adhesionTangentSpring = 65f;
+        public float adhesionDamping = 14f;
+        public float adhesionMaximumForce = 85f;
+        public float palmFlattenTorque = 4.0f;
+        public float maximumPositionNudge = 0.005f;
+        public float maxControllerPalmOffset = 0.09f;
+
+        // Blends the built-in GrappleLimb pose (without creating a grab).
+        public string adhesiveHandPoseId = "GrappleLimb";
+        public float limbCurl = 0.50f;
+        public float flatCurl = 0.26f;
+        public float maximumCurl = 0.68f;
 
         private struct SurfaceContact
         {
@@ -61,15 +72,21 @@ namespace CleaveNomad
         private Vector3 localPalmInward;
         private Vector3 localWristToFingers;
 
+        // Spell selection is sufficient for contact and adhesion.
+        // Deliberately do not invoke SpellCastCharge.Fire/UpdateCaster:
+        // those launch charge VFX, hand poses, haptics and charge state.
+        // Trigger pressure is read directly from useAxis exclusively for cuts.
+        public override void Fire(bool active) { }
+        public override void FireAxis(float axis) { }
+
         public override void UpdateCaster()
         {
-            base.UpdateCaster();
             try { Tick(); }
             catch (Exception exception)
             {
                 DropContact();
                 blockedUntil = Time.time + 2f;
-                Debug.LogError("[Cleave v0.3] Surface detection paused after error: " + exception);
+                Debug.LogError("[Cleave v0.4] Contact logic paused after error: " + exception);
             }
         }
 
@@ -131,13 +148,21 @@ namespace CleaveNomad
                     lastSeen = Time.time;
                     EnsureFollower(hand);
                     if (follower != null)
-                        follower.SetSurface(hand, found.creature, found.body,
-                            found.position, found.outward, localPalmOffset,
-                            releaseDistance, surfaceGap, adhesionNormalSpring,
-                            adhesionTangentSpring, adhesionDamping,
-                            adhesionMaximumForce, palmFlattenTorque);
+                    {
+                        if (hand.grabbedHandle)
+                            follower.Release(); // existing native grabbing owns pose/physics
+                        else
+                            follower.SetSurface(hand, found.creature, found.collider,
+                                found.body, found.position, found.outward, localPalmOffset,
+                                releaseDistance, surfaceGap, adhesionNormalSpring,
+                                adhesionTangentSpring, adhesionDamping,
+                                adhesionMaximumForce, palmFlattenTorque,
+                                maximumPositionNudge, maxControllerPalmOffset,
+                                adhesionSettleSeconds, adhesiveHandPoseId,
+                                limbCurl, flatCurl, maximumCurl);
+                    }
                     if (different)
-                        Debug.Log("[Cleave v0.3] Open-palm surface contact: " + found.part.name);
+                        Debug.Log("[Cleave v0.4] Open palm on NPC collider: " + found.part.name);
                 }
                 else if (hasContact && Time.time - lastSeen > Mathf.Max(0.06f, maximumContactAge))
                 {
@@ -149,18 +174,35 @@ namespace CleaveNomad
             if (pressure <= rearmPressureThreshold) armed = true;
             if (!armed || pressure < fullPressureThreshold) return;
             armed = false;  // Every squeeze is one attempt, including a miss.
-            if (Time.time < nextFullCut || !hasContact ||
-                Time.time - lastSeen > Mathf.Max(0.06f, maximumContactAge)) return;
-            if (!contact.creature || !contact.creature.gameObject.activeInHierarchy ||
-                !contact.part || !contact.collider ||
-                Vector3.Distance(palm, contact.position) > attachDistance + 0.025f) return;
+            if (Time.time < nextFullCut) return;
 
-            bool queued = ZandatsuScript.TryCleave(contact.creature, contact.part,
-                contact.position, fingerAxis, contact.outward);
+            RagdollPart grabbedPart = GrabbedNpcPart(hand);
+            bool actualGrab = grabbedPart != null;
+            bool adhered = !actualGrab && hasContact && follower != null &&
+                follower.IsAdhered &&
+                contact.distance <= Mathf.Max(0.025f, adhesionSealDistance) &&
+                Time.time - lastSeen <= Mathf.Max(0.06f, maximumContactAge);
+            if (!actualGrab && !adhered) return;  // no hover-to-cut
+
+            SurfaceContact cut = contact;
+            if (actualGrab && (!hasContact || cut.creature != grabbedPart.ragdoll.creature))
+            {
+                if (!GrabContact(grabbedPart, palm, inward, out cut)) return;
+            }
+            if (!cut.creature || !cut.creature.gameObject.activeInHierarchy ||
+                !cut.part || !cut.collider) return;
+            if (!actualGrab && Vector3.Distance(palm, cut.position) > adhesionSealDistance + 0.02f)
+                return;
+
+            // The exact Zandatsu bridge and tracked wrist orientation that
+            // the user confirmed in v0.3 are unchanged.
+            bool queued = ZandatsuScript.TryCleave(cut.creature, cut.part,
+                cut.position, fingerAxis, cut.outward);
             if (queued)
             {
                 nextFullCut = Time.time + Mathf.Max(0.25f, minFullCutInterval);
-                Debug.Log("[Cleave v0.3] Zandatsu mesh cut queued: " + contact.part.name);
+                Debug.Log("[Cleave v0.4] Mesh cut queued via " +
+                    (actualGrab ? "native NPC grab: " : "adhesion: ") + cut.part.name);
                 // Slicing may replace the target's rigidbodies/colliders.
                 // Never keep pulling a body that is being divided.
                 DropContact();
@@ -249,6 +291,56 @@ namespace CleaveNomad
                 bestScore = score;
             }
             return bestScore < float.MaxValue;
+        }
+
+        private static RagdollPart GrabbedNpcPart(RagdollHand hand)
+        {
+            if (!hand || !hand.grabbedHandle) return null;
+            Handle handle = hand.grabbedHandle;
+            HandleRagdoll ragdollHandle = handle as HandleRagdoll;
+            if (!ragdollHandle) ragdollHandle = handle.GetComponentInParent<HandleRagdoll>();
+            RagdollPart part = ragdollHandle ? ragdollHandle.ragdollPart
+                : handle.GetComponentInParent<RagdollPart>();
+            if (!part || !part.ragdoll || !part.ragdoll.creature ||
+                part.ragdoll.creature.isPlayer ||
+                !part.ragdoll.creature.gameObject.activeInHierarchy) return null;
+            return part;
+        }
+
+        // The hand may be inside a grab collider that fails FindSurface's
+        // open-palm-facing test. A confirmed native NPC grab is a separate
+        // legitimate contact, not a free-distance cut.
+        private static bool GrabContact(RagdollPart part, Vector3 palm,
+            Vector3 inward, out SurfaceContact result)
+        {
+            result = default(SurfaceContact);
+            if (!part || !part.ragdoll || !part.ragdoll.creature) return false;
+            Collider[] colliders = part.GetComponentsInChildren<Collider>();
+            float shortest = 0.24f;
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                Collider collider = colliders[i];
+                if (!collider || !collider.enabled || collider.isTrigger) continue;
+                Vector3 surface = collider.ClosestPoint(palm);
+                Vector3 outward = palm - surface;
+                float distance = outward.magnitude;
+                if (distance > shortest) continue;
+                if (distance < 0.005f) outward = -inward;
+                else outward /= distance;
+                if (outward.sqrMagnitude < 0.5f) outward = -inward;
+                result = new SurfaceContact
+                {
+                    creature = part.ragdoll.creature,
+                    part = part,
+                    collider = collider,
+                    body = collider.attachedRigidbody,
+                    position = surface,
+                    outward = outward.normalized,
+                    distance = distance
+                };
+                shortest = distance;
+            }
+            return result.creature != null;
         }
 
         private void EnsureFollower(RagdollHand hand)
