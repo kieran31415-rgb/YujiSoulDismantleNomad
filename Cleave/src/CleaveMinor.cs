@@ -45,27 +45,57 @@ namespace CleaveNomad
         public static event Action<CleaveHitInfo> MinorLanded;
         public static event Action<CleaveHitInfo> StrongQueued;
 
-        public static void Minor(CleaveHitInfo hit)
+        /// <summary>
+        /// The authoritative location is resolved BEFORE damage is applied.
+        /// Every accepted Minor Cleave then has one path for damage origin,
+        /// visible lesion, blood and instant black/white flash.
+        /// </summary>
+        public static bool TryPrepareMinor(ref CleaveHitInfo hit)
         {
-            if (!hit.Valid) return;
+            if (!hit.Valid) return false;
             try
             {
                 CleaveSkinTrace skin;
-                if (CleaveSkinProjector.TryBuild(hit, 0.28f, out skin))
-                    hit.skinTrace = skin;
-                else
+                if (CleaveSkinProjector.TryBuild(hit, 0.28f, out skin) &&
+                    skin != null && skin.Valid)
                 {
-                    CleaveSurfaceStroke fallback;
-                    if (CleaveStrokeProjector.TryBuild(hit, 0.28f, out fallback))
-                        hit.colliderTrace = fallback;
+                    hit.skinTrace = skin;
+                    hit.position = skin.ContactWorldPosition;
+                    hit.outward = skin.ContactNormal;
+                    return true;
                 }
             }
             catch (Exception error)
             {
-                Debug.LogWarning("[Cleave 1.4] Shared wound geometry failed: " +
+                Debug.LogWarning("[Cleave 1.4] Skinned wound unavailable: " +
                     error.Message);
             }
-            Dispatch(MinorLanded, hit);
+
+            // One shared rigid-part approximation, ONLY if skinning is
+            // unsupported by the current NPC outfit/mesh.
+            try
+            {
+                CleaveSurfaceStroke fallback;
+                if (CleaveStrokeProjector.TryBuild(hit, 0.28f, out fallback))
+                {
+                    hit.colliderTrace = fallback;
+                    return true;
+                }
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("[Cleave 1.4] Fallback wound unavailable: " +
+                    error.Message);
+            }
+            return false;
+        }
+
+        public static void Minor(CleaveHitInfo hit)
+        {
+            // Geometry was already accepted before health damage. Cosmetic
+            // handlers cannot alter the hit, no projection can be repeated.
+            if (hit.Valid && (hit.skinTrace != null || hit.colliderTrace != null))
+                Dispatch(MinorLanded, hit);
         }
 
         public static void Strong(CleaveHitInfo hit)
@@ -183,6 +213,9 @@ namespace CleaveNomad
             CleaveHitInfo hit = CleaveHitBus.Create(creature, part, collider,
                 position, outward, wristAxis, false);
             if (!hit.Valid) return false;
+            // Reject a hit without a resolvable wound. Previously this would
+            // damage the NPC with no corresponding injury or bleeding.
+            if (!CleaveHitBus.TryPrepareMinor(ref hit)) return false;
 
             // Claim the interval before damage/event callbacks. One timer
             // belongs to the spell hand, not to each target or body part.
