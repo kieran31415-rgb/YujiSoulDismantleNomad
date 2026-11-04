@@ -637,11 +637,11 @@ namespace CleaveNomad
 
             // Limb capsules need a stronger wrap than the broad torso.
             float baseline = targetCollider is CapsuleCollider ? limbCurl : flatCurl;
-            float thumb = FingerCurl(FingerType.Thumb, baseline * 0.75f);
-            float index = FingerCurl(FingerType.Index, baseline);
-            float middle = FingerCurl(FingerType.Middle, baseline);
-            float ring = FingerCurl(FingerType.Ring, baseline);
-            float little = FingerCurl(FingerType.Little, baseline * 0.92f);
+            float thumb = FingerCurl(HandPoseData.FingerType.Thumb, baseline * 0.75f);
+            float index = FingerCurl(HandPoseData.FingerType.Index, baseline);
+            float middle = FingerCurl(HandPoseData.FingerType.Middle, baseline);
+            float ring = FingerCurl(HandPoseData.FingerType.Ring, baseline);
+            float little = FingerCurl(HandPoseData.FingerType.Little, baseline * 0.92f);
 
             // These are the game's five actual per-finger pose interpolators;
             // merely rotating the palm would leave fingertips floating.
@@ -653,9 +653,9 @@ namespace CleaveNomad
             hand.poser.UpdatePoseLittle(little);
         }
 
-        private float FingerCurl(FingerType fingerType, float baseline)
+        private float FingerCurl(HandPoseData.FingerType fingerType, float baseline)
         {
-            Finger finger = hand.GetFinger(fingerType);
+            RagdollHand.Finger finger = hand.GetFinger(fingerType);
             if (finger == null || !finger.tip) return baseline;
             Vector3 tip = finger.tip.position;
             Vector3 nearest = targetCollider.ClosestPoint(tip);
