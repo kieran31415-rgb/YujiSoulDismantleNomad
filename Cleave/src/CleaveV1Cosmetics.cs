@@ -296,7 +296,7 @@ namespace CleaveNomad
                 displayed == "Cleave 1.5" ||
                 displayed == "Cleave 1.5.1" ||
                 displayed == "Cleave 1.5.2" ||
-                displayed == "Cleave 1.6")
+                displayed == "Cleave 1.6" || displayed == "Cleave 1.7")
             {
                 return Member(candidate, "transform") as Transform;
             }
