@@ -25,7 +25,7 @@ for term in (
  "playClipAtPoint.Invoke",
  "TryGetCutSurface",
  "FindAudioType(\"AudioClip\")",
- "LoadAudio(Path.Combine(root, \"Sounds\", \"heavy-slash.wav\"))",
+ "LoadAudio(Path.Combine(root, \"Sounds\", \"heavy-slash.wav\"),",
  "LoadIcon(Path.Combine(root, \"Icons\", \"cleave-knife.png\"))",
  "FindObjectsOfType<WheelMenuSpell>()",
  "linkedId == \"SpellCleaveNomad\"",
