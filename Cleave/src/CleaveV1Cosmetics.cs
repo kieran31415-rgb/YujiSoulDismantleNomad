@@ -26,6 +26,13 @@ namespace CleaveNomad
         private GameObject iconObject;
         private Transform targetOrb;
         private float nextWheelScan;
+        private Vector3 lastVisibleOrbPoint;
+        private float lastVisibleOrbTime = -100f;
+        // Native SpellOrb effects have a ~0.25s size fade. Continue the
+        // knife's fade even after isShown flips false.
+        private const float WheelReleaseFade = 0.27f;
+        // Original quad was 0.14m; new circle is exactly 25% smaller.
+        private const float CleaveWheelDiameter = 0.105f;
         private bool warned;
         private bool soundWarned;
 
@@ -288,7 +295,8 @@ namespace CleaveNomad
                 displayed == "Cleave 1.3.1" || displayed == "Cleave 1.4" ||
                 displayed == "Cleave 1.5" ||
                 displayed == "Cleave 1.5.1" ||
-                displayed == "Cleave 1.5.2")
+                displayed == "Cleave 1.5.2" ||
+                displayed == "Cleave 1.6")
             {
                 return Member(candidate, "transform") as Transform;
             }
@@ -331,20 +339,44 @@ namespace CleaveNomad
         private void UpdateIconPosition()
         {
             Camera camera = Camera.main;
-            bool visible = targetOrb && camera;
+            if (!camera)
+            {
+                if (iconObject.activeSelf) iconObject.SetActive(false);
+                return;
+            }
+
+            bool visibleInWheel = targetOrb;
+            if (visibleInWheel)
+            {
+                lastVisibleOrbPoint = targetOrb.position;
+                lastVisibleOrbTime = Time.unscaledTime;
+            }
+
+            float timeSinceWheel = Time.unscaledTime - lastVisibleOrbTime;
+            bool fading = !visibleInWheel && timeSinceWheel < WheelReleaseFade;
+            bool visible = visibleInWheel || fading;
             if (iconObject.activeSelf != visible)
                 iconObject.SetActive(visible);
             if (!visible) return;
 
-            Vector3 facing = camera.transform.position - targetOrb.position;
+            // Keep the last known orb position while the wheel releases:
+            // isShown can become false before the native VFX finishes fading.
+            // Cleave now has its own visually empty orb effect, so there is
+            // also no Gravity rune hiding behind the smaller knife icon.
+            float alpha = visibleInWheel ? 1f :
+                Mathf.Clamp01(1f - timeSinceWheel / WheelReleaseFade);
+            if (iconMaterial) iconMaterial.color = new Color(1f, 1f, 1f, alpha);
+
+            Vector3 center = visibleInWheel
+                ? targetOrb.position : lastVisibleOrbPoint;
+            Vector3 facing = camera.transform.position - center;
             if (facing.sqrMagnitude < 0.001f) return;
             facing.Normalize();
-            // Slightly toward the eye so the vanilla Gravity rune is behind
-            // the opaque black circular backing, while the wheel remains usable.
-            iconObject.transform.position = targetOrb.position + facing * 0.04f;
+            iconObject.transform.position = center + facing * 0.04f;
             iconObject.transform.rotation =
                 Quaternion.LookRotation(facing, camera.transform.up);
-            iconObject.transform.localScale = new Vector3(0.14f, 0.14f, 1f);
+            iconObject.transform.localScale = new Vector3(
+                CleaveWheelDiameter, CleaveWheelDiameter, 1f);
         }
 
         public override void ScriptUnload()
