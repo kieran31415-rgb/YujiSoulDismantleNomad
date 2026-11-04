@@ -7,44 +7,42 @@ using Zandatsu;
 namespace CleaveNomad
 {
     /// <summary>
-    /// v0.5: selected-spell, contact-only adhesion without NPC push impulses.
-    /// Collisionless hand-to-target contact runs separately from native grabs.
-    /// Full pressure may cut ONLY with settled adhesion or an actual NPC grab.
-    /// Keeps the proven v0.3 arbitrary-mesh cutting path and wrist-cut orientation.
+    /// v0.6 magnetic palm contact. Body proximity is detected without requiring
+    /// the palm to face a normal; a deliberate swipe catches early. A real
+    /// native grab supersedes the magnetic hold. Cutting preserves the tested
+    /// Zandatsu mesh bridge and controller wrist orientation.
     /// </summary>
     public sealed class CleaveSpell : SpellCastCharge
     {
-        public float fullPressureThreshold = 0.90f;
-        public float rearmPressureThreshold = 0.65f;
+        public float fullPressureThreshold = 0.85f;
+        public float rearmPressureThreshold = 0.75f;
         public float minFullCutInterval = 0.45f;
 
-        // The palm can be a few centimetres outside the capsule collider while
-        // visually touching skinned flesh/armour. All values are in metres.
-        public float searchRadius = 0.23f;
-        public float attachDistance = 0.11f;
-        // Pre-arm ignore-collision before the physical palm impacts an NPC.
-        // Hovering inside this radius does NOT enable cutting.
-        public float collisionArmDistance = 0.155f;
-        public float releaseDistance = 0.21f;
-        public float surfaceGap = 0.014f;
-        public float surfaceScanInterval = 0.025f;
-        public float maximumContactAge = 0.11f;
-        public float minimumFacing = 0.28f;
-        public float adhesionSealDistance = 0.072f;
-        public float adhesionSettleSeconds = 0.075f;
+        // Broad *search* is not broad automatic cutting. A near touch or a
+        // moving hand is needed before the magnetic grip captures an NPC.
+        public float searchRadius = 0.30f;
+        public float closeCaptureDistance = 0.078f;
+        public float swipeCaptureDistance = 0.135f;
+        public float minimumSwipeSpeed = 0.18f;
+        public float minimumApproachSpeed = 0.13f;
+        public float fingertipCaptureDistance = 0.055f;
+        public float maxTipPalmDistance = 0.17f;
+        public float surfaceScanInterval = 0.022f;
 
-        // v0.5: no hand force or torque against the NPC. A tiny controller-
-        // bounded MovePosition/MoveRotation only follows the moving surface.
-        public float maximumPositionNudge = 0.0032f;
-        public float maxControllerPalmOffset = 0.07f;
-        public float maximumPalmAlignDegrees = 1.45f;
-        public float adhesionApproachFade = 0.095f;
+        // Pull away to release; moving the tracked palm inward still keeps the
+        // *virtual* palm against the NPC rather than pushing it into the body.
+        public float releaseDistance = 0.22f;
+        public float pullAwayNormalDistance = 0.165f;
+        public float surfaceGap = 0.022f;
+        public float maximumSnapStep = 0.09f;
+        public float maximumPalmAlignDegrees = 4.5f;
+        public float adhesionSettleSeconds = 0.04f;
+        public float reattachmentLockout = 0.18f;
 
-        // Blends the built-in GrappleLimb pose (without creating a grab).
         public string adhesiveHandPoseId = "GrappleLimb";
-        public float limbCurl = 0.50f;
-        public float flatCurl = 0.26f;
-        public float maximumCurl = 0.68f;
+        public float limbCurl = 0.57f;
+        public float flatCurl = 0.27f;
+        public float maximumCurl = 0.76f;
 
         private struct SurfaceContact
         {
@@ -58,13 +56,13 @@ namespace CleaveNomad
             public float score;
         }
 
-        private readonly Collider[] candidates = new Collider[96];
+        private readonly Collider[] candidates = new Collider[128];
         private SurfaceContact contact;
         private bool hasContact;
         private bool armed = true;
-        private float lastSeen;
         private float nextScan;
         private float nextFullCut;
+        private float reattachAfter;
         private float blockedUntil;
 
         private RagdollHand activeHand;
@@ -75,10 +73,10 @@ namespace CleaveNomad
         private Vector3 localPalmOffset;
         private Vector3 localPalmInward;
         private Vector3 localWristToFingers;
+        private Vector3 previousTrackedPalm;
+        private float previousPalmTime;
+        private bool hasPreviousPalm;
 
-        // This lightweight driver is attached when the spell is SELECTED.
-        // It continues to evaluate adhesion even if the base game only invokes
-        // UpdateCaster while the trigger is held on a particular Nomad build.
         public override void Load(SpellCaster caster)
         {
             base.Load(caster);
@@ -105,24 +103,21 @@ namespace CleaveNomad
             {
                 DropContact();
                 blockedUntil = Time.time + 2f;
-                Debug.LogError("[Cleave v0.5] Selected-tick failure: " + exception);
+                Debug.LogError("[Cleave v0.6] Selected-tick failure: " + exception);
             }
         }
 
-        // Spell selection is sufficient for contact and adhesion.
-        // Deliberately do not invoke SpellCastCharge.Fire/UpdateCaster:
-        // those launch charge VFX, hand poses, haptics and charge state.
-        // Trigger pressure is read directly from useAxis exclusively for cuts.
+        // Selection alone enables the magnetic grip; the trigger is reserved
+        // for Strong Cleave. No charging pose or charge effects.
         public override void Fire(bool active) { }
         public override void FireAxis(float axis) { }
-
         public override void UpdateCaster() { SelectedTick(); }
 
         private void Tick()
         {
             if (Time.time < blockedUntil || spellCaster == null) return;
             RagdollHand hand = spellCaster.ragdollHand;
-            if (hand == null || hand.palmCollider == null || hand.playerHand == null ||
+            if (!hand || !hand.palmCollider || !hand.playerHand ||
                 hand.playerHand.controlHand == null)
             {
                 DropContact();
@@ -136,15 +131,16 @@ namespace CleaveNomad
                 follower = null;
                 activeHand = hand;
                 axesCalibrated = false;
+                hasPreviousPalm = false;
             }
 
-            // Learn the rigid-body-to-tracked-controller orientation when free.
-            // During adhesion the tracked controller, not the visually adjusted
-            // ragdoll hand, determines wrist rotation and cutting orientation.
+            // Calibrate controller-to-physical-hand axes only while free.
+            // The tracked controller, not magnetic alignment, owns cut angle.
             if (!hasContact || !axesCalibrated)
             {
                 Quaternion inverse = Quaternion.Inverse(hand.playerHand.transform.rotation);
-                localPalmOffset = hand.playerHand.transform.InverseTransformPoint(hand.palmCollider.bounds.center);
+                localPalmOffset = hand.playerHand.transform.InverseTransformPoint(
+                    hand.palmCollider.bounds.center);
                 localPalmInward = inverse * hand.PalmDir;
                 localWristToFingers = inverse * hand.PointDir;
                 axesCalibrated = localPalmInward.sqrMagnitude > 0.5f &&
@@ -160,117 +156,140 @@ namespace CleaveNomad
             Vector3 fingerAxis = axesCalibrated
                 ? hand.playerHand.transform.TransformDirection(localWristToFingers)
                 : hand.PointDir;
-            if (inward.sqrMagnitude < 0.5f || fingerAxis.sqrMagnitude < 0.5f) return;
+            if (inward.sqrMagnitude < 0.5f || fingerAxis.sqrMagnitude < 0.5f)
+                return;
             inward.Normalize();
             fingerAxis.Normalize();
 
-            if (Time.time >= nextScan)
+            // Movement helps a brushing hand connect; a stationary hand in
+            // the outer search radius should not magnetically cut by hovering.
+            Vector3 movement = Vector3.zero;
+            float dt = Time.time - previousPalmTime;
+            if (hasPreviousPalm && dt > 0.001f && dt < 0.15f)
+                movement = Vector3.ClampMagnitude((palm - previousTrackedPalm) / dt, 5f);
+            previousTrackedPalm = palm;
+            previousPalmTime = Time.time;
+            hasPreviousPalm = true;
+
+            RagdollPart grabbedPart = GrabbedNpcPart(hand);
+            bool actualGrab = grabbedPart != null;
+            if (hand.grabbedHandle && hasContact)
+                DropContact(); // native grabbing owns the hand/pose/hold
+
+            if (!hand.grabbedHandle && Time.time >= reattachAfter)
             {
-                nextScan = Time.time + Mathf.Max(0.015f, surfaceScanInterval);
-                SurfaceContact found;
-                if (FindSurface(palm, inward, out found))
-                {
-                    bool different = !hasContact || contact.creature != found.creature;
-                    contact = found;
-                    hasContact = true;
-                    lastSeen = Time.time;
-                    EnsureFollower(hand);
-                    if (follower != null)
-                    {
-                        if (hand.grabbedHandle)
-                            follower.Release(); // existing native grabbing owns pose/physics
-                        else
-                            follower.SetSurface(hand, found.creature, found.collider,
-                                found.body, found.position, found.outward, localPalmOffset,
-                                releaseDistance, surfaceGap, maximumPositionNudge,
-                                maxControllerPalmOffset, maximumPalmAlignDegrees,
-                                collisionArmDistance, adhesionApproachFade,
-                                adhesionSettleSeconds, adhesiveHandPoseId,
-                                limbCurl, flatCurl, maximumCurl);
-                    }
-                    if (different)
-                        Debug.Log("[Cleave v0.5] Palm approach (collision-suppressed): " + found.part.name);
-                }
-                else if (hasContact && Time.time - lastSeen > Mathf.Max(0.06f, maximumContactAge))
-                {
+                if (hasContact && (follower == null || !follower.Attached))
                     DropContact();
+
+                if (!hasContact && Time.time >= nextScan)
+                {
+                    nextScan = Time.time + Mathf.Max(0.015f, surfaceScanInterval);
+                    SurfaceContact found;
+                    if (FindSurface(palm, inward, movement, hand, out found))
+                    {
+                        EnsureFollower(hand);
+                        if (follower && follower.Attach(hand, found.creature,
+                            found.part, found.collider, found.body, found.position,
+                            found.outward, localPalmOffset, localPalmInward,
+                            releaseDistance, pullAwayNormalDistance, surfaceGap,
+                            maximumSnapStep, maximumPalmAlignDegrees,
+                            adhesionSettleSeconds, adhesiveHandPoseId,
+                            limbCurl, flatCurl, maximumCurl))
+                        {
+                            contact = found;
+                            hasContact = true;
+                            Debug.Log("[Cleave v0.6] Magnetic contact: " + found.part.name);
+                        }
+                    }
                 }
             }
 
             float pressure = Mathf.Clamp01(hand.playerHand.controlHand.useAxis);
             if (pressure <= rearmPressureThreshold) armed = true;
-            if (!armed || pressure < fullPressureThreshold) return;
-            armed = false;  // Every squeeze is one attempt, including a miss.
-            if (Time.time < nextFullCut) return;
+            if (!armed || pressure < fullPressureThreshold ||
+                Time.time < nextFullCut) return;
 
-            RagdollPart grabbedPart = GrabbedNpcPart(hand);
-            bool actualGrab = grabbedPart != null;
-            bool adhered = !actualGrab && hasContact && follower != null &&
-                follower.IsAdhered &&
-                contact.distance <= Mathf.Max(0.025f, adhesionSealDistance) &&
-                Time.time - lastSeen <= Mathf.Max(0.06f, maximumContactAge);
-            if (!actualGrab && !adhered) return;  // no hover-to-cut
+            // Pre-held trigger stays armed until it reaches a *real* attachment
+            // or native grab. Do not consume it simply from proximity.
+            bool adhered = !actualGrab && hasContact && follower &&
+                           follower.IsAdhered;
+            if (!actualGrab && !adhered) return;
 
-            SurfaceContact cut = contact;
-            if (actualGrab && (!hasContact || cut.creature != grabbedPart.ragdoll.creature))
+            SurfaceContact cut;
+            if (actualGrab)
             {
+                // Always take the currently-grabbed ragdoll part; never
+                // reuse a stale magnetic contact after switching grab mode.
                 if (!GrabContact(grabbedPart, palm, inward, out cut)) return;
+            }
+            else
+            {
+                cut = contact;
+                Vector3 point, normal;
+                if (!follower.TryGetCutSurface(out point, out normal)) return;
+                cut.position = point;
+                cut.outward = normal;
             }
             if (!cut.creature || !cut.creature.gameObject.activeInHierarchy ||
                 !cut.part || !cut.collider) return;
-            if (!actualGrab && Vector3.Distance(palm, cut.position) > adhesionSealDistance + 0.02f)
-                return;
 
-            // The exact Zandatsu bridge and tracked wrist orientation that
-            // the user confirmed in v0.3 are unchanged.
+            armed = false; // one real cut attempt per squeeze
+            // This remains the proven arbitrary-plane Zandatsu mesh-cut path.
             bool queued = ZandatsuScript.TryCleave(cut.creature, cut.part,
                 cut.position, fingerAxis, cut.outward);
-            if (queued)
-            {
-                nextFullCut = Time.time + Mathf.Max(0.25f, minFullCutInterval);
-                Debug.Log("[Cleave v0.5] Mesh cut queued via " +
-                    (actualGrab ? "native NPC grab: " : "adhesion: ") + cut.part.name);
-                // Slicing may replace the target's rigidbodies/colliders.
-                // Never keep pulling a body that is being divided.
-                DropContact();
-                nextScan = Time.time + 0.25f;
-            }
+            if (!queued) return; // magnetic hold remains after a failed slice
+
+            nextFullCut = Time.time + Mathf.Max(0.25f, minFullCutInterval);
+            Debug.Log("[Cleave v0.6] Mesh cut queued via " +
+                (actualGrab ? "native NPC grab: " : "magnetic hold: ") + cut.part.name);
+            DropContact(); // NEVER invokes hand.UnGrab or releases a native grab
+            if (!actualGrab)
+                reattachAfter = Time.time + Mathf.Max(0.10f, reattachmentLockout);
         }
 
-        /// <summary>
-        /// Find a body surface, not a grab handle. ClosestPoint works with the
-        /// limb/torso/head physics colliders and does not depend on raycast
-        /// intersections from a guessed start point (the v0.2 neck-only bug).
-        /// </summary>
-        private bool FindSurface(Vector3 palm, Vector3 inward, out SurfaceContact best)
+        private bool FindSurface(Vector3 palm, Vector3 inward, Vector3 speed,
+            RagdollHand hand, out SurfaceContact best)
         {
             best = default(SurfaceContact);
             float bestScore = float.MaxValue;
-            int count = Physics.OverlapSphereNonAlloc(palm, Mathf.Max(0.12f, searchRadius),
-                candidates, ~0, QueryTriggerInteraction.Ignore);
+
+            // Fingertips give a passing/sideways hand a second opportunity
+            // to connect, without requiring palm-normal alignment.
+            RagdollHand.Finger index = hand.GetFinger(HandPoseData.FingerType.Index);
+            RagdollHand.Finger middle = hand.GetFinger(HandPoseData.FingerType.Middle);
+            bool hasIndexTip = index != null && index.tip;
+            bool hasMiddleTip = middle != null && middle.tip;
+            Vector3 indexTip = hasIndexTip ? index.tip.position : Vector3.zero;
+            Vector3 middleTip = hasMiddleTip ? middle.tip.position : Vector3.zero;
+
+            int count = Physics.OverlapSphereNonAlloc(palm,
+                Mathf.Max(0.20f, searchRadius), candidates, ~0,
+                QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
                 Collider collider = candidates[i];
                 candidates[i] = null;
-                if (!collider || !collider.enabled || collider.isTrigger ||
-                    (activeHand && collider == activeHand.palmCollider)) continue;
+                if (!collider || !collider.enabled || collider.isTrigger) continue;
 
                 RagdollPart part = collider.GetComponentInParent<RagdollPart>();
                 if (!part || !part.ragdoll) continue;
                 Creature creature = part.ragdoll.creature;
-                if (!creature || creature.isPlayer || !creature.gameObject.activeInHierarchy)
-                    continue;
+                if (!creature || creature.isPlayer ||
+                    !creature.gameObject.activeInHierarchy) continue;
 
                 Vector3 point = collider.ClosestPoint(palm);
                 Vector3 outward = palm - point;
                 float distance = outward.magnitude;
                 if (distance < 0.003f)
                 {
-                    // Palm is just inside a capsule, often while close to
-                    // skinned clothing. Raycast is a fallback, never mandatory.
+                    // A hand entering a capsule must get an OUTWARD normal
+                    // even if ClosestPoint reports a point inside the capsule.
+                    outward = palm - collider.bounds.center;
+                    if (outward.sqrMagnitude < 0.0001f) outward = -inward;
+                    outward.Normalize();
                     RaycastHit hit;
-                    Ray fromOutside = new Ray(palm - inward * 0.22f, inward);
-                    if (collider.Raycast(fromOutside, out hit, 0.46f))
+                    Ray fromOutside = new Ray(palm + outward * 0.22f, -outward);
+                    if (collider.Raycast(fromOutside, out hit, 0.44f))
                     {
                         point = hit.point;
                         outward = hit.normal;
@@ -278,42 +297,48 @@ namespace CleaveNomad
                     }
                     else
                     {
-                        outward = palm - collider.bounds.center;
-                        if (outward.sqrMagnitude < 0.0001f) outward = -inward;
-                        outward.Normalize();
                         point = palm - outward * 0.009f;
                         distance = 0.009f;
                     }
                 }
                 else outward /= distance;
-
-                if (distance > Mathf.Max(attachDistance, collisionArmDistance)) continue;
                 if (outward.sqrMagnitude < 0.5f) continue;
                 outward.Normalize();
-                float facing = Vector3.Dot(inward, -outward);
-                if (facing < minimumFacing) continue;
 
-                // Prefer an existing contact by a very small margin to reduce
-                // neck/torso collider flicker as the palm slides over the skin.
-                float score = distance + (1f - facing) * 0.023f;
-                if (hasContact && creature == contact.creature)
-                    score -= 0.008f;
+                float tipDistance = 10f;
+                if (distance <= maxTipPalmDistance)
+                {
+                    if (hasIndexTip)
+                        tipDistance = Mathf.Min(tipDistance,
+                            Vector3.Distance(indexTip, collider.ClosestPoint(indexTip)));
+                    if (hasMiddleTip)
+                        tipDistance = Mathf.Min(tipDistance,
+                            Vector3.Distance(middleTip, collider.ClosestPoint(middleTip)));
+                }
+
+                bool close = distance <= closeCaptureDistance;
+                bool fingertips = distance <= maxTipPalmDistance &&
+                                  tipDistance <= fingertipCaptureDistance;
+                bool swipe = distance <= swipeCaptureDistance &&
+                    (Vector3.Dot(speed, -outward) >= minimumApproachSpeed ||
+                     (speed.magnitude >= minimumSwipeSpeed &&
+                      distance <= swipeCaptureDistance * 0.81f));
+                if (!close && !fingertips && !swipe) continue;
+
+                // Prefer actual palm proximity, then genuine fingertip touch;
+                // never prioritize an arbitrary nearby NPC handle.
+                float score = distance - (fingertips ? 0.025f : 0f);
                 if (score >= bestScore) continue;
 
                 Rigidbody body = collider.attachedRigidbody;
                 if (!body && part.physicBody != null)
                     body = part.physicBody.rigidBody;
-
                 best = new SurfaceContact
                 {
-                    creature = creature,
-                    part = part,
-                    collider = collider,
-                    body = body,
-                    position = point,
-                    outward = outward,
-                    distance = distance,
-                    score = score
+                    creature = creature, part = part,
+                    collider = collider, body = body,
+                    position = point, outward = outward,
+                    distance = distance, score = score
                 };
                 bestScore = score;
             }
@@ -372,9 +397,8 @@ namespace CleaveNomad
 
         private void EnsureFollower(RagdollHand hand)
         {
-            if (follower != null) return;
-            // One lightweight fixed-timestep component, never a hard joint.
-            follower = hand.gameObject.AddComponent<CleavePalmFollower>();
+            if (!follower)
+                follower = hand.gameObject.AddComponent<CleavePalmFollower>();
         }
 
         private void DropContact()
@@ -382,7 +406,6 @@ namespace CleaveNomad
             if (follower) follower.Release();
             hasContact = false;
             contact = default(SurfaceContact);
-            lastSeen = 0f;
         }
 
         public override void Unload()
@@ -392,12 +415,14 @@ namespace CleaveNomad
             follower = null;
             activeHand = null;
             axesCalibrated = false;
+            hasPreviousPalm = false;
             if (selectionDriver) UnityEngine.Object.Destroy(selectionDriver);
             selectionDriver = null;
             lastTickFrame = -1;
             armed = true;
             nextScan = 0f;
             nextFullCut = 0f;
+            reattachAfter = 0f;
             blockedUntil = 0f;
             base.Unload();
         }
@@ -419,8 +444,8 @@ namespace CleaveNomad
 
         private void Update()
         {
-            if (spell == null || !caster) return;
-            if (object.ReferenceEquals(caster.spellInstance, spell))
+            // Also tick when deselected: SelectedTick drops the held hand.
+            if (spell != null && caster)
                 spell.SelectedTick();
         }
     }
