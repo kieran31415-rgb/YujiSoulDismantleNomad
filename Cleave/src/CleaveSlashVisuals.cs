@@ -6,14 +6,13 @@ using UnityEngine;
 namespace CleaveNomad
 {
     /// <summary>
-    /// Cleave 1.6: crisp world-space sword-like slash.
-    /// One straight, fixed-axis streak that spans 150% of the contacted
-    /// body-part collider width along the wrist-defined slash direction.
-    /// This is NOT a wound or blood effect: the game provides native damage,
-    /// wound reveals and blood independently.
+    /// Cleave 1.7: animated, shrine-inspired slash ribbon. Not a physical
+    /// wound renderer. Blade & Sorcery's own native sword collision still
+    /// applies Minor wounds and blood; Zandatsu still handles Strong cuts.
     ///
-    /// Neither the skinned surface nor the collider triangulation is used
-    /// to bend the slash. A little overhang outside the limb is intentional.
+    /// Drawn immediately at full length over the struck body part, with
+    /// sharp feathered ends, a black centre and narrow white edges. It
+    /// holds, then the two ends retreat to the point of impact.
     /// </summary>
     public sealed class CleaveSlashVisuals : ThunderScript
     {
@@ -25,17 +24,28 @@ namespace CleaveNomad
 
         private readonly List<Flash> active = new List<Flash>(18);
         private const int MaximumSimultaneous = 18;
-        private const float Lifetime = 0.155f;
-        private const float RelativeSlashLength = 1.50f;
+        private const float MinorLife = 0.34f;
+        private const float StrongLife = 0.42f;
 
-        // Thin Minor Cleave, substantially bolder Strong Cleave.
-        private const float MinorBlackWidth = 0.009f;
-        private const float MinorOutlineWidth = 0.014f;
-        private const float StrongBlackWidth = 0.034f;
-        private const float StrongOutlineWidth = 0.046f;
+        // Prior Minor Cleave was limited to 0.23-0.85m. That looked tiny.
+        // New streaks reach across torsos, extending well beyond the
+        // touching hand and the contacted limb like the shrine reference.
+        private const float MinorProjectedWidthMultiplier = 2.55f;
+        private const float MinorMinimumLength = 0.90f;
+        private const float MinorMaximumLength = 1.95f;
+        private const float StrongProjectedWidthMultiplier = 3.15f;
+        private const float StrongMinimumLength = 1.40f;
+        private const float StrongMaximumLength = 2.80f;
 
-        private Mesh sharedQuad;
-        private Material whiteMaterial, blackMaterial;
+        private const float MinorBlackWidth = 0.012f;
+        private const float MinorOutlineWidth = 0.018f;
+        private const float StrongBlackWidth = 0.044f;
+        private const float StrongOutlineWidth = 0.058f;
+
+        private Mesh outerMesh;
+        private Mesh innerMesh;
+        private Material whiteMaterial;
+        private Material blackMaterial;
         private bool shaderWarned;
 
         public override void ScriptLoaded(ModManager.ModData modData)
@@ -43,47 +53,39 @@ namespace CleaveNomad
             base.ScriptLoaded(modData);
             CleaveHitBus.MinorLanded += OnMinor;
             CleaveHitBus.StrongQueued += OnStrong;
-            InitializeRenderResources();
+            PrepareMaterials();
         }
 
-        private void InitializeRenderResources()
+        private void PrepareMaterials()
         {
-            if (sharedQuad) return;
+            if (outerMesh && innerMesh && whiteMaterial && blackMaterial)
+                return;
             Shader shader = Shader.Find("Unlit/Transparent");
             if (!shader) shader = Shader.Find("Sprites/Default");
             if (!shader)
             {
                 if (!shaderWarned)
-                    Debug.LogWarning("[Cleave 1.6] Unlit slash shader unavailable");
+                    Debug.LogWarning("[Cleave 1.7] Slash shader not found");
                 shaderWarned = true;
                 return;
             }
 
-            sharedQuad = new Mesh { name = "Cleave1_6StraightSlashQuad" };
-            sharedQuad.vertices = new Vector3[]
+            if (!outerMesh) outerMesh = CleaveShrineSlashShape.Create(true);
+            if (!innerMesh) innerMesh = CleaveShrineSlashShape.Create(false);
+            if (!whiteMaterial)
             {
-                new Vector3(-0.5f,-0.5f,0f), new Vector3(0.5f,-0.5f,0f),
-                new Vector3(0.5f,0.5f,0f), new Vector3(-0.5f,0.5f,0f)
-            };
-            sharedQuad.uv = new Vector2[]
+                whiteMaterial = new Material(shader);
+                whiteMaterial.name = "Cleave1_7WhiteEdge";
+                whiteMaterial.color = new Color(1f, 1f, 1f, 0.98f);
+                whiteMaterial.renderQueue = 4000;
+            }
+            if (!blackMaterial)
             {
-                Vector2.zero, Vector2.right, Vector2.one, Vector2.up
-            };
-            // Both sides are drawable regardless of camera angle.
-            sharedQuad.triangles = new int[]
-            {
-                0,1,2, 0,2,3, 2,1,0, 3,2,0
-            };
-            sharedQuad.RecalculateBounds();
-
-            whiteMaterial = new Material(shader);
-            whiteMaterial.name = "Cleave1_6WhiteEdge";
-            whiteMaterial.color = new Color(1f,1f,1f,0.99f);
-            whiteMaterial.renderQueue = 4000;
-            blackMaterial = new Material(shader);
-            blackMaterial.name = "Cleave1_6BlackCore";
-            blackMaterial.color = new Color(0f,0f,0f,1f);
-            blackMaterial.renderQueue = 4001;
+                blackMaterial = new Material(shader);
+                blackMaterial.name = "Cleave1_7InkCore";
+                blackMaterial.color = Color.black;
+                blackMaterial.renderQueue = 4001;
+            }
         }
 
         private void OnMinor(CleaveHitInfo hit) { Show(hit, false); }
@@ -92,113 +94,119 @@ namespace CleaveNomad
         private void Show(CleaveHitInfo hit, bool strong)
         {
             if (!hit.Valid || !hit.collider) return;
-            if (!sharedQuad || !blackMaterial || !whiteMaterial)
-                InitializeRenderResources();
-            if (!sharedQuad || !blackMaterial || !whiteMaterial) return;
+            if (!outerMesh || !innerMesh || !whiteMaterial || !blackMaterial)
+                PrepareMaterials();
+            if (!outerMesh || !innerMesh || !whiteMaterial || !blackMaterial)
+                return;
 
+            GameObject root = null;
             try
             {
-                Vector3 direction = hit.surfaceLine.normalized;
-                Vector3 normal = hit.outward.normalized;
-                // Use the wrist axis at the moment of the cut, and preserve
-                // it as one perfectly STRAIGHT direction through the effect.
-                direction = Vector3.ProjectOnPlane(direction, normal);
+                Vector3 outward = hit.outward.normalized;
+                Vector3 direction = Vector3.ProjectOnPlane(
+                    hit.surfaceLine, outward);
                 if (direction.sqrMagnitude < 0.0001f) return;
                 direction.Normalize();
 
+                // Measure projected body width along the actual wrist line.
+                // Never depend on skin-triangle tracing: the art is a straight
+                // energetic cut, not an imprint bending around the model.
                 Bounds bounds = hit.collider.bounds;
                 Vector3 e = bounds.extents;
-                float bodyWidth = 2f * (
+                float width = 2f * (
                     Mathf.Abs(direction.x) * e.x +
                     Mathf.Abs(direction.y) * e.y +
                     Mathf.Abs(direction.z) * e.z);
-                // 1.5x the projected body-part width: roughly 25% overhang
-                // at each end when centred, i.e. 50% additional length.
-                float length = Mathf.Clamp(
-                    bodyWidth * RelativeSlashLength,
-                    strong ? 0.42f : 0.23f,
-                    strong ? 1.25f : 0.85f);
-                float projectedOffset = Vector3.Dot(
-                    bounds.center - hit.position, direction);
+                float length = strong
+                    ? Mathf.Clamp(width * StrongProjectedWidthMultiplier,
+                        StrongMinimumLength, StrongMaximumLength)
+                    : Mathf.Clamp(width * MinorProjectedWidthMultiplier,
+                        MinorMinimumLength, MinorMaximumLength);
+
+                // Centre through the target's body, not in front of the
+                // player's hand. Restrict movement from the actual hit
+                // so the slash still starts where native sword damage lands.
+                float along = Vector3.Dot(bounds.center - hit.position, direction);
                 Vector3 centre = hit.position + direction * Mathf.Clamp(
-                    projectedOffset, -bodyWidth * 0.30f, bodyWidth * 0.30f);
+                    along, -width * 0.30f, width * 0.30f);
 
                 Camera camera = Camera.main;
                 Vector3 view = camera
-                    ? (camera.transform.position - centre) : normal;
-                if (view.sqrMagnitude < 0.001f) view = normal;
+                    ? camera.transform.position - centre : outward;
+                if (view.sqrMagnitude < 0.0001f) view = outward;
                 view.Normalize();
-
-                // Make the quad face the viewer without twisting or bending
-                // its long X-axis away from the actual wrist direction.
                 Vector3 across = Vector3.Cross(view, direction);
-                if (across.sqrMagnitude < 0.00001f)
-                    across = Vector3.Cross(normal, direction);
-                if (across.sqrMagnitude < 0.00001f)
+                if (across.sqrMagnitude < 0.0001f)
+                    across = Vector3.Cross(outward, direction);
+                if (across.sqrMagnitude < 0.0001f)
                     across = Vector3.Cross(Vector3.up, direction);
-                if (across.sqrMagnitude < 0.00001f)
+                if (across.sqrMagnitude < 0.0001f)
                     across = Vector3.Cross(Vector3.right, direction);
                 across.Normalize();
-                Vector3 facing = Vector3.Cross(direction, across).normalized;
+                Vector3 forward = Vector3.Cross(direction, across).normalized;
 
-                GameObject root = new GameObject(
-                    strong ? "Cleave1_6StrongStraightSlash" :
-                             "Cleave1_6MinorStraightSlash");
-                // Place the straight line just in front of the tangent
-                // surface: it intentionally extends OUTSIDE the body.
-                root.transform.position = centre + normal * 0.016f +
-                    view * 0.005f;
-                root.transform.rotation = Quaternion.LookRotation(
-                    facing, across);
-                AddLayer(root.transform, "WhiteOutline", whiteMaterial,
-                    length, strong ? StrongOutlineWidth : MinorOutlineWidth,
-                    0f);
-                AddLayer(root.transform, "BlackCore", blackMaterial,
-                    length, strong ? StrongBlackWidth : MinorBlackWidth,
-                    0.0015f);
+                root = new GameObject(strong
+                    ? "Cleave1_7StrongShrineSlash" :
+                      "Cleave1_7MinorShrineSlash");
+                root.transform.position = centre + outward * 0.015f +
+                    view * 0.006f;
+                root.transform.rotation = Quaternion.LookRotation(forward, across);
+                // Geometry is already tapered in both meshes. The local X
+                // axis stays straight, preserving the exact wrist orientation.
+                MeshRenderer white = AddLayer(root.transform, "RaggedWhiteEdge",
+                    outerMesh, whiteMaterial, length,
+                    strong ? StrongOutlineWidth : MinorOutlineWidth, 0f);
+                MeshRenderer black = AddLayer(root.transform, "BlackInkCore",
+                    innerMesh, blackMaterial, length,
+                    strong ? StrongBlackWidth : MinorBlackWidth, 0.0015f);
 
+                CleaveShrineSlashAnimation animation =
+                    root.AddComponent<CleaveShrineSlashAnimation>();
+                animation.Configure(white, black, strong);
                 if (active.Count >= MaximumSimultaneous)
                 {
-                    Remove(active[0]);
+                    DestroyFlash(active[0]);
                     active.RemoveAt(0);
                 }
                 active.Add(new Flash
                 {
                     root = root,
-                    expiry = Time.time + Lifetime
+                    expiry = Time.time + (strong ? StrongLife : MinorLife) + 0.06f
                 });
             }
             catch (Exception error)
             {
-                Debug.LogWarning("[Cleave 1.6] Straight slash skipped: " +
+                if (root) UnityEngine.Object.Destroy(root);
+                Debug.LogWarning("[Cleave 1.7] Animated slash skipped: " +
                     error.Message);
             }
         }
 
-        private void AddLayer(Transform root, string name,
-            Material material, float length, float width, float front)
+        private MeshRenderer AddLayer(Transform root, string name,
+            Mesh mesh, Material material, float length, float width, float z)
         {
-            GameObject layer = new GameObject(name);
-            layer.transform.SetParent(root, false);
-            layer.transform.localPosition = new Vector3(0f, 0f, front);
-            layer.transform.localRotation = Quaternion.identity;
-            layer.transform.localScale = new Vector3(length, width, 1f);
-            layer.AddComponent<MeshFilter>().sharedMesh = sharedQuad;
-            layer.AddComponent<MeshRenderer>().sharedMaterial = material;
+            GameObject child = new GameObject(name);
+            child.transform.SetParent(root, false);
+            child.transform.localPosition = new Vector3(0f, 0f, z);
+            child.transform.localRotation = Quaternion.identity;
+            child.transform.localScale = new Vector3(length, width, 1f);
+            child.AddComponent<MeshFilter>().sharedMesh = mesh;
+            return child.AddComponent<MeshRenderer>().sharedMaterial = material;
         }
 
         public override void ScriptUpdate()
         {
             base.ScriptUpdate();
-            for (int i = active.Count - 1; i >= 0; --i)
+            for (int i = active.Count - 1; i >= 0; i--)
             {
-                if (Time.time < active[i].expiry && active[i].root) continue;
-                Remove(active[i]);
+                Flash flash = active[i];
+                if (flash.root && Time.time < flash.expiry) continue;
+                DestroyFlash(flash);
                 active.RemoveAt(i);
             }
         }
 
-        private static void Remove(Flash flash)
+        private static void DestroyFlash(Flash flash)
         {
             if (flash != null && flash.root)
                 UnityEngine.Object.Destroy(flash.root);
@@ -208,12 +216,15 @@ namespace CleaveNomad
         {
             CleaveHitBus.MinorLanded -= OnMinor;
             CleaveHitBus.StrongQueued -= OnStrong;
-            foreach (Flash flash in active) Remove(flash);
+            foreach (Flash flash in active) DestroyFlash(flash);
             active.Clear();
-            if (sharedQuad) UnityEngine.Object.Destroy(sharedQuad);
+
+            if (outerMesh) UnityEngine.Object.Destroy(outerMesh);
+            if (innerMesh) UnityEngine.Object.Destroy(innerMesh);
             if (whiteMaterial) UnityEngine.Object.Destroy(whiteMaterial);
             if (blackMaterial) UnityEngine.Object.Destroy(blackMaterial);
-            sharedQuad = null;
+            outerMesh = null;
+            innerMesh = null;
             whiteMaterial = null;
             blackMaterial = null;
             base.ScriptUnload();
