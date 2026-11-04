@@ -5,7 +5,7 @@
   "sensitiveFilterBehaviour": "Discard",
   "version": 4,
   "displayName": "Cleave",
-  "description": "Collisionless gentle palm following while selected; full squeeze cuts only with adhesion or a real NPC grab.",
+  "description": "Magnetic body contact without grip; 85% trigger slices on contact. Release by pulling away.",
   "author": "Private Cleave test",
   "valueType": "Gold",
   "value": 0,
