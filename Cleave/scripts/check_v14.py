@@ -17,7 +17,7 @@ for token in (
   "public static class CleaveSkinProjector",
   "SkinnedMeshRenderer",
   "renderer.BakeMesh(baked);",
-  "source.isReadable",
+  "mesh.isReadable",
   "source.boneWeights",
   "source.bindposes",
   "NearestTriangle(query, va, vb, vc, out bary)",
