@@ -12,7 +12,7 @@ for token in (
  "CleaveHitBus.StrongQueued += OnStrong",
  "CleaveHitBus.MinorLanded -= OnMinor",
  "CleaveHitBus.StrongQueued -= OnStrong",
- "CleaveStrokeProjector.TryBuild(hit, length, out stroke)",
+ "CleaveSurfaceStroke stroke = hit.colliderTrace",
  "MinorBlackWidth = 0.012f",
  "MinorOutlineWidth = 0.018f",
  "StrongBlackWidth = 0.050f",
@@ -26,12 +26,13 @@ for token in (
  "sharedMaterial.renderQueue = 4001",
 ):
  assert token in vis, "Missing visual invariant: "+token
-assert "CleaveStrokeProjector.TryBuild(hit, 0.28f, out stroke)" in blood
+assert "CleaveSkinTrace skin = hit.skinTrace;" in blood
+assert "CleaveSkinTrace skin = !strong ? hit.skinTrace : null;" in vis
 assert "CleaveHitBus.Strong(CleaveHitBus.Create(" in core
 assert "ZandatsuScript.TryCleave(" not in vis
 assert "creature.Damage(" not in vis
 assert "Physics.IgnoreCollision" not in vis
 assert "hand.UnGrab(" not in vis
 assert config["fullPressureThreshold"] == .98
-assert json.loads(Path("Cleave/manifest.json").read_text())["ModVersion"] in ("1.3.0", "1.3.1")
+assert json.loads(Path("Cleave/manifest.json").read_text())["ModVersion"] in ("1.3.0", "1.3.1", "1.4.0")
 print("Cleave 1.3 black/white visual and shared projected wound checks: PASS")
