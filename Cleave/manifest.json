@@ -1,8 +1,8 @@
 {
-  "Name": "Cleave 1.4",
-  "Description": "Minor Cleave uses one bone-weighted skinned surface trace for wound, blood and slash flash, with collider fallback. Preserves Cleave 1.3.1 combat and Zandatsu.",
+  "Name": "Cleave 1.5",
+  "Description": "Minor Cleave uses native sword-style targeted slash damage with material-driven wound/blood effects, skin-aligned fallback and palm-up contact. Strong Cleave unchanged.",
   "Author": "Private Cleave test; Zandatsu by StainlessHalo",
-  "ModVersion": "1.4.0",
+  "ModVersion": "1.5.0",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
