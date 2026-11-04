@@ -19,6 +19,9 @@ namespace CleaveNomad
         public Vector3 surfaceLine;
         public float time;
         public bool strong;
+        // True when native sword impact effects were successfully spawned.
+        // A false result keeps the 1.4 surface-wound fallback.
+        public bool nativeWoundEffect;
         // Constructed just once per actual strike. Both visible scar and
         // transient flash use this SAME resolved surface.
         public CleaveSkinTrace skinTrace;
@@ -139,8 +142,14 @@ namespace CleaveNomad
             Vector3 outward = normal.sqrMagnitude > 1e-6f
                 ? normal.normalized : Vector3.up;
             Vector3 surfaceLine = Vector3.ProjectOnPlane(wristAxis, outward);
-            if (surfaceLine.sqrMagnitude > 1e-6f)
-                surfaceLine.Normalize();
+            // A palm-up or sideways brush can point the fingers almost
+            // directly into the surface. The slash still needs a valid
+            // tangent; never reject a real contact solely on hand facing.
+            if (surfaceLine.sqrMagnitude < 1e-6f)
+                surfaceLine = Vector3.Cross(outward, Vector3.up);
+            if (surfaceLine.sqrMagnitude < 1e-6f)
+                surfaceLine = Vector3.Cross(outward, Vector3.right);
+            surfaceLine.Normalize();
 
             return new CleaveHitInfo
             {
@@ -221,15 +230,19 @@ namespace CleaveNomad
             // belongs to the spell hand, not to each target or body part.
             nextHitAt = Time.time + Mathf.Clamp(slashIntervalSeconds, 0.18f, 0.75f);
 
+            // Real sword-type hits carry the touched ragdoll part, collider
+            // normal, damager direction and material context. The previous
+            // simple Damage(float) path never instructed the game to make
+            // a natural sword injury. Keep it as a safe fallback.
             try
             {
-                // Native ThunderRoad damage, with no dismemberment and no
-                // artificial collision/knockback impulse.
-                creature.Damage(Mathf.Max(0.15f, damagePerHit), DamageType.Slash);
+                if (!CleaveNativeSwordSlash.TrySlash(ref hit, damagePerHit))
+                    creature.Damage(Mathf.Max(0.15f, damagePerHit), DamageType.Slash);
             }
             catch (Exception error)
             {
-                Debug.LogWarning("[Cleave Minor] Damage failed: " + error.Message);
+                Debug.LogWarning("[Cleave Minor] Slash damage failed: " +
+                    error.Message);
                 return false;
             }
 
