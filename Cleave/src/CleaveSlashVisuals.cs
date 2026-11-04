@@ -216,7 +216,6 @@ namespace CleaveNomad
             sharedQuad = null;
             whiteMaterial = null;
             blackMaterial = null;
-            CleaveSkinProjector.ClearCache();
             base.ScriptUnload();
         }
     }
