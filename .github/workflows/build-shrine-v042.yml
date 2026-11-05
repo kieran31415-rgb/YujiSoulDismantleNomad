@@ -94,9 +94,11 @@ jobs:
             public sealed class AudioClip : Object {
               public static AudioClip Create(string name,int lengthSamples,int channels,int frequency,bool stream) { return null; }
               public bool SetData(float[] data,int offsetSamples) { return true; }
+              public float length { get; }
             }
             public sealed class AudioSource : Behaviour {
               public bool playOnAwake { get; set; }
+              public bool isPlaying { get; }
               public float spatialBlend { get; set; }
               public void PlayOneShot(AudioClip clip,float volumeScale) { }
               public void Stop() { }
