@@ -26,7 +26,7 @@ assert "adhesionHaptics.OnAttached(hand," in core
 assert core.count("adhesionHaptics.OnAttached(hand,") == 1
 assert core.index("if (follower && follower.Attach(hand,") < core.index("adhesionHaptics.OnAttached(hand,")
 assert core.index("hasContact = true;") < core.index("adhesionHaptics.OnAttached(hand,")
-assert core.index("adhesionHaptics.OnAttached(hand,") < core.index("if (minor.CanStrike(pressure))")
+assert core.index("adhesionHaptics.OnAttached(hand,") < core.index("if (holdingMinor && minor.CanStrike(pressure))")
 assert "adhesionHaptics.Reset();" in core
 assert "ZandatsuScript.TryCleave(" in core
 assert "CleaveNativeSwordSlash.TrySlash(" not in haptic
