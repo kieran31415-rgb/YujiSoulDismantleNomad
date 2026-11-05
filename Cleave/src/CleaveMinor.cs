@@ -19,6 +19,7 @@ namespace CleaveNomad
         public Vector3 surfaceLine;
         public float time;
         public bool strong;
+        public bool scattered;
 
         public bool Valid
         {
@@ -70,7 +71,7 @@ namespace CleaveNomad
 
         public static CleaveHitInfo Create(Creature creature, RagdollPart part,
             Collider collider, Vector3 point, Vector3 normal, Vector3 wristAxis,
-            bool strong)
+            bool strong, bool scattered = false)
         {
             Vector3 outward = normal.sqrMagnitude > 1e-6f
                 ? normal.normalized : Vector3.up;
@@ -93,7 +94,8 @@ namespace CleaveNomad
                 outward = outward,
                 surfaceLine = surfaceLine,
                 time = Time.time,
-                strong = strong
+                strong = strong,
+                scattered = scattered
             };
         }
     }
@@ -118,35 +120,47 @@ namespace CleaveNomad
         public float nativeBleedingSeconds = 1.50f;
 
         private bool suppressedAfterStrong;
+        private bool belowRearmPreviousFrame;
         private float nextHitAt;
 
         public void Reset()
         {
             nextHitAt = 0f;
             suppressedAfterStrong = false;
+            belowRearmPreviousFrame = false;
         }
 
         public void ObservePressure(float pressure)
         {
             if (pressure >= strongPressureThreshold)
                 suppressedAfterStrong = true;
-            if (pressure <= reenablePressure)
+            // IMPORTANT: low-pressure Light Cleave lives at 5%-12%.
+            // Rearm only on the downward crossing, otherwise holding at 8%
+            // resets nextHitAt each frame and bypasses the 4Hz rate limit.
+            bool belowRearm = pressure <= reenablePressure;
+            if (belowRearm && !belowRearmPreviousFrame)
             {
                 suppressedAfterStrong = false;
                 nextHitAt = 0f;
             }
+            belowRearmPreviousFrame = belowRearm;
+        }
+
+        public bool IsHeld(float pressure)
+        {
+            return !suppressedAfterStrong &&
+                pressure >= minorPressureThreshold &&
+                pressure < strongPressureThreshold;
         }
 
         public bool CanStrike(float pressure)
         {
-            return !suppressedAfterStrong &&
-                pressure >= minorPressureThreshold &&
-                pressure < strongPressureThreshold &&
-                Time.time >= nextHitAt;
+            return IsHeld(pressure) && Time.time >= nextHitAt;
         }
 
         public bool TryStrike(Creature creature, RagdollPart part, Collider collider,
-            Vector3 position, Vector3 outward, Vector3 wristAxis)
+            Vector3 position, Vector3 outward, Vector3 wristAxis,
+            bool scattered = false)
         {
             if (!creature || !part || !collider ||
                 !creature.gameObject.activeInHierarchy ||
@@ -155,7 +169,7 @@ namespace CleaveNomad
                 return false;
 
             CleaveHitInfo hit = CleaveHitBus.Create(creature, part, collider,
-                position, outward, wristAxis, false);
+                position, outward, wristAxis, false, scattered);
             if (!hit.Valid) return false;
             // Claim the interval before the native hit attempt. If Quest has
             // no suitable sword material/effect, do NOT fabricate damage or
