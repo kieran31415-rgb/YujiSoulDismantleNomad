@@ -24,6 +24,10 @@ namespace CleaveNomad
         public float minorNativeWoundLengthMultiplier = 2.5f;
         // Uses the vanilla "SliceFleshChild" blood particle effect.
         public float minorNativeBleedingSeconds = 1.50f;
+        // After one uninterrupted second of Light Cleave against an NPC,
+        // distribute subsequent hits within this radius on its body.
+        public float minorScatterDelay = 1.0f;
+        public float minorScatterRadius = 0.26f;
         // Require a near-complete release after Strong Cleave, matching
         // Minor Cleave's same-squeeze lockout.
         public float rearmPressureThreshold = 0.12f;
@@ -73,6 +77,9 @@ namespace CleaveNomad
         }
 
         private readonly Collider[] candidates = new Collider[128];
+        private readonly Collider[] scatterCandidates = new Collider[96];
+        private Creature minorHoldTarget;
+        private float minorHeldSince = -1f;
         private SurfaceContact contact;
         private bool hasContact;
         private bool armed = true;
@@ -259,21 +266,59 @@ namespace CleaveNomad
             minor.nativeBleedingSeconds = Mathf.Clamp(
                 minorNativeBleedingSeconds, 0.35f, 2.5f);
             minor.ObservePressure(pressure);
-            if (minor.CanStrike(pressure))
+
+            // Count only continuous light-trigger contact with the SAME
+            // creature. Taking the hand away, deselecting the spell, changing
+            // target, or squeezing Strong Cleave starts the clock again.
+            // The contact itself is validated every frame, not just at 4Hz.
+            bool minorAdhered = !actualGrab && hasContact && follower &&
+                follower.IsAdhered;
+            Creature minorTarget = actualGrab && grabbedPart.ragdoll
+                ? grabbedPart.ragdoll.creature
+                : minorAdhered ? contact.creature : null;
+            bool holdingMinor = minor.IsHeld(pressure) && minorTarget &&
+                !minorTarget.isKilled && minorTarget.gameObject.activeInHierarchy;
+            if (!holdingMinor)
+                ResetMinorHold();
+            else if (minorHoldTarget != minorTarget || minorHeldSince < 0f)
             {
-                bool minorAdhered = !actualGrab && hasContact && follower &&
-                    follower.IsAdhered;
-                if (actualGrab || minorAdhered)
+                minorHoldTarget = minorTarget;
+                minorHeldSince = Time.time;
+            }
+
+            if (holdingMinor && minor.CanStrike(pressure))
+            {
+                SurfaceContact weakCut = contact;
+                bool validWeak = actualGrab
+                    ? GrabContact(grabbedPart, palm, inward, out weakCut)
+                    : follower.TryGetCutSurface(out weakCut.position,
+                        out weakCut.outward);
+                if (validWeak && weakCut.creature == minorTarget &&
+                    weakCut.part && weakCut.collider)
                 {
-                    SurfaceContact weakCut = contact;
-                    bool validWeak = actualGrab
-                        ? GrabContact(grabbedPart, palm, inward, out weakCut)
-                        : follower.TryGetCutSurface(out weakCut.position,
-                            out weakCut.outward);
-                    if (validWeak && weakCut.creature && weakCut.part && weakCut.collider)
-                        minor.TryStrike(weakCut.creature, weakCut.part,
-                            weakCut.collider, weakCut.position, weakCut.outward,
-                            fingerAxis);
+                    Vector3 cutAxis = fingerAxis;
+                    bool scattered = false;
+                    if (Time.time - minorHeldSince >=
+                        Mathf.Max(0.20f, minorScatterDelay))
+                    {
+                        SurfaceContact sampled;
+                        Vector3 newAxis;
+                        if (TryScatterMinor(weakCut,
+                            Mathf.Clamp(minorScatterRadius, 0.12f, 0.38f),
+                            fingerAxis, out sampled, out newAxis))
+                        {
+                            weakCut = sampled;
+                            cutAxis = newAxis;
+                            scattered = true;
+                        }
+                    }
+
+                    // Same real contextual sword hit, native wound,
+                    // stagger, actual bleeding and soft slash sound.
+                    // Only the wound's point/part/angle differ.
+                    minor.TryStrike(weakCut.creature, weakCut.part,
+                        weakCut.collider, weakCut.position, weakCut.outward,
+                        cutAxis, scattered);
                 }
             }
 
@@ -321,6 +366,112 @@ namespace CleaveNomad
             DropContact(); // NEVER invokes hand.UnGrab or releases a native grab
             if (!actualGrab)
                 reattachAfter = Time.time + Mathf.Max(0.10f, reattachmentLockout);
+        }
+
+        private void ResetMinorHold()
+        {
+            minorHoldTarget = null;
+            minorHeldSince = -1f;
+        }
+
+        /// <summary>
+        /// Sample a genuinely reachable point on the currently touched NPC.
+        /// Every candidate belongs to that same creature and is raycasted
+        /// onto its own collider; visual slashes and real sword wounds receive
+        /// precisely the same surface, normal, body part and random axis.
+        /// No invisible hitboxes, non-NPC targets, or airborne fake scars.
+        /// </summary>
+        private bool TryScatterMinor(SurfaceContact center, float radius,
+            Vector3 wristAxis, out SurfaceContact result, out Vector3 axis)
+        {
+            result = center;
+            axis = wristAxis;
+            if (!center.creature || !center.collider || !center.part ||
+                center.creature.isKilled) return false;
+
+            Vector3 normal = center.outward.normalized;
+            Vector3 tangent = Vector3.ProjectOnPlane(wristAxis, normal);
+            if (tangent.sqrMagnitude < 0.001f)
+                tangent = Vector3.Cross(normal, Vector3.up);
+            if (tangent.sqrMagnitude < 0.001f)
+                tangent = Vector3.Cross(normal, Vector3.right);
+            if (tangent.sqrMagnitude < 0.001f) return false;
+            tangent.Normalize();
+            Vector3 across = Vector3.Cross(normal, tangent).normalized;
+
+            // Search once at each slash tick, not continuously.
+            // Adjacent torso/arm ragdoll parts may participate.
+            int count = Physics.OverlapSphereNonAlloc(center.position,
+                radius + 0.16f, scatterCandidates, ~0,
+                QueryTriggerInteraction.Ignore);
+            if (count == 0) return false;
+
+            for (int attempt = 0; attempt < 7; attempt++)
+            {
+                float angle = UnityEngine.Random.Range(0f,
+                    Mathf.PI * 2f);
+                float distance = UnityEngine.Random.Range(0.075f, radius);
+                Vector3 wanted = center.position +
+                    tangent * (Mathf.Cos(angle) * distance) +
+                    across * (Mathf.Sin(angle) * distance);
+                Ray ray = new Ray(wanted + normal * 0.32f, -normal);
+                float bestError = 0.11f;
+                SurfaceContact best = default(SurfaceContact);
+                bool found = false;
+
+                for (int i = 0; i < count; i++)
+                {
+                    Collider candidate = scatterCandidates[i];
+                    if (!candidate || !candidate.enabled ||
+                        candidate.isTrigger) continue;
+                    RagdollPart part = candidate.GetComponentInParent<RagdollPart>();
+                    if (!part || !part.ragdoll ||
+                        part.ragdoll.creature != center.creature) continue;
+                    // Native sword damage requires a real material-bearing
+                    // ragdoll collider group. Skip accessory-only surfaces.
+                    if (!candidate.GetComponentInParent<ColliderGroup>())
+                        continue;
+
+                    RaycastHit surface;
+                    if (!candidate.Raycast(ray, out surface, 0.64f))
+                        continue;
+                    if (Vector3.Dot(surface.normal, normal) < 0.20f ||
+                        Vector3.Distance(surface.point, center.position) >
+                            radius + 0.035f ||
+                        Vector3.Distance(surface.point, center.position) <
+                            0.05f)
+                        continue;
+                    float error = Vector3.Distance(surface.point, wanted);
+                    if (error >= bestError) continue;
+
+                    bestError = error;
+                    found = true;
+                    best = new SurfaceContact
+                    {
+                        creature = center.creature,
+                        part = part,
+                        collider = candidate,
+                        body = candidate.attachedRigidbody,
+                        position = surface.point,
+                        outward = surface.normal.normalized,
+                        distance = center.distance
+                    };
+                }
+                if (!found) continue;
+
+                // Rotate the cut angle independently of its location.
+                float rotation = UnityEngine.Random.Range(0f,
+                    Mathf.PI * 2f);
+                Vector3 rotated = tangent * Mathf.Cos(rotation) +
+                    across * Mathf.Sin(rotation);
+                rotated = Vector3.ProjectOnPlane(rotated, best.outward);
+                if (rotated.sqrMagnitude < 0.001f) continue;
+
+                result = best;
+                axis = rotated.normalized;
+                return true;
+            }
+            return false;
         }
 
         private bool FindSurface(Vector3 palm, Vector3 inward, Vector3 speed,
@@ -479,6 +630,7 @@ namespace CleaveNomad
 
         private void DropContact()
         {
+            ResetMinorHold();
             if (follower) follower.Release();
             hasContact = false;
             contact = default(SurfaceContact);
