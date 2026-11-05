@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-standalone-v2-index-weak-icons]
+    branches: [shrine-standalone-v3-invisible-motion]
   workflow_dispatch:
 
 permissions:
@@ -44,7 +44,10 @@ jobs:
           test ! -e Shrine/src/ShrineCleaveWheelGate.cs
           python3 Shrine/patches/make_spells_standalone.py Shrine/src
           python3 Shrine/patches/repair_standalone_v2.py Shrine/src
-          grep -q 'Vector3 indexDirection = hand.PointDir' Shrine/src/ShrineDismantleSpell.cs
+          python3 Shrine/patches/repair_standalone_v3.py Shrine/src
+          grep -q 'Camera.main' Shrine/src/ShrineDismantleSpell.cs
+          grep -q 'BoxCastNonAlloc' Shrine/src/ShrineDismantleProjectile.cs
+          ! grep -q 'LineRenderer' Shrine/src/ShrineDismantleProjectile.cs
           grep -q 'nextStrongShot = now + 0.675f' Shrine/src/ShrineDismantleSpell.cs
           test -f Shrine/src/ShrineSpellIcons.cs
           test ! -e Shrine/src/ShrineProgression.cs
@@ -195,6 +198,7 @@ jobs:
           shutil.copy2('Shrine/patches/apply_v042_diagnostics.py','build/Source/apply_v042_diagnostics.py')
           shutil.copy2('Shrine/patches/make_spells_standalone.py','build/Source/make_spells_standalone.py')
           shutil.copy2('Shrine/patches/repair_standalone_v2.py','build/Source/repair_standalone_v2.py')
+          shutil.copy2('Shrine/patches/repair_standalone_v3.py','build/Source/repair_standalone_v3.py')
           shutil.copy2('Shrine/patches/Effect_SpellOrbShrineVisible.json','build/Source/Effect_SpellOrbShrineVisible.json')
           for path in ('build/Cleave','build/CleaveNomad.dll'):
               assert not Path(path).exists(),path
@@ -308,7 +312,7 @@ jobs:
           (cd export && zip -qr Zandatsu_0.7_SHRINE_Cleave_Raw_CSharp_Source.zip Zandatsu_Source)
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-Cleave-Dismantle-STANDALONE-Quest-Untested
+          name: SHRINE-Cleave-Dismantle-v3-MOTION-Quest-Untested
           path: |
             build/*.dll
             build/*.zip
