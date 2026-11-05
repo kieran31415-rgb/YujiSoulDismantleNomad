@@ -1,0 +1,42 @@
+name: Export raw Zandatsu C# source with SHRINE Cleave bridge
+on:
+  workflow_dispatch:
+  push:
+    branches: [shrine-v040-cleave-merged]
+    paths:
+      - '.github/workflows/export-zandatsu-source.yml'
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch exact Zandatsu source and apply Cleave bridge
+        run: |
+          git clone --depth 1 https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
+          if [ "$(git -C Zandatsu rev-parse HEAD)" != "294b4d158a22f36901ed555f0175828dcd168239" ]; then
+            git -C Zandatsu fetch --depth 1 origin 294b4d158a22f36901ed555f0175828dcd168239
+            git -C Zandatsu checkout --detach 294b4d158a22f36901ed555f0175828dcd168239
+          fi
+          python3 Cleave/scripts/patch_zandatsu.py
+          mkdir -p export/Zandatsu_Source
+          cp -r Zandatsu/src export/Zandatsu_Source/
+          cp Zandatsu/Zandatsu.csproj export/Zandatsu_Source/
+          cp Zandatsu/manifest.json export/Zandatsu_Source/
+          cp Cleave/scripts/patch_zandatsu.py export/Zandatsu_Source/
+          cat > export/Zandatsu_Source/README.txt <<'EOF'
+          Zandatsu 0.7.0 raw C# source used by SHRINE v0.4.0
+          Original creator: StainlssHalo0
+          Original commit: 294b4d158a22f36901ed555f0175828dcd168239
+          This export includes the applied Cleave TryCleave bridge in src/ZandatsuScript.cs.
+          The original patch script is included to reproduce the modification.
+          Source is editable; compilation requires Blade & Sorcery/Unity references.
+          Quest runtime remains untested.
+          EOF
+          test -f export/Zandatsu_Source/src/ZandatsuScript.cs
+          grep -q 'public static bool TryCleave' export/Zandatsu_Source/src/ZandatsuScript.cs
+          (cd export && zip -qr Zandatsu_0.7_SHRINE_Cleave_Raw_CSharp_Source.zip Zandatsu_Source)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zandatsu-0.7-SHRINE-Cleave-Raw-CSharp-Source
+          path: export/Zandatsu_0.7_SHRINE_Cleave_Raw_CSharp_Source.zip
+          if-no-files-found: error
