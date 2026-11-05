@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.2 experimental
+name: Compile SHRINE v0.2.1 FBX finger revision
 on:
   push:
-    branches: [shrine-implementation-v0-2]
+    branches: [shrine-finger-fbx-v0-2-1]
   workflow_dispatch:
 
 permissions:
