@@ -41,8 +41,7 @@ jobs:
           required=['ThunderRoad.dll','ThunderRoad.Manikin.dll','Unity.Addressables.dll',
                     'Unity.ResourceManager.dll','UnityEngine.dll','UnityEngine.AssetBundleModule.dll',
                     'UnityEngine.CoreModule.dll','UnityEngine.ImageConversionModule.dll',
-                    'UnityEngine.InputLegacyModule.dll','UnityEngine.PhysicsModule.dll',
-                    'UnityEngine.AudioModule.dll']
+                    'UnityEngine.InputLegacyModule.dll','UnityEngine.PhysicsModule.dll']
           out=Path('Zandatsu/references');out.mkdir(parents=True,exist_ok=True)
           with ZipFile(archive) as z:
               for name in required:
