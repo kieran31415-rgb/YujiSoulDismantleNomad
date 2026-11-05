@@ -1,8 +1,8 @@
 {
-  "Name": "Cleave 1.9",
-  "Description": "Final Cleave pass: 5% light-pressure activation; 4Hz sustained light cuts on body contact; new sharper strong and softer light sounds; dedicated 2.5x length native flesh wound reveal; original Quest-tested bleeding.",
+  "Name": "Cleave 1.10",
+  "Description": "Final Shrine Cleave: Light repeats four times per second at low pressure, then after 1s of continuous contact scatters compact real flesh wounds, blood and slashes around the hand at randomized angles. Strong Cleave unchanged.",
   "Author": "Private Cleave test; Zandatsu by StainlessHalo",
-  "ModVersion": "1.9.0",
+  "ModVersion": "1.10.0",
   "GameVersion": "1.0.0.0",
   "Thumbnail": ""
 }
