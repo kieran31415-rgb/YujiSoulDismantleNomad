@@ -61,6 +61,50 @@ namespace ShrineNomad
             }
         }
 
+        // Cleave 1.10 has a SECOND independent GameObject for the knife
+        // icon, which can otherwise stay visible even if its real orb is
+        // hidden. Only its private cosmetic GameObject is suppressed; the
+        // Cleave cutting implementation and input code are untouched.
+        private static FieldInfo cosmeticSingletonField;
+        private static FieldInfo cosmeticIconField;
+        private static bool cosmeticFieldsChecked;
+
+        public void SuppressKnifeIconWhenLocked(bool locked)
+        {
+            if (!locked) return;
+            try
+            {
+                if (!cosmeticFieldsChecked)
+                {
+                    cosmeticFieldsChecked = true;
+                    Type type = Type.GetType(
+                        "CleaveNomad.CleaveV1Cosmetics, CleaveNomad", false);
+                    if (type != null)
+                    {
+                        cosmeticSingletonField = type.GetField("instance",
+                            BindingFlags.Static | BindingFlags.NonPublic);
+                        cosmeticIconField = type.GetField("iconObject",
+                            BindingFlags.Instance | BindingFlags.NonPublic);
+                    }
+                }
+                if (cosmeticSingletonField == null ||
+                    cosmeticIconField == null) return;
+                object cosmetics = cosmeticSingletonField.GetValue(null);
+                if (cosmetics == null) return;
+                GameObject icon = cosmeticIconField.GetValue(cosmetics) as GameObject;
+                if (icon && icon.activeSelf) icon.SetActive(false);
+            }
+            catch (Exception e)
+            {
+                if (!warned)
+                {
+                    warned = true;
+                    Debug.LogWarning("[SHRINE] Cleave wheel icon suppression: " +
+                        e.Message);
+                }
+            }
+        }
+
         public void Restore()
         {
             for (int i = 0; i < hidden.Count; i++)
