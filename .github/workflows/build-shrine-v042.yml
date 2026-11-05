@@ -270,6 +270,22 @@ jobs:
           assert all(not json.loads(x.read_text()).get('isDefaultSkill',False) for x in (root/'Spells').glob('*.json'))
           print('v0.4.1 all three spell orbs visible, gated, and non-default')
           PY
+      - name: Set Quest finger edible hold to 0.45 seconds
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('build/Shrine/Items/Item_ShrineFinger.json')
+          j=json.loads(p.read_text())
+          found=0
+          for module in j['modules']:
+              if module.get('$type','').startswith('ShrineNomad.ShrineFingerEdible'):
+                  module['consumeTime']=0.45
+                  found+=1
+          assert found==1
+          p.write_text(json.dumps(j,indent=2)+'\n')
+          print('v0.4.2 finger consumeTime:',j['modules'][0]['consumeTime'])
+          PY
       - name: Export Zandatsu raw C# with applied Cleave bridge
         run: |
           mkdir -p export/Zandatsu_Source
