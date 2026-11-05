@@ -26,7 +26,8 @@ assert "public float minorPressureThreshold = 0.05f;" in spell
 assert "public float minorInterval = 0.25f;" in spell
 assert "Mathf.Clamp(minorPressureThreshold, 0.02f, 0.50f)" in spell
 assert "minor.CanStrike(pressure)" in spell
-assert "actualGrab || minorAdhered" in spell
+assert "bool minorAdhered = !actualGrab && hasContact" in spell
+assert "holdingMinor && minor.CanStrike(pressure)" in spell
 assert "Time.time + Mathf.Clamp(slashIntervalSeconds" in minor
 assert "pressure < strongPressureThreshold" in minor
 assert "if (!armed || pressure < fullPressureThreshold" in spell
