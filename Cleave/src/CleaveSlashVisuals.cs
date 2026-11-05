@@ -120,15 +120,21 @@ namespace CleaveNomad
                 float length = strong
                     ? Mathf.Clamp(width * StrongProjectedWidthMultiplier,
                         StrongMinimumLength, StrongMaximumLength)
-                    : Mathf.Clamp(width * MinorProjectedWidthMultiplier,
-                        MinorMinimumLength, MinorMaximumLength);
+                    : hit.scattered
+                        // A flurry of compact, individually angled marks
+                        // after one second; regular Light Cleave stays as-is.
+                        ? Mathf.Clamp(width * 1.15f, 0.36f, 0.72f)
+                        : Mathf.Clamp(width * MinorProjectedWidthMultiplier,
+                            MinorMinimumLength, MinorMaximumLength);
 
                 // Centre through the target's body, not in front of the
                 // player's hand. Restrict movement from the actual hit
                 // so the slash still starts where native sword damage lands.
                 float along = Vector3.Dot(bounds.center - hit.position, direction);
-                Vector3 centre = hit.position + direction * Mathf.Clamp(
-                    along, -width * 0.30f, width * 0.30f);
+                Vector3 centre = hit.scattered
+                    ? hit.position
+                    : hit.position + direction * Mathf.Clamp(
+                        along, -width * 0.30f, width * 0.30f);
 
                 Camera camera = Camera.main;
                 Vector3 view = camera
