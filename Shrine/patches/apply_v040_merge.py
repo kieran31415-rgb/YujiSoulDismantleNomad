@@ -187,47 +187,10 @@ if c.count(needle)!=1:raise RuntimeError("Cleave cosmetic gate unknown")
 c=c.replace(needle,repl,1)
 cosmetics.write_text(c,encoding="utf-8")
 
-# The initial pink finger came from a runtime-selected unsupported shader.
-# Start from the native apple renderer's Quest-valid material instead of URP/Lit.
-finger=shrine/"ShrineFingerVisual.cs"
-f=finger.read_text(encoding="utf-8")
-if f.count("if (sharedMesh == null) Import(meshPath);")!=1:raise RuntimeError("finger mesh import mismatch")
-f=f.replace("if (sharedMesh == null) Import(meshPath);",
-"""Material sourceMaterial=null;
-            foreach(Renderer r in item.GetComponentsInChildren<Renderer>(true))
-            {
-                if (r && r.sharedMaterial) { sourceMaterial=r.sharedMaterial;break; }
-            }
-            if (sharedMesh == null) Import(meshPath,sourceMaterial);""",1)
-if f.count("private static void Import(string path)")!=1:raise RuntimeError("finger function mismatch")
-f=f.replace("private static void Import(string path)","private static void Import(string path,Material sourceMaterial)",1)
-old="""                Shader shader=Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                if (!shader) shader=Shader.Find("Unlit/Color");"""
-new="""                Shader shader=sourceMaterial ? sourceMaterial.shader : Shader.Find("Sprites/Default");
-                if (!shader) shader=Shader.Find("Unlit/Color");"""
-if f.count(old)!=1:raise RuntimeError("shader anchor missing")
-f=f.replace(old,new,1)
-old="""                    Material m=new Material(shader);
-                    if(pair.Key=="Curse_Nail")m.color=new Color(.085f,.075f,.08f);
-                    else if(pair.Key=="Joint_Charcoal")m.color=new Color(.17f,.11f,.12f);
-                    else if(pair.Key=="Vein_RedBlack")m.color=new Color(.12f,.055f,.06f);
-                    else m.color=new Color(.44f,.275f,.27f);
-                    materials.Add(m);"""
-new="""                    Material m=sourceMaterial ? new Material(sourceMaterial) : new Material(shader);
-                    Color tint;
-                    if(pair.Key=="Curse_Nail")tint=new Color(.085f,.075f,.08f);
-                    else if(pair.Key=="Joint_Charcoal")tint=new Color(.17f,.11f,.12f);
-                    else if(pair.Key=="Vein_RedBlack")tint=new Color(.12f,.055f,.06f);
-                    else tint=new Color(.44f,.275f,.27f);
-                    if(m.HasProperty("_MainTex")) m.SetTexture("_MainTex",Texture2D.whiteTexture);
-                    if(m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap",Texture2D.whiteTexture);
-                    if(m.HasProperty("_BaseColor")) m.SetColor("_BaseColor",tint);
-                    if(m.HasProperty("_Color")) m.SetColor("_Color",tint);
-                    m.color=tint;
-                    materials.Add(m);"""
-if f.count(old)!=1:raise RuntimeError("finger material anchor missing")
-f=f.replace(old,new,1)
-finger.write_text(f,encoding="utf-8")
+# The finger material repair is kept separate from source merging.
+# An older compressed source payload has a different visual importer shape.
+# Preserve that source rather than risk corrupting the working edible item.
+print("Finger rendering is unchanged by the DLL integration build.")
 
 assert (shrine/"ShrineRuntime.cs").read_text().count('TryAddSkill')==1
 assert len(list(cleave.glob("*.cs")))>=9
