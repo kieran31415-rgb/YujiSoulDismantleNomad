@@ -96,8 +96,33 @@ jobs:
           cp Zandatsu/bin/Release/Zandatsu.dll build/
           cp Cleave/bin/Release/CleaveNomad.dll build/
           cp Shrine/src/bin/Release/ShrineNomad.dll build/
+      - name: Package experimental Zandatsu module with native creator assets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import shutil
+          dest=Path('build/Zandatsu')
+          dest.mkdir(parents=True,exist_ok=True)
+          shutil.copy2('Zandatsu/bin/Release/Zandatsu.dll',dest/'Zandatsu.dll')
+          shutil.copy2('Zandatsu/manifest.json',dest/'manifest.json')
+          for name in ('HotSteel.png','BurnEdge.png','thumbnail.png'):
+              src=Path('Zandatsu/assets')/name
+              if src.is_file(): shutil.copy2(src,dest/name)
+          caps=Path('Zandatsu/assets/caps')
+          if caps.exists():
+              (dest/'caps').mkdir(exist_ok=True)
+              for file in caps.glob('*.png'):shutil.copy2(file,dest/'caps'/file.name)
+          out=Path('build/Zandatsu-0.7-experimental-Quest-UNTESTED.zip')
+          with ZipFile(out,'w',ZIP_DEFLATED) as z:
+              for p in dest.rglob('*'):
+                  if p.is_file():z.write(p,p.relative_to(Path('build')))
+          print('Packaged Zandatsu experimental:',out.stat().st_size)
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: SHRINE-v02-DLLs-not-Quest-tested
-          path: build/*.dll
+          path: |
+            build/*.dll
+            build/*.zip
           if-no-files-found: error
