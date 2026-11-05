@@ -188,7 +188,7 @@ jobs:
           assert len(source)==22,len(source)
           assert not list(root.glob('*.cs'))
           print('Clean combat source compile: 22 single-type C# files; none of the old top-level gameplay files remain.')
-                    PY
+          PY
       - name: Build SHRINE
         run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
       - name: Stage compiled DLLs only (game assets are supplied separately)
