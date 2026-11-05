@@ -1,0 +1,191 @@
+name: Compile SHRINE v0.4.0 unified Cleave source + progression
+on:
+  push:
+    branches: [shrine-v040-cleave-merged]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Expand source (no assets in compile-only bundle)
+        run: |
+          test -s Shrine/source_payload.b64
+          base64 -d Shrine/source_payload.b64 | tar xzf - -C Shrine
+          test -f Shrine/src/Shrine.csproj
+          cp Shrine/patches/ShrineMarkings.cs Shrine/src/ShrineMarkings.cs
+          grep -q 'WristRight_UV_1024' Shrine/src/ShrineMarkings.cs
+          python3 Shrine/patches/apply_dismantle_contact_vfx.py Shrine/src/ShrineDismantleProjectile.cs
+          grep -q 'Dismantle contact VFX unavailable' Shrine/src/ShrineDismantleProjectile.cs
+          python3 Shrine/patches/apply_v037_unlocks.py Shrine/src
+          grep -q 'FingerCount >= 5' Shrine/src/ShrineRuntime.cs
+          grep -q 'CanStrongDismantle' Shrine/src/ShrineDismantleSpell.cs
+          cp Shrine/patches/ShrineCleaveWheelGate.cs Shrine/src/ShrineCleaveWheelGate.cs
+          python3 Shrine/patches/apply_v038_wheel_gate.py Shrine/src
+          grep -q 'SuppressKnifeIconWhenLocked' Shrine/src/ShrineRuntime.cs
+          python3 Shrine/patches/apply_v039_spawn_and_registration.py Shrine/src/ShrineRuntime.cs
+          grep -q 'TryAddSkill("CleaveNomad")' Shrine/src/ShrineRuntime.cs
+          python3 Shrine/patches/apply_v040_merge.py Shrine/src Cleave/src
+          grep -q 'TryAddSkill(id)' Shrine/src/ShrineRuntime.cs
+          grep -q 'Compile Include="../../Cleave/src/' Shrine/src/Shrine.csproj
+          test ! -e Shrine/src/ShrineCleaveWheelGate.cs
+      - name: Get creator Zandatsu source at exact historical commit
+        run: |
+          git clone --depth 1 https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
+          if [ "$(git -C Zandatsu rev-parse HEAD)" != "294b4d158a22f36901ed555f0175828dcd168239" ]; then
+            git -C Zandatsu fetch --depth 1 origin 294b4d158a22f36901ed555f0175828dcd168239
+            git -C Zandatsu checkout --detach 294b4d158a22f36901ed555f0175828dcd168239
+          fi
+          python3 Cleave/scripts/patch_zandatsu.py
+      - name: Retrieve original PC compile references
+        run: |
+          python3 -m pip install --quiet gdown
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import gdown
+          archive='pc-reference-package.zip'
+          if not gdown.download(id='1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x', output=archive, quiet=False):
+              raise RuntimeError('Reference archive download failed')
+          required=['ThunderRoad.dll','ThunderRoad.Manikin.dll','Unity.Addressables.dll',
+                    'Unity.ResourceManager.dll','UnityEngine.dll','UnityEngine.AssetBundleModule.dll',
+                    'UnityEngine.CoreModule.dll','UnityEngine.ImageConversionModule.dll',
+                    'UnityEngine.InputLegacyModule.dll','UnityEngine.PhysicsModule.dll']
+          out=Path('Zandatsu/references');out.mkdir(parents=True,exist_ok=True)
+          with ZipFile(archive) as z:
+              for name in required:
+                  names=[n for n in z.namelist() if n.replace('\\','/').endswith('/references/'+name)]
+                  if len(names)!=1: raise RuntimeError('Missing or ambiguous: '+name)
+                  (out/name).write_bytes(z.read(names[0]))
+          PY
+      - name: Build Zandatsu bridge
+        run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
+      - name: Compile-only Unity AudioModule reference (not packaged)
+        run: |
+          mkdir -p audioshim
+          cat > audioshim/UnityEngine.AudioModule.csproj <<'EOF'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>net472</TargetFramework>
+              <AssemblyName>UnityEngine.AudioModule</AssemblyName>
+              <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+              <Reference Include="UnityEngine.CoreModule"><HintPath>../Zandatsu/references/UnityEngine.CoreModule.dll</HintPath></Reference>
+            </ItemGroup>
+          </Project>
+          EOF
+          cat > audioshim/AudioTypes.cs <<'EOF'
+          namespace UnityEngine {
+            public sealed class AudioClip : Object {
+              public static AudioClip Create(string name,int lengthSamples,int channels,int frequency,bool stream) { return null; }
+              public bool SetData(float[] data,int offsetSamples) { return true; }
+            }
+            public sealed class AudioSource : Behaviour {
+              public bool playOnAwake { get; set; }
+              public float spatialBlend { get; set; }
+              public void PlayOneShot(AudioClip clip,float volumeScale) { }
+              public void Stop() { }
+            }
+          }
+          EOF
+          dotnet build audioshim/UnityEngine.AudioModule.csproj -c Release --nologo
+          cp audioshim/bin/Release/UnityEngine.AudioModule.dll Zandatsu/references/
+          echo "Reference-only assembly; never package this placeholder, Quest supplies real AudioModule."
+      - name: Build SHRINE
+        run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
+      - name: Stage compiled DLLs only (game assets are supplied separately)
+        run: |
+          mkdir -p build
+          cp Zandatsu/bin/Release/Zandatsu.dll build/
+          cp Shrine/src/bin/Release/ShrineNomad.dll build/
+      - name: Package experimental Zandatsu module with native creator assets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import shutil
+          dest=Path('build/Zandatsu')
+          dest.mkdir(parents=True,exist_ok=True)
+          shutil.copy2('Zandatsu/bin/Release/Zandatsu.dll',dest/'Zandatsu.dll')
+          shutil.copy2('Zandatsu/manifest.json',dest/'manifest.json')
+          for name in ('HotSteel.png','BurnEdge.png','thumbnail.png'):
+              src=Path('Zandatsu/assets')/name
+              if src.is_file(): shutil.copy2(src,dest/name)
+          caps=Path('Zandatsu/assets/caps')
+          if caps.exists():
+              (dest/'caps').mkdir(exist_ok=True)
+              for file in caps.glob('*.png'):shutil.copy2(file,dest/'caps'/file.name)
+          out=Path('build/Zandatsu-0.7-experimental-Quest-UNTESTED.zip')
+          with ZipFile(out,'w',ZIP_DEFLATED) as z:
+              for p in dest.rglob('*'):
+                  if p.is_file():z.write(p,p.relative_to(Path('build')))
+          print('Packaged Zandatsu experimental:',out.stat().st_size)
+          PY
+      - name: Stage unified SHRINE catalog and complete editable C# source
+        run: |
+          python3 - <<'PY'
+          import json, shutil
+          from pathlib import Path
+          build=Path('build/Shrine')
+          build.mkdir(parents=True,exist_ok=True)
+          base=Path('Shrine/patches/Item_ShrineSukunaFinger_FULL.json')
+          finger=json.loads(base.read_text())
+          assert finger['id']=='ShrineSukunaFinger'
+          assert finger['prefabAddress']=='Bas.Item.Food.Apple'
+          (build/'Items').mkdir(exist_ok=True)
+          shutil.copy2(base,build/'Items/Item_ShrineFinger.json')
+
+          merged=json.loads(Path('Shrine/patches/merged_catalog_v040.json').read_text())
+          assert len(merged)==4
+          for filename,obj in merged.items():
+              assert obj['id'] in ('ShrineIncarnation','ShrineDismantle','SpellShrineIncarnation','SpellShrineDismantle')
+              assert obj.get('isDefaultSkill',False) is False
+              assert obj['iconEffectId']=='SpellOrbFire'
+              dest=build/filename;dest.parent.mkdir(parents=True,exist_ok=True)
+              dest.write_text(json.dumps(obj,indent=2)+'\n')
+
+          cleave=json.loads(Path('Cleave/Spells/Spell_Cleave.json').read_text())
+          assert cleave['id']=='CleaveNomad'
+          cleave['$type']='CleaveNomad.CleaveSpell, ShrineNomad'
+          cleave['isDefaultSkill']=False
+          cleave['iconEffectId']='SpellOrbFire'
+          (build/'Spells/Spell_Cleave.json').write_text(json.dumps(cleave,indent=2)+'\n')
+          item=json.loads(Path('Cleave/Items/Item_Spell_Cleave.json').read_text())
+          assert item['id']=='SpellCleaveNomad'
+          item['iconEffectId']='SpellOrbFire'
+          (build/'Items/Item_Spell_Cleave.json').write_text(json.dumps(item,indent=2)+'\n')
+          # Two original Cleave effects now ship within SHRINE's Catalog.
+          (build/'Effects').mkdir(exist_ok=True)
+          shutil.copy2('Cleave/Effects/Effect_CleaveLongFleshSlash.json',build/'Effects/Effect_CleaveLongFleshSlash.json')
+          # Full human-editable sources, not only the old compressed payload.
+          (Path('build/Source')).mkdir(exist_ok=True)
+          shutil.copytree('Shrine/src','build/Source/SHRINE',dirs_exist_ok=True,
+              ignore=shutil.ignore_patterns('obj','bin'))
+          shutil.copytree('Cleave/src','build/Source/CLEAVE',dirs_exist_ok=True)
+          shutil.copy2('Shrine/patches/apply_v040_merge.py','build/Source/apply_v040_merge.py')
+          shutil.copy2('Shrine/patches/merged_catalog_v040.json','build/Source/merged_catalog_v040.json')
+          for path in ('build/Cleave','build/CleaveNomad.dll'):
+              assert not Path(path).exists(),path
+          print('Unified build catalog complete; no standalone Cleave binary.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v040-Merged-Cleave-In-ShRINE-Quest-Untested
+          path: |
+            build/*.dll
+            build/*.zip
+            build/Shrine/Items/*.json
+            build/Shrine/Spells/*.json
+            build/Shrine/Items/*.json
+            build/Shrine/Effects/*.json
+            build/Source/**/*
+          if-no-files-found: error
