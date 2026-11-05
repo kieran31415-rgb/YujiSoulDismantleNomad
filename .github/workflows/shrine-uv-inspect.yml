@@ -1,0 +1,64 @@
+name: Inspect BasSDK character UVs for SHRINE markings
+on:
+  push:
+    branches: [shrine-markings-v0-3]
+    paths: ['.github/workflows/shrine-uv-inspect.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install headless Blender
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends blender
+    - name: Download the SDK's full source male mesh from Git LFS
+      run: |
+        mkdir -p uv_out
+        curl -fLsS --retry 3 --max-time 180 'https://media.githubusercontent.com/media/KospY/BasSDK/master/Assets/SDK/Examples/Characters/Sources/HumanMale_Complete_Model.fbx' -o male.fbx
+        file male.fbx
+        test "$(stat -c%s male.fbx)" -gt 9000000
+        sha256sum male.fbx
+    - name: Export mesh triangles and UVs
+      run: |
+        cat > /tmp/export_shrine_uv.py <<'PY'
+        import bpy, os, json, gzip, math
+        from mathutils import Vector
+        bpy.ops.object.select_all(action='SELECT')
+        bpy.ops.object.delete(use_global=False)
+        bpy.ops.import_scene.fbx(filepath=os.path.abspath("male.fbx"))
+        meshes=[]
+        for ob in bpy.data.objects:
+            if ob.type!='MESH': continue
+            me=ob.data
+            me.calc_loop_triangles()
+            uv=me.uv_layers.active
+            if uv is None: continue
+            verts=[[round(float((ob.matrix_world @ v.co)[k]),6) for k in range(3)] for v in me.vertices]
+            tri=[]
+            for t in me.loop_triangles:
+                ids=list(t.vertices)
+                uvs=[[round(float(uv.data[li].uv[0]),6),round(float(uv.data[li].uv[1]),6)] for li in t.loops]
+                tri.append([ids,uvs,int(t.material_index)])
+            mats=[m.name if m else "null" for m in me.materials]
+            mesh={'name':ob.name,'vertices':verts,'triangles':tri,'materials':mats}
+            meshes.append(mesh)
+        with gzip.open('uv_out/male_mesh_uv.json.gz','wt',encoding='utf-8') as f:json.dump(meshes,f,separators=(',',':'))
+        summary=[{'name':m['name'],'verts':len(m['vertices']),'tris':len(m['triangles']),'mats':m['materials'],
+          'bounds_min':[min(v[k] for v in m['vertices']) for k in range(3)],
+          'bounds_max':[max(v[k] for v in m['vertices']) for k in range(3)]} for m in meshes]
+        with open('uv_out/summary.json','w') as f:json.dump(summary,f,indent=2)
+        print('SHRINE SDK UV:',summary)
+        assert meshes, 'No UV meshes in model'
+        PY
+        blender -b --factory-startup --python /tmp/export_shrine_uv.py
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: SHRINE-SDK-male-UV-source
+        path: uv_out/*
+        if-no-files-found: warn
