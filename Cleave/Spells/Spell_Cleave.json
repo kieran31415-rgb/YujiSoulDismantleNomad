@@ -3,8 +3,8 @@
   "id": "CleaveNomad",
   "saveFolder": "bas",
   "version": 0,
-  "wheelDisplayName": "Cleave 1.9",
-  "castDescription": "Light Cleave triggers at 5% pressure and repeats four times per second on contact; strong cut at 98%. Native 2.5x long flesh reveal and bleeding; stronger, lighter paired slash audio.",
+  "wheelDisplayName": "Cleave 1.10",
+  "castDescription": "Light Cleave: 5% trigger, 4 cuts/s, after 1 second of continuous contact randomized compact native flesh cuts within a 26cm body-surface radius. Strong Cleave: 98% trigger.",
   "chargeEffectId": null,
   "readyEffectId": null,
   "readyMinorEffectId": null,
@@ -54,5 +54,7 @@
   "adhesionHapticIntensity": 0.2,
   "adhesionHapticCooldown": 0.3,
   "minorNativeWoundLengthMultiplier": 2.5,
-  "minorNativeBleedingSeconds": 1.5
+  "minorNativeBleedingSeconds": 1.5,
+  "minorScatterDelay": 1,
+  "minorScatterRadius": 0.26
 }
