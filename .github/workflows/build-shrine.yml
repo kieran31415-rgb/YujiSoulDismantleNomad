@@ -1,7 +1,5 @@
 name: Build SHRINE prototype (not Quest-tested)
 on:
-  push:
-    branches: [shrine-incarnation-dismantle-prototype]
   workflow_dispatch:
 
 permissions:
@@ -15,6 +13,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+
+      - name: Check experimental source payload is present
+        run: |
+          test -s Shrine/source_payload.b64 || (echo 'The source-only package is provided separately; source_payload.b64 must be uploaded before compiling.'; exit 1)
 
       - name: Expand auditable SHRINE source package
         run: |
