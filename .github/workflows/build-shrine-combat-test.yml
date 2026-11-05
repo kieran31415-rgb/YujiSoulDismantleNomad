@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-clean-baseline]
+    branches: [shrine-combat-v4-speed-flurry-icon]
   workflow_dispatch:
 
 permissions:
