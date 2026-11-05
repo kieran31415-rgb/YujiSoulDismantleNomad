@@ -1,0 +1,138 @@
+name: Compile SHRINE v0.3.8 Cleave wheel gate
+on:
+  push:
+    branches: [shrine-v038-consumable-finger-wheel-gate]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Expand source (no assets in compile-only bundle)
+        run: |
+          test -s Shrine/source_payload.b64
+          base64 -d Shrine/source_payload.b64 | tar xzf - -C Shrine
+          test -f Shrine/src/Shrine.csproj
+          cp Shrine/patches/ShrineMarkings.cs Shrine/src/ShrineMarkings.cs
+          grep -q 'WristRight_UV_1024' Shrine/src/ShrineMarkings.cs
+          python3 Shrine/patches/apply_dismantle_contact_vfx.py Shrine/src/ShrineDismantleProjectile.cs
+          grep -q 'Dismantle contact VFX unavailable' Shrine/src/ShrineDismantleProjectile.cs
+          python3 Shrine/patches/apply_v037_unlocks.py Shrine/src
+          grep -q 'FingerCount >= 5' Shrine/src/ShrineRuntime.cs
+          grep -q 'CanStrongDismantle' Shrine/src/ShrineDismantleSpell.cs
+          cp Shrine/patches/ShrineCleaveWheelGate.cs Shrine/src/ShrineCleaveWheelGate.cs
+          python3 Shrine/patches/apply_v038_wheel_gate.py Shrine/src
+          grep -q 'SuppressKnifeIconWhenLocked' Shrine/src/ShrineRuntime.cs
+      - name: Get creator Zandatsu source at exact historical commit
+        run: |
+          git clone --depth 1 https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
+          if [ "$(git -C Zandatsu rev-parse HEAD)" != "294b4d158a22f36901ed555f0175828dcd168239" ]; then
+            git -C Zandatsu fetch --depth 1 origin 294b4d158a22f36901ed555f0175828dcd168239
+            git -C Zandatsu checkout --detach 294b4d158a22f36901ed555f0175828dcd168239
+          fi
+          python3 Cleave/scripts/patch_zandatsu.py
+      - name: Retrieve original PC compile references
+        run: |
+          python3 -m pip install --quiet gdown
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import gdown
+          archive='pc-reference-package.zip'
+          if not gdown.download(id='1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x', output=archive, quiet=False):
+              raise RuntimeError('Reference archive download failed')
+          required=['ThunderRoad.dll','ThunderRoad.Manikin.dll','Unity.Addressables.dll',
+                    'Unity.ResourceManager.dll','UnityEngine.dll','UnityEngine.AssetBundleModule.dll',
+                    'UnityEngine.CoreModule.dll','UnityEngine.ImageConversionModule.dll',
+                    'UnityEngine.InputLegacyModule.dll','UnityEngine.PhysicsModule.dll']
+          out=Path('Zandatsu/references');out.mkdir(parents=True,exist_ok=True)
+          with ZipFile(archive) as z:
+              for name in required:
+                  names=[n for n in z.namelist() if n.replace('\\','/').endswith('/references/'+name)]
+                  if len(names)!=1: raise RuntimeError('Missing or ambiguous: '+name)
+                  (out/name).write_bytes(z.read(names[0]))
+          PY
+      - name: Build Zandatsu bridge
+        run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
+      - name: Build isolated SHRINE-gated Cleave
+        run: |
+          python3 Shrine/tools/patch_cleave_gate.py Cleave
+          dotnet build Cleave/Cleave.csproj -c Release --nologo
+      - name: Compile-only Unity AudioModule reference (not packaged)
+        run: |
+          mkdir -p audioshim
+          cat > audioshim/UnityEngine.AudioModule.csproj <<'EOF'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <TargetFramework>net472</TargetFramework>
+              <AssemblyName>UnityEngine.AudioModule</AssemblyName>
+              <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+            </PropertyGroup>
+            <ItemGroup>
+              <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+              <Reference Include="UnityEngine.CoreModule"><HintPath>../Zandatsu/references/UnityEngine.CoreModule.dll</HintPath></Reference>
+            </ItemGroup>
+          </Project>
+          EOF
+          cat > audioshim/AudioTypes.cs <<'EOF'
+          namespace UnityEngine {
+            public sealed class AudioClip : Object {
+              public static AudioClip Create(string name,int lengthSamples,int channels,int frequency,bool stream) { return null; }
+              public bool SetData(float[] data,int offsetSamples) { return true; }
+            }
+            public sealed class AudioSource : Behaviour {
+              public bool playOnAwake { get; set; }
+              public float spatialBlend { get; set; }
+              public void PlayOneShot(AudioClip clip,float volumeScale) { }
+              public void Stop() { }
+            }
+          }
+          EOF
+          dotnet build audioshim/UnityEngine.AudioModule.csproj -c Release --nologo
+          cp audioshim/bin/Release/UnityEngine.AudioModule.dll Zandatsu/references/
+          echo "Reference-only assembly; never package this placeholder, Quest supplies real AudioModule."
+      - name: Build SHRINE
+        run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
+      - name: Stage compiled DLLs only (game assets are supplied separately)
+        run: |
+          mkdir -p build
+          cp Zandatsu/bin/Release/Zandatsu.dll build/
+          cp Cleave/bin/Release/CleaveNomad.dll build/
+          cp Shrine/src/bin/Release/ShrineNomad.dll build/
+      - name: Package experimental Zandatsu module with native creator assets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import shutil
+          dest=Path('build/Zandatsu')
+          dest.mkdir(parents=True,exist_ok=True)
+          shutil.copy2('Zandatsu/bin/Release/Zandatsu.dll',dest/'Zandatsu.dll')
+          shutil.copy2('Zandatsu/manifest.json',dest/'manifest.json')
+          for name in ('HotSteel.png','BurnEdge.png','thumbnail.png'):
+              src=Path('Zandatsu/assets')/name
+              if src.is_file(): shutil.copy2(src,dest/name)
+          caps=Path('Zandatsu/assets/caps')
+          if caps.exists():
+              (dest/'caps').mkdir(exist_ok=True)
+              for file in caps.glob('*.png'):shutil.copy2(file,dest/'caps'/file.name)
+          out=Path('build/Zandatsu-0.7-experimental-Quest-UNTESTED.zip')
+          with ZipFile(out,'w',ZIP_DEFLATED) as z:
+              for p in dest.rglob('*'):
+                  if p.is_file():z.write(p,p.relative_to(Path('build')))
+          print('Packaged Zandatsu experimental:',out.stat().st_size)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v038-CleaveWheelGate-DLLs-Quest-Untested
+          path: |
+            build/*.dll
+            build/*.zip
+          if-no-files-found: error
