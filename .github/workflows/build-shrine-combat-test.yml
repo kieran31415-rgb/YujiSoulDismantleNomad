@@ -48,7 +48,7 @@ jobs:
           grep -q 'Camera.main' Shrine/src/ShrineDismantleSpell.cs
           grep -q 'BoxCastNonAlloc' Shrine/src/ShrineDismantleProjectile.cs
           ! grep -q 'LineRenderer' Shrine/src/ShrineDismantleProjectile.cs
-          grep -q 'nextStrongShot = now + 0.675f' Shrine/src/ShrineDismantleSpell.cs
+          grep -q 'nextStrongShot=now+0.675f' Shrine/src/ShrineDismantleSpell.cs
           test -f Shrine/src/ShrineSpellIcons.cs
           test ! -e Shrine/src/ShrineProgression.cs
           test ! -e Shrine/src/ShrineFingerEdible.cs
