@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-spells-standalone-test]
+    branches: [shrine-standalone-v2-index-weak-icons]
   workflow_dispatch:
 
 permissions:
