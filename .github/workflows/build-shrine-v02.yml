@@ -1,0 +1,71 @@
+name: Compile SHRINE v0.2 experimental
+on:
+  push:
+    branches: [shrine-implementation-v0-2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Expand source (no assets in compile-only bundle)
+        run: |
+          test -s Shrine/source_payload.b64
+          base64 -d Shrine/source_payload.b64 | tar xzf - -C Shrine
+          test -f Shrine/src/Shrine.csproj
+      - name: Get creator Zandatsu source at exact historical commit
+        run: |
+          git clone --depth 1 https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
+          if [ "$(git -C Zandatsu rev-parse HEAD)" != "294b4d158a22f36901ed555f0175828dcd168239" ]; then
+            git -C Zandatsu fetch --depth 1 origin 294b4d158a22f36901ed555f0175828dcd168239
+            git -C Zandatsu checkout --detach 294b4d158a22f36901ed555f0175828dcd168239
+          fi
+          python3 Cleave/scripts/patch_zandatsu.py
+      - name: Retrieve original PC compile references
+        run: |
+          python3 -m pip install --quiet gdown
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import gdown
+          archive='pc-reference-package.zip'
+          if not gdown.download(id='1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x', output=archive, quiet=False):
+              raise RuntimeError('Reference archive download failed')
+          required=['ThunderRoad.dll','ThunderRoad.Manikin.dll','Unity.Addressables.dll',
+                    'Unity.ResourceManager.dll','UnityEngine.dll','UnityEngine.AssetBundleModule.dll',
+                    'UnityEngine.CoreModule.dll','UnityEngine.ImageConversionModule.dll',
+                    'UnityEngine.InputLegacyModule.dll','UnityEngine.PhysicsModule.dll',
+                    'UnityEngine.AudioModule.dll']
+          out=Path('Zandatsu/references');out.mkdir(parents=True,exist_ok=True)
+          with ZipFile(archive) as z:
+              for name in required:
+                  names=[n for n in z.namelist() if n.replace('\\','/').endswith('/references/'+name)]
+                  if len(names)!=1: raise RuntimeError('Missing or ambiguous: '+name)
+                  (out/name).write_bytes(z.read(names[0]))
+          PY
+      - name: Build Zandatsu bridge
+        run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
+      - name: Build isolated SHRINE-gated Cleave
+        run: |
+          python3 Shrine/tools/patch_cleave_gate.py Cleave
+          dotnet build Cleave/Cleave.csproj -c Release --nologo
+      - name: Build SHRINE
+        run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
+      - name: Stage compiled DLLs only (game assets are supplied separately)
+        run: |
+          mkdir -p build
+          cp Zandatsu/bin/Release/Zandatsu.dll build/
+          cp Cleave/bin/Release/CleaveNomad.dll build/
+          cp Shrine/src/bin/Release/ShrineNomad.dll build/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v02-DLLs-not-Quest-tested
+          path: build/*.dll
+          if-no-files-found: error
