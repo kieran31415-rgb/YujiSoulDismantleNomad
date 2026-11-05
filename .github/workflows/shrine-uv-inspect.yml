@@ -15,7 +15,7 @@ jobs:
     - name: Install headless Blender
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y --no-install-recommends blender
+        sudo apt-get install -y --no-install-recommends blender python3-numpy
     - name: Download the SDK's full source male mesh from Git LFS
       run: |
         mkdir -p uv_out
@@ -56,6 +56,7 @@ jobs:
         assert meshes, 'No UV meshes in model'
         PY
         blender -b --factory-startup --python /tmp/export_shrine_uv.py
+        test -s uv_out/summary.json
     - uses: actions/upload-artifact@v4
       if: always()
       with:
