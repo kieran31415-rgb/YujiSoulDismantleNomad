@@ -133,7 +133,7 @@ patch("Dismantle/Combat/ShrineDismantleSpell.cs",
                               motion.Velocity.magnitude >= StrongMinSpeed;
             if (pose) pose.Request(hand, true, fastStroke);
             if (now-pressedSince<0.035f) return;
-            Vector3 swingAxis;
+            Vector3 swingAxis = Vector3.zero;
             bool heavy = ShrineRuntime.CanStrongDismantle &&
                 motion.TryGetCutAxis(StrongMinSpeed,StrongMinTravel,out swingAxis);
             if (!heavy)
