@@ -131,10 +131,36 @@ jobs:
                   if p.is_file():z.write(p,p.relative_to(Path('build')))
           print('Packaged Zandatsu experimental:',out.stat().st_size)
           PY
+      - name: Prepare spawnable finger catalog and conditional Cleave wheel entry
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, shutil
+          base=Path('Shrine/patches/Item_ShrineSukunaFinger_FULL.json')
+          obj=json.loads(base.read_text())
+          assert obj['id']=='ShrineSukunaFinger'
+          assert obj['prefabAddress']=='Bas.Item.Food.Apple'
+          assert len(obj['colliderGroups'])>0 and len(obj['damagers'])>0
+          assert len(obj['Interactables'])>0 and obj['category']=='Consumables'
+          target=Path('build/Shrine/Items/Item_ShrineFinger.json')
+          target.parent.mkdir(parents=True,exist_ok=True)
+          shutil.copy2(base,target)
+          spell=Path('Cleave/Spells/Spell_Cleave.json')
+          data=json.loads(spell.read_text())
+          assert data['id']=='CleaveNomad' and data['isDefaultSkill'] is True
+          data['isDefaultSkill']=False
+          dest=Path('build/Cleave/Spells/Spell_Cleave.json')
+          dest.parent.mkdir(parents=True,exist_ok=True)
+          dest.write_text(json.dumps(data,indent=2)+'\n')
+          assert not json.loads(dest.read_text())['isDefaultSkill']
+          print('Staged valid full SDK item JSON and non-default Cleave spell.')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: SHRINE-v039-FingerSpawn-CleaveUnlock-DLLs-Quest-Untested
           path: |
             build/*.dll
             build/*.zip
+            build/Shrine/Items/*.json
+            build/Cleave/Spells/*.json
           if-no-files-found: error
