@@ -177,6 +177,24 @@ jobs:
               assert not Path(path).exists(),path
           print('Unified build catalog complete; no standalone Cleave binary.')
           PY
+      - name: Export Zandatsu raw C# with applied Cleave bridge
+        run: |
+          mkdir -p export/Zandatsu_Source
+          cp -r Zandatsu/src export/Zandatsu_Source/
+          cp Zandatsu/Zandatsu.csproj export/Zandatsu_Source/
+          cp Zandatsu/manifest.json export/Zandatsu_Source/
+          cp Cleave/scripts/patch_zandatsu.py export/Zandatsu_Source/
+          cat > export/Zandatsu_Source/README.txt <<'EOF'
+          Zandatsu 0.7.0 editable C# used by SHRINE v0.4.0.
+          Creator: StainlssHalo0.
+          Original commit: 294b4d158a22f36901ed555f0175828dcd168239.
+          src/ZandatsuScript.cs includes the applied SHRINE Cleave bridge.
+          The patch script is provided for reproducibility.
+          External Unity/ThunderRoad references are required for compilation.
+          EOF
+          test -f export/Zandatsu_Source/src/ZandatsuScript.cs
+          grep -q 'public static bool TryCleave' export/Zandatsu_Source/src/ZandatsuScript.cs
+          (cd export && zip -qr Zandatsu_0.7_SHRINE_Cleave_Raw_CSharp_Source.zip Zandatsu_Source)
       - uses: actions/upload-artifact@v4
         with:
           name: SHRINE-v040-Merged-Cleave-In-ShRINE-Quest-Untested
@@ -188,4 +206,5 @@ jobs:
             build/Shrine/Items/*.json
             build/Shrine/Effects/*.json
             build/Source/**/*
+            export/Zandatsu_0.7_SHRINE_Cleave_Raw_CSharp_Source.zip
           if-no-files-found: error
