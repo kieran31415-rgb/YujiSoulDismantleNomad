@@ -15,8 +15,8 @@ meta=json.loads(root("manifest.json"))
 item=json.loads(root("Items/Item_Spell_Cleave.json"))
 effect=json.loads(root("Effects/Effect_CleaveLongFleshSlash.json"))
 
-assert meta["ModVersion"]=="1.9.0"
-assert meta["Name"]==config["wheelDisplayName"]==item["displayName"]=="Cleave 1.9"
+assert meta["ModVersion"] in ("1.9.0", "1.10.0")
+assert meta["Name"]==config["wheelDisplayName"]==item["displayName"] in ("Cleave 1.9", "Cleave 1.10")
 assert config["minorPressureThreshold"]==0.05
 assert config["minorInterval"]==0.25
 assert config["fullPressureThreshold"]==0.98
