@@ -147,7 +147,9 @@ replace("ShrineSpellIcons.cs",
     'string path = Path.Combine(root, "Icons/SHRINE_" + name + "_512.png");',
     'string path = Path.Combine(root, "Icons/SHRINE_" + name + "_1024.png");\n                if (!File.Exists(path)) path = Path.Combine(root, "Icons/SHRINE_" + name + "_512.png");')
 replace("ShrineSpellIcons.cs","new Vector2(0.5f, 0.5f), 100f);",
-        "new Vector2(0.5f, 0.5f), texture.width);")
+        "new Vector2(0.5f, 0.5f), texture.width * (100f / 512f));")
+replace("ShrineDismantleSpell.cs","hand.poser.SetTargetWeight(0f, false);",
+        "hand.poser.SetTargetWeight(0.95f, false);")
 replace("ShrineCombatTestGrant.cs","[SHRINE COMBAT TEST] v2 loaded.",
         "[SHRINE COMBAT TEST] v3 loaded.")
 print("v3: no line renderers; movement cut axes, view-forward projectile; preserved Cleave and visual hand poses")
