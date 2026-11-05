@@ -43,6 +43,10 @@ jobs:
           grep -q 'Compile Include="../../Cleave/src/' Shrine/src/Shrine.csproj
           test ! -e Shrine/src/ShrineCleaveWheelGate.cs
           python3 Shrine/patches/make_spells_standalone.py Shrine/src
+          python3 Shrine/patches/repair_standalone_v2.py Shrine/src
+          grep -q 'Vector3 indexDirection = hand.PointDir' Shrine/src/ShrineDismantleSpell.cs
+          grep -q 'nextStrongShot = now + 0.675f' Shrine/src/ShrineDismantleSpell.cs
+          test -f Shrine/src/ShrineSpellIcons.cs
           test ! -e Shrine/src/ShrineProgression.cs
           test ! -e Shrine/src/ShrineFingerEdible.cs
           test ! -e Shrine/src/ShrineIncarnationSpell.cs
@@ -190,6 +194,7 @@ jobs:
           shutil.copy2('Shrine/patches/apply_v041_repairs.py','build/Source/apply_v041_repairs.py')
           shutil.copy2('Shrine/patches/apply_v042_diagnostics.py','build/Source/apply_v042_diagnostics.py')
           shutil.copy2('Shrine/patches/make_spells_standalone.py','build/Source/make_spells_standalone.py')
+          shutil.copy2('Shrine/patches/repair_standalone_v2.py','build/Source/repair_standalone_v2.py')
           shutil.copy2('Shrine/patches/Effect_SpellOrbShrineVisible.json','build/Source/Effect_SpellOrbShrineVisible.json')
           for path in ('build/Cleave','build/CleaveNomad.dll'):
               assert not Path(path).exists(),path
