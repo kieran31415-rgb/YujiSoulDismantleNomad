@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-standalone-v3-invisible-motion]
+    branches: [shrine-combat-clean-baseline]
   workflow_dispatch:
 
 permissions:
@@ -121,6 +121,74 @@ jobs:
           dotnet build audioshim/UnityEngine.AudioModule.csproj -c Release --nologo
           cp audioshim/bin/Release/UnityEngine.AudioModule.dll Zandatsu/references/
           echo "Reference-only assembly; never package this placeholder, Quest supplies real AudioModule."
+      - name: Build from cleaned, separated combat sources
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil, re
+          root=Path('Shrine/src')
+          cleave=Path('Cleave/src')
+          names={
+          'CleaveAdhesionHaptics.cs':'Cleave/Support',
+          'CleaveCastingHandPose.cs':'Cleave/Hand',
+          'CleaveMinor.cs':'Cleave/Combat',
+          'CleaveNativeBleeding.cs':'Cleave/Combat',
+          'CleaveNativeSwordSlash.cs':'Cleave/Combat',
+          'CleaveShrineSlashAnimation.cs':'Cleave/Effects',
+          'CleaveSlashVisuals.cs':'Cleave/Effects',
+          'CleaveSpell.cs':'Cleave/Combat',
+          'CleaveV1Cosmetics.cs':'Cleave/Effects',
+          'ShrineCombatTestGrant.cs':'Shared',
+          'ShrineDismantleProjectile.cs':'Dismantle/Combat',
+          'ShrineDismantleSpell.cs':'Dismantle/Combat',
+          'ShrineMotion.cs':'Dismantle/Motion',
+          'ShrineRuntime.cs':'Shared',
+          'ShrineSpellIcons.cs':'Shared',
+          }
+          split={'CleaveSpell.cs','CleaveMinor.cs','ShrineDismantleSpell.cs'}
+          seen=set()
+          for folder in (root,cleave):
+              for file in list(folder.glob('*.cs')):
+                  if file.name not in names: raise RuntimeError('Unexpected source '+str(file))
+                  if file.name in seen: raise RuntimeError('Duplicate '+file.name)
+                  seen.add(file.name)
+                  dst=root/'src'/names[file.name]
+                  dst.mkdir(parents=True,exist_ok=True)
+                  if file.name not in split:
+                      shutil.move(str(file),str(dst/file.name))
+                      continue
+                  data=file.read_text()
+                  decls=list(re.finditer(r'(?m)^    public (?:sealed |static )?(?:class|struct) (\w+)\b',data))
+                  assert len(decls)>=2,file
+                  ns=re.search(r'(?m)^namespace (\w+)\s*\n\{',data)
+                  assert ns,file
+                  prefix=data[:ns.start()].rstrip()
+                  sections=[]
+                  for m in decls:
+                      lines=data[:m.start()].splitlines(keepends=True)
+                      j=len(lines)-1
+                      while j>=0 and (lines[j].strip().startswith('///') or lines[j].strip().startswith('[DefaultExecutionOrder') or not lines[j].strip()):
+                          j-=1
+                      start=sum(map(len,lines[:j+1]))
+                      sections.append((m.group(1),max(ns.end(),start)))
+                  for i,(name,start) in enumerate(sections):
+                      end=sections[i+1][1] if i+1<len(sections) else data.rfind('\n}')
+                      body=data[start:end].strip('\n')
+                      (dst/(name+'.cs')).write_text(prefix+'\n\nnamespace '+ns.group(1)+'\n{\n'+body+'\n}\n')
+                  file.unlink()
+          assert seen==set(names),(seen,set(names)-seen)
+          proj=root/'Shrine.csproj'
+          s=proj.read_text()
+          needle='<Compile Include="../../Cleave/src/**/*.cs" Link="Cleave/%(Filename)%(Extension)" />'
+          assert needle in s
+          s=s.replace(needle,'<Compile Include="src/**/*.cs" />')
+          s=s.replace('<Nullable>disable</Nullable>','<Nullable>disable</Nullable>\n    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>')
+          proj.write_text(s)
+          source=list((root/'src').rglob('*.cs'))
+          assert len(source)==22,len(source)
+          assert not list(root.glob('*.cs'))
+          print('Clean combat source compile: 22 single-type C# files; none of the old top-level gameplay files remain.')
+                    PY
       - name: Build SHRINE
         run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
       - name: Stage compiled DLLs only (game assets are supplied separately)
