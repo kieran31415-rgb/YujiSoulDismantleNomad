@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence]
+    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean]
   workflow_dispatch:
 
 permissions:
@@ -240,6 +240,12 @@ jobs:
           python3 /tmp/shrine_apply_v077.py
           grep -q 'CleaveWeakCadence' Shrine/src/src/Cleave/Combat/CleaveSpell.cs
           test -f Shrine/src/src/Cleave/Combat/CleaveWeakCadence.cs
+      - name: Restore The Fallen unlock gate and clean compiled source
+        run: |
+          python3 Shrine/combat_only_v078/apply.py
+          test -f Shrine/src/src/Shared/ShrineAbilityGate.cs
+          test ! -e Shrine/src/src/Shared/ShrineCombatTestGrant.cs
+          grep -q 'IsActive = !IsActive' Shrine/src/src/Shared/ShrineRuntime.cs
       - name: Build SHRINE
         run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
       - name: Stage compiled DLLs only (game assets are supplied separately)
@@ -415,34 +421,41 @@ jobs:
         run: python3 Shrine/incarnation_test/finalize.py
       - name: Finalize finger-granted wheel and edible catalog
         run: python3 Shrine/finger_v07/finalize.py
-      - name: Make all three spells default and remove finger item for combat-only test
+      - name: Finalize Fallen-gated spell catalog (only The Fallen visible by default)
         run: |
           python3 - <<'PY'
           import json
           from pathlib import Path
           root=Path('build/Shrine')
           (root/'Items/Item_ShrineFinger.json').unlink()
+          expected={'ShrineIncarnation','CleaveNomad','ShrineDismantle'}
+          seen=set()
           for p in (root/'Spells').glob('*.json'):
               j=json.loads(p.read_text())
-              j['isDefaultSkill']=True
+              identifier=j['id']
+              assert identifier in expected,identifier
+              seen.add(identifier)
+              j['isDefaultSkill']=(identifier=='ShrineIncarnation')
               j['allowSkill']=True
-              p.write_text(json.dumps(j,indent=2)+'\n')
-          print('Combat-only: three default spells, no finger catalog item')
-          PY
-      - name: Prevent legacy spell JSON from overriding v0.7.7 cadence
-        run: |
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          p=Path('build/Shrine/Spells/Spell_Cleave.json')
-          j=json.loads(p.read_text())
-          assert j['id']=='CleaveNomad'
-          j['minorInterval']=0
-          j['minorScatterDelay']=0
-          j['minorScatterRadius']=0.26
-          j['castDescription']='Weak Cleave: first-frame audio-synced 9-onset barrage; double-tap or inward swing for Strong.'
-          p.write_text(json.dumps(j,indent=2)+'\n')
-          assert j['minorInterval']==0 and j['minorScatterDelay']==0
+              if identifier=='ShrineIncarnation':
+                  j['castDescription']='The Fallen: activate/deactivate Incarnation; temporarily unlocks Cleave and Dismantle.'
+              else:
+                  j['castDescription']='Unlocked only while The Fallen (Incarnation) is active.'
+              if identifier=='CleaveNomad':
+                  j.pop('minorInterval',None)
+                  j.pop('minorScatterDelay',None)
+                  assert j['minorScatterRadius']==0.26
+              p.write_text(json.dumps(j,indent=2)+'\\n')
+          assert seen==expected,seen
+          for name in ('Item_Spell_Cleave.json','Item_Spell_Shrine_Dismantle.json'):
+              p=root/'Items'/name
+              j=json.loads(p.read_text())
+              j['description']='Available only during Incarnation through The Fallen.'
+              p.write_text(json.dumps(j,indent=2)+'\\n')
+          assert not list((root/'Items').glob('*Finger*'))
+          assert not Path('build/Source/SHRINE/src/Shared/ShrineCombatTestGrant.cs').exists()
+          assert Path('build/Source/SHRINE/src/Shared/ShrineAbilityGate.cs').exists()
+          print('v0.7.8 catalog: Fallen default, Cleave+Dismantle conditional; no finger collection')
           PY
       - name: Export Zandatsu raw C# with applied Cleave bridge
         run: |
