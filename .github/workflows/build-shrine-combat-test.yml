@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean]
+    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix]
   workflow_dispatch:
 
 permissions:
@@ -246,6 +246,8 @@ jobs:
           test -f Shrine/src/src/Shared/ShrineAbilityGate.cs
           test ! -e Shrine/src/src/Shared/ShrineCombatTestGrant.cs
           grep -q 'IsActive = !IsActive' Shrine/src/src/Shared/ShrineRuntime.cs
+      - name: Apply v0.7.9 audio and persistent wheel overlay fix
+        run: python3 Shrine/combat_only_v079/apply_v079.py
       - name: Build SHRINE
         run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
       - name: Stage compiled DLLs only (game assets are supplied separately)
