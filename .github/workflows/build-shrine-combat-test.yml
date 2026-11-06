@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test]
+    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves]
   workflow_dispatch:
 
 permissions:
@@ -208,6 +208,7 @@ jobs:
       - name: Apply finger consumption and saved progression
         run: |
           python3 Shrine/finger_v07/apply_finger.py
+          python3 Shrine/finger_v07/character_save_patch.py
           grep -q 'RegisterConsumedFinger' Shrine/src/src/Shared/ShrineFingerEdible.cs
           grep -q 'FingerCount<=0' Shrine/src/src/Shared/ShrineCombatTestGrant.cs
       - name: Build SHRINE
