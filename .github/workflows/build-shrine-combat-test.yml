@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix, shrine-v080-hold-weak-doubletap-strong, shrine-v081-remove-magnetic-contact-sound]
+    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix, shrine-v080-hold-weak-doubletap-strong, shrine-v081-remove-magnetic-contact-sound, shrine-v082-dual-hand-wheel-icons]
   workflow_dispatch:
 
 permissions:
@@ -252,6 +252,8 @@ jobs:
         run: python3 Shrine/combat_only_v080/apply_v080.py source
       - name: Silence magnetic adhesion sound v0.8.1
         run: python3 Shrine/combat_only_v081/apply_v081.py
+      - name: Apply dual-hand wheel icons v0.8.2
+        run: python3 Shrine/combat_only_v082/apply_v082.py
       - name: Build SHRINE
         run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
       - name: Stage compiled DLLs only (game assets are supplied separately)
