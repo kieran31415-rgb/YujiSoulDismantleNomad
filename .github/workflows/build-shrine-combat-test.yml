@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline]
+    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence]
   workflow_dispatch:
 
 permissions:
@@ -228,6 +228,18 @@ jobs:
         run: python3 Shrine/combat_only_v075/apply.py
       - name: Refine Strong Dismantle aiming preview
         run: python3 Shrine/combat_only_v076/apply.py
+      - name: Apply v0.7.7 immediate audio-driven Weak Cleave
+        run: |
+          python3 - <<'PY'
+          import base64,gzip
+          from pathlib import Path
+          p=Path('Shrine/combat_only_v077/apply.py.gz.b64')
+          Path('/tmp/shrine_apply_v077.py').write_bytes(
+              gzip.decompress(base64.b64decode(p.read_text().strip())))
+          PY
+          python3 /tmp/shrine_apply_v077.py
+          grep -q 'CleaveWeakCadence' Shrine/src/src/Cleave/Combat/CleaveSpell.cs
+          test -f Shrine/src/src/Cleave/Combat/CleaveWeakCadence.cs
       - name: Build SHRINE
         run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
       - name: Stage compiled DLLs only (game assets are supplied separately)
@@ -416,6 +428,21 @@ jobs:
               j['allowSkill']=True
               p.write_text(json.dumps(j,indent=2)+'\n')
           print('Combat-only: three default spells, no finger catalog item')
+          PY
+      - name: Prevent legacy spell JSON from overriding v0.7.7 cadence
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('build/Shrine/Spells/Spell_Cleave.json')
+          j=json.loads(p.read_text())
+          assert j['id']=='CleaveNomad'
+          j['minorInterval']=0
+          j['minorScatterDelay']=0
+          j['minorScatterRadius']=0.26
+          j['castDescription']='Weak Cleave: first-frame audio-synced 9-onset barrage; double-tap or inward swing for Strong.'
+          p.write_text(json.dumps(j,indent=2)+'\n')
+          assert j['minorInterval']==0 and j['minorScatterDelay']==0
           PY
       - name: Export Zandatsu raw C# with applied Cleave bridge
         run: |
