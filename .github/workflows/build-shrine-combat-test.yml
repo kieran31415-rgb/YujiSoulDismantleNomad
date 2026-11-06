@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair]
+    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test]
   workflow_dispatch:
 
 permissions:
@@ -222,6 +222,8 @@ jobs:
           python3 Shrine/finger_v07/repair_v073.py
           grep -q 'FindCharacterData' Shrine/src/src/Shared/ShrineRuntime.cs
           grep -q 'Mouth contact accepted' Shrine/src/src/Shared/ShrineFingerEdible.cs
+      - name: Disable finger gating for combat-only Quest test
+        run: python3 Shrine/combat_only_v074/apply.py
       - name: Build SHRINE
         run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
       - name: Stage compiled DLLs only (game assets are supplied separately)
@@ -397,6 +399,20 @@ jobs:
         run: python3 Shrine/incarnation_test/finalize.py
       - name: Finalize finger-granted wheel and edible catalog
         run: python3 Shrine/finger_v07/finalize.py
+      - name: Make all three spells default and remove finger item for combat-only test
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path('build/Shrine')
+          (root/'Items/Item_ShrineFinger.json').unlink()
+          for p in (root/'Spells').glob('*.json'):
+              j=json.loads(p.read_text())
+              j['isDefaultSkill']=True
+              j['allowSkill']=True
+              p.write_text(json.dumps(j,indent=2)+'\n')
+          print('Combat-only: three default spells, no finger catalog item')
+          PY
       - name: Export Zandatsu raw C# with applied Cleave bridge
         run: |
           mkdir -p export/Zandatsu_Source
