@@ -20,11 +20,6 @@ for name in ("Spell_Cleave.json","Spell_Shrine_Dismantle.json"):
  p=spell_dir/name;j=load(p);j["isDefaultSkill"]=False
  j["castDescription"]="Unlocked only while Incarnation is active."
  save(p,j)
-manifest=root/"manifest.json"
-j=load(manifest);j["Name"]="SHRINE Incarnation Unlock Moves TEST"
-j["ModVersion"]="0.6.0-test"
-j["Description"]="Incarnation test only; no fingers, stats, markings. Zandatsu separate."
-save(manifest,j)
 assert len(list(spell_dir.glob("*.json")))==3
 assert sum(bool(load(p).get("isDefaultSkill")) for p in spell_dir.glob("*.json"))==1
 print("Finalized three spells: only The Fallen default; no finger content")
