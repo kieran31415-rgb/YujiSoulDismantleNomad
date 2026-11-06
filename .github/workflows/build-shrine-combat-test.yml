@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v4-speed-flurry-icon]
+    branches: [shrine-combat-v5-gesture-controls]
   workflow_dispatch:
 
 permissions:
@@ -195,6 +195,11 @@ jobs:
           test -f Shrine/src/src/Dismantle/Effects/ShrineDismantleWheelIcon.cs
           grep -q 'minorScatterDelay = 0.5f' Shrine/src/src/Cleave/Combat/CleaveSpell.cs
           grep -q 'visualLengthMultiplier = 1.5f' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
+      - name: Apply v5 gesture controls and Dismantle stabilisation
+        run: |
+          python3 Shrine/combat_v5/apply_v5.py Shrine/src/src
+          grep -q 'StrongMinSpeed = 0.80f' Shrine/src/src/Dismantle/Combat/ShrineDismantleSpell.cs
+          grep -q 'minorScatterRadius = 0.26f' Shrine/src/src/Cleave/Combat/CleaveSpell.cs
       - name: Build SHRINE
         run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
       - name: Stage compiled DLLs only (game assets are supplied separately)
