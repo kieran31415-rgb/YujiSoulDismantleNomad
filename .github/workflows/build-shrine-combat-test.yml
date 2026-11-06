@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix]
+    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix, shrine-v080-hold-weak-doubletap-strong]
   workflow_dispatch:
 
 permissions:
@@ -248,6 +248,8 @@ jobs:
           grep -q 'IsActive = !IsActive' Shrine/src/src/Shared/ShrineRuntime.cs
       - name: Apply v0.7.9 audio and persistent wheel overlay fix
         run: python3 Shrine/combat_only_v079/apply_v079.py
+      - name: Apply v0.8.0 hold Weak / double-tap Strong gestures
+        run: python3 Shrine/combat_only_v080/apply_v080.py source
       - name: Build SHRINE
         run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
       - name: Stage compiled DLLs only (game assets are supplied separately)
@@ -459,6 +461,8 @@ jobs:
           assert Path('build/Source/SHRINE/src/Shared/ShrineAbilityGate.cs').exists()
           print('v0.7.8 catalog: Fallen default, Cleave+Dismantle conditional; no finger collection')
           PY
+      - name: Finalize v0.8.0 Cleave gesture catalog
+        run: python3 Shrine/combat_only_v080/apply_v080.py catalog
       - name: Export Zandatsu raw C# with applied Cleave bridge
         run: |
           mkdir -p export/Zandatsu_Source
