@@ -76,6 +76,7 @@ namespace ShrineNomad
             mesh.RecalculateNormals();
             overlay = new GameObject("SHRINE_DismantleWheelIcon");
             overlay.AddComponent<MeshFilter>().sharedMesh = mesh;
+            overlay.AddComponent<MeshRenderer>().sharedMaterial = material;
             overlay.SetActive(false);
             Debug.Log("[SHRINE] Dismantle wheel PNG loaded");
         }
