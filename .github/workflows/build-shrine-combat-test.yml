@@ -481,7 +481,7 @@ jobs:
       - name: Finalize v0.8.0 Cleave gesture catalog
         run: python3 Shrine/combat_only_v080/apply_v080.py catalog
       - name: Include restored v0.8.3 finger item and progression-gated catalog
-        run: python3 Shrine/finger_v083/apply_v083.py catalog
+        run: python3 Shrine/finger_v083/finalize_v083.py
       - name: Export Zandatsu raw C# with applied Cleave bridge
         run: |
           mkdir -p export/Zandatsu_Source
