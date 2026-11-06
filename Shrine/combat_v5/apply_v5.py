@@ -6,7 +6,8 @@ def rep(path,a,b):
  p=root/path
  s=p.read_text()
  n=s.count(a)
- if n!=1: raise RuntimeError(f"{path}: expected exactly 1 anchor, got {n}: {a[:80]!r}")
+ expected=2 if a.startswith('                motion.Reset(); held=false; lastTickTime=0f;') else 1
+ if n!=expected: raise RuntimeError(f"{path}: expected {expected} anchor matches, got {n}: {a[:80]!r}")
  p.write_text(s.replace(a,b))
 
 c="Cleave/Combat/CleaveSpell.cs"
