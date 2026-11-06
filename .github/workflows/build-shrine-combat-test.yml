@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage]
+    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair]
   workflow_dispatch:
 
 permissions:
@@ -217,6 +217,11 @@ jobs:
           grep -q 'StrongSwingSpeed = 1.35f' Shrine/src/src/Dismantle/Combat/ShrineDismantleSpell.cs
           grep -q 'TryStrongLocked' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
           grep -q 'minorInterval = 1f / 10f' Shrine/src/src/Cleave/Combat/CleaveSpell.cs
+      - name: Repair v0.7.3 finger consumption and character save identity
+        run: |
+          python3 Shrine/finger_v07/repair_v073.py
+          grep -q 'FindCharacterData' Shrine/src/src/Shared/ShrineRuntime.cs
+          grep -q 'Mouth contact accepted' Shrine/src/src/Shared/ShrineFingerEdible.cs
       - name: Build SHRINE
         run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
       - name: Stage compiled DLLs only (game assets are supplied separately)
