@@ -3,7 +3,7 @@ on:
   push:
     branches: [shrine-v0824-in-game-marking-cleanup]
   pull_request:
-    branches: [shrine-v089-cleave-dual-wheel]
+    branches: [shrine-v0823-unified-fallen-modern]
   workflow_dispatch:
 permissions:
   contents: read
