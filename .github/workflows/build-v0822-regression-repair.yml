@@ -1,0 +1,104 @@
+name: Guarded v0.8.22 regression fixes compile
+on:
+  push:
+    branches: [shrine-v0822-swing-wheel-regression-repair]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Check experimental source payload is present
+        run: |
+          test -s Shrine/source_payload.b64 || (echo 'The source-only package is provided separately; source_payload.b64 must be uploaded before compiling.'; exit 1)
+
+      - name: Expand auditable SHRINE source package
+        run: |
+          mkdir -p Shrine
+          base64 -d Shrine/source_payload.b64 | tar xzf - -C Shrine
+          find Shrine/src -type f -maxdepth 1 -print
+
+      - name: Verify exact v0.8.9 baseline and apply targeted repairs
+        run: python3 Shrine/repair_v0822_guarded.py
+
+      - name: Retrieve creator Zandatsu source used by original Cleave 1.10 CI
+        run: |
+          git clone --depth 1 https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
+          test "$(git -C Zandatsu rev-parse HEAD)" = "294b4d158a22f36901ed555f0175828dcd168239"
+          python3 Cleave/scripts/patch_zandatsu.py
+
+      - name: Retrieve user-supplied PC 1.3.2 compile references
+        run: |
+          python3 -m pip install --quiet gdown
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import gdown
+          archive = 'pc-reference-package.zip'
+          downloaded = gdown.download(id='1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x', output=archive, quiet=False)
+          if not downloaded: raise RuntimeError('Reference archive download failed')
+          required = ['ThunderRoad.dll', 'ThunderRoad.Manikin.dll',
+                      'Unity.Addressables.dll', 'Unity.ResourceManager.dll',
+                      'UnityEngine.dll', 'UnityEngine.AssetBundleModule.dll',
+                      'UnityEngine.CoreModule.dll', 'UnityEngine.ImageConversionModule.dll',
+                      'UnityEngine.InputLegacyModule.dll','UnityEngine.PhysicsModule.dll']
+          out=Path('Zandatsu/references')
+          out.mkdir(parents=True,exist_ok=True)
+          with ZipFile(archive) as z:
+              for name in required:
+                  entries=[x for x in z.namelist()
+                           if x.replace('\\','/').endswith('/references/'+name)]
+                  if len(entries)!=1: raise RuntimeError('Missing/ambiguous ref: '+name)
+                  (out/name).write_bytes(z.read(entries[0]))
+          PY
+
+      - name: Compile patched Zandatsu
+        run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo
+
+      - name: Build separate gated Cleave variant
+        run: |
+          python3 Shrine/tools/patch_cleave_gate.py Cleave
+          dotnet build Cleave/Cleave.csproj -c Release --nologo
+
+      - name: Compile SHRINE dependent module
+        run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
+
+      - name: Package separate experimental mods
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          from zipfile import ZipFile,ZIP_DEFLATED
+          root=Path('build')
+          root.mkdir(exist_ok=True)
+          cdir=root/'Cleave'
+          cdir.mkdir()
+          for sub in ['Spells','Items','Effects','Sounds','Icons']:
+              if (Path('Cleave')/sub).is_dir():
+                  shutil.copytree(Path('Cleave')/sub,cdir/sub)
+          shutil.copy2('Cleave/manifest.json', cdir/'manifest.json')
+          shutil.copy2('Cleave/bin/Release/CleaveNomad.dll',cdir/'CleaveNomad.dll')
+          sdir=root/'Shrine'
+          shutil.copytree('Shrine/mod/Shrine',sdir)
+          shutil.copy2('Shrine/src/bin/Release/ShrineNomad.dll',sdir/'ShrineNomad.dll')
+          for d in [cdir,sdir]:
+              path=root/(d.name+'-SHRINE-UNVERIFIED.zip')
+              with ZipFile(path,'w',ZIP_DEFLATED) as z:
+                  for p in d.rglob('*'):
+                      if p.is_file(): z.write(p,p.relative_to(root))
+              print('PACKAGED',path,path.stat().st_size)
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0822-StrongDismantle-CleaveWheel-COMPILED-QUEST-UNTESTED
+          path: build/*-SHRINE-UNVERIFIED.zip
+          if-no-files-found: error
