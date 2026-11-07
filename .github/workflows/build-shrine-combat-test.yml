@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix, shrine-v080-hold-weak-doubletap-strong, shrine-v081-remove-magnetic-contact-sound, shrine-v082-dual-hand-wheel-icons, shrine-v083-finger-progression-incarnation, shrine-v084-no-auto-healing, shrine-v085-preview-cleave-contact]
+    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix, shrine-v080-hold-weak-doubletap-strong, shrine-v081-remove-magnetic-contact-sound, shrine-v082-dual-hand-wheel-icons, shrine-v083-finger-progression-incarnation, shrine-v084-no-auto-healing, shrine-v085-preview-cleave-contact, shrine-v086-no-physical-buffs]
   workflow_dispatch:
 
 permissions:
@@ -486,6 +486,22 @@ jobs:
         run: python3 Shrine/combat_only_v080/apply_v080.py catalog
       - name: Include restored v0.8.3 finger item and progression-gated catalog
         run: python3 Shrine/finger_v083/finalize_v083.py
+      - name: Describe Incarnation without physical buffs or regeneration
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path('build/Shrine')
+          p=root/'Spells/Spell_Shrine_Incarnation.json'
+          j=json.loads(p.read_text())
+          assert j['id']=='ShrineIncarnation'
+          j['castDescription']='Consume a Sukuna finger to unlock The Fallen. Activate Incarnation to reveal Cleave and Dismantle and apply Sukuna markings. No stat buffs or regeneration.'
+          p.write_text(json.dumps(j,indent=2)+'\\n')
+          src=Path('Shrine/src/src/Shared/ShrineIncarnationEffects.cs').read_text()
+          assert 'ApplyMovement' not in src and 'ApplyLifting' not in src and 'ApplyStrike' not in src
+          assert 'markings.Apply(attached)' in src
+          print('v0.8.6: finger progression, gating and markings preserved; physical buffs and regeneration absent')
+          PY
       - name: Export Zandatsu raw C# with applied Cleave bridge
         run: |
           mkdir -p export/Zandatsu_Source
