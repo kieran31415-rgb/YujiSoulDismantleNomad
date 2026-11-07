@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.23 unified Fallen (Quest test)
+name: Compile SHRINE v0.8.24 cleaned Fallen
 on:
   push:
-    branches: [shrine-v0823-unified-fallen-modern]
+    branches: [shrine-v0824-in-game-marking-cleanup]
   pull_request:
     branches: [shrine-v089-cleave-dual-wheel]
   workflow_dispatch:
@@ -39,6 +39,8 @@ jobs:
               if actual!=want: raise SystemExit('Source hash mismatch '+name+' '+actual)
           print('VERIFIED exact modern game source + new integrated Fallen markings')
           PY
+      - name: Apply guarded v0.8.24 marking cleanup
+        run: python3 Shrine/patch_markings_v0824.py
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
@@ -89,6 +91,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0823-Unified-ONE-DLL-Compiled-Quest-UNTESTED
+          name: SHRINE-v0824-Cleaned-ONE-DLL-Compiled-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
