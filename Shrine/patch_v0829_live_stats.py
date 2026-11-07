@@ -134,6 +134,7 @@ namespace ShrineNomad
             player = creature;
             hand = ragdollHand;
             if (hand) hand.OnPunchStartEvent += OnPunch;
+            enabled = true;
         }
 
         internal void Disable()
