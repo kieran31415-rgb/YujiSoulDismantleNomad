@@ -28,7 +28,7 @@ jobs:
           src=Path('Shrine/src/src')
           expected={
             'Shared/ShrineAbilityGate.cs':'2118bfd31e070f67b34dc4d6effe06ce590f11d7074ea2d5ad72b87aff974380',
-            'Shared/ShrineFallenMarkings.cs':'4af799659b6a662feabc03af7134676c7c2b7e18f7f753dfd69e17dbee40655d',
+            'Shared/ShrineFallenMarkings.cs':'b5517f91399e4ebfd224008b24c5a2cf01809fc10877ea45454fd7452d8f1d2c',
             'Shared/ShrineRuntime.cs':'fb35f0804e049355ae749a8502ad9acd1bfe9875a170918d07c663c24d724a46',
             'Dismantle/Combat/ShrineDismantleSpell.cs':'25e4f168cd2bc2504ca7b43fdb3084c5d32cc9233cf0fd7504b47dd001e884c4',
             'Cleave/Effects/CleaveV1Cosmetics.cs':'cdda0edb021eb779c51396ea9998928719b1459dbb44b6ecf9c55532669f6ad1'
