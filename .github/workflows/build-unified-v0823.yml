@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.26 Cleave + Eye Safety
+name: Compile SHRINE v0.8.27 Hand-Relative Strong Dismantle
 on:
   push:
-    branches: [shrine-v0826-cleave-eye-occlusion]
+    branches: [shrine-v0827-hand-relative-strong-dismantle]
   pull_request:
-    branches: [shrine-v0824-in-game-marking-cleanup]
+    branches: [shrine-v0826-cleave-eye-occlusion]
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,6 +43,8 @@ jobs:
         run: python3 Shrine/patch_markings_v0824.py
       - name: Apply guarded v0.8.26 runtime corrections
         run: python3 Shrine/patch_v0826_regressions.py
+      - name: Restrict Strong Dismantle to fast controller-hand swings
+        run: python3 Shrine/patch_v0827_hand_only.py
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
@@ -93,6 +95,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0826-Cleave-Eye-Safety-ONE-DLL-Quest-UNTESTED
+          name: SHRINE-v0827-Hand-Only-Strong-Dismantle-ONE-DLL-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
