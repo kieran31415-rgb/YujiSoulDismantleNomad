@@ -2,6 +2,8 @@ name: Guarded v0.8.22 regression fixes compile
 on:
   push:
     branches: [shrine-v0822-swing-wheel-regression-repair]
+  pull_request:
+    branches: [shrine-v089-cleave-dual-wheel]
   workflow_dispatch:
 
 permissions:
