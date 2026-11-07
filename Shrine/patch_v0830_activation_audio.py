@@ -171,7 +171,7 @@ print("Fallen activation rising-edge hook, one-shot PCM16 WAV player.")
 # the legacy combat project did not need it, so add the compile reference.
 project=Path("Shrine/src/Shrine.csproj")
 xml=project.read_text()
-assert xml.count("</Project>")==1 and 'UnityEngine.AudioModule' not in xml
+assert xml.count("</Project>")==1, "Unexpected project XML layout"
 reference='''  <ItemGroup>
     <Reference Include="UnityEngine.AudioModule">
       <HintPath>../../Zandatsu/references/UnityEngine.AudioModule.dll</HintPath>
@@ -179,4 +179,5 @@ reference='''  <ItemGroup>
     </Reference>
   </ItemGroup>
 '''
-project.write_text(xml.replace("</Project>",reference+"</Project>"))
+if '<Reference Include="UnityEngine.AudioModule">' not in xml:
+    project.write_text(xml.replace("</Project>",reference+"</Project>"))
