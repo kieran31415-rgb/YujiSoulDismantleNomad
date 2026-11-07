@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.24 cleaned Fallen
+name: Compile SHRINE v0.8.26 Cleave + Eye Safety
 on:
   push:
-    branches: [shrine-v0824-in-game-marking-cleanup]
+    branches: [shrine-v0826-cleave-eye-occlusion]
   pull_request:
-    branches: [shrine-v0823-unified-fallen-modern]
+    branches: [shrine-v0824-in-game-marking-cleanup]
   workflow_dispatch:
 permissions:
   contents: read
@@ -41,6 +41,8 @@ jobs:
           PY
       - name: Apply guarded v0.8.24 marking cleanup
         run: python3 Shrine/patch_markings_v0824.py
+      - name: Apply guarded v0.8.26 runtime corrections
+        run: python3 Shrine/patch_v0826_regressions.py
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
@@ -91,6 +93,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0824-Cleaned-ONE-DLL-Compiled-Quest-UNTESTED
+          name: SHRINE-v0826-Cleave-Eye-Safety-ONE-DLL-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
