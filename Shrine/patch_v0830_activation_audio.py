@@ -32,41 +32,94 @@ p.write_text(s)
 
 (root/"Shared/ShrineFallenActivationAudio.cs").write_text(r'''using System;
 using System.IO;
+using System.Reflection;
 using UnityEngine;
 using ThunderRoad;
 
 namespace ShrineNomad
 {
-    /// <summary>
-    /// One-shot local audio on Fallen activation. Silence on deactivation.
-    /// Loads a PCM16 WAV exported from the user's first activation video.
-    /// Does not play looping music or alter spell sound effects.
-    /// </summary>
+    // AudioEngine types are deliberately resolved at runtime: the supplied
+    // PC 1.3.2 compile reference pack lacks UnityEngine.AudioModule.dll.
     internal sealed class ShrineFallenActivationAudio
     {
         private const string Filename = "fallen_activation.wav";
-        private AudioClip clip;
-        private AudioSource source;
+        private UnityEngine.Object clip;
+        private Component source;
         private Creature owner;
         private bool attemptedLoad;
+
+        internal void Play(Creature player)
+        {
+            if (!player) return;
+            if (!attemptedLoad)
+            {
+                attemptedLoad = true;
+                try
+                {
+                    string path = FindAudioFile();
+                    if (path != null) clip = LoadPcm16Wav(path);
+                    else Debug.LogWarning("[SHRINE] No Fallen activation WAV installed");
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning("[SHRINE] Could not decode Fallen activation WAV: " + ex.Message);
+                }
+            }
+            if (!clip) return;
+            try
+            {
+                if (!source || owner != player)
+                {
+                    if (source) UnityEngine.Object.Destroy(source);
+                    owner = player;
+                    Type sourceType = Type.GetType("UnityEngine.AudioSource, UnityEngine.AudioModule");
+                    if (sourceType == null) throw new InvalidOperationException("AudioSource unavailable");
+                    source = player.gameObject.AddComponent(sourceType);
+                    SetProperty(source, "playOnAwake", false);
+                    SetProperty(source, "loop", false);
+                    SetProperty(source, "spatialBlend", 0f);
+                    SetProperty(source, "volume", 1f);
+                }
+                source.GetType().GetMethod("Stop", Type.EmptyTypes).Invoke(source, null);
+                SetProperty(source, "clip", clip);
+                source.GetType().GetMethod("Play", Type.EmptyTypes).Invoke(source, null);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[SHRINE] Fallen audio playback failed: " + ex.Message);
+            }
+        }
+
+        internal void Reset()
+        {
+            if (source)
+            {
+                try { source.GetType().GetMethod("Stop", Type.EmptyTypes).Invoke(source, null); }
+                catch (Exception) { }
+                UnityEngine.Object.Destroy(source);
+            }
+            source = null;
+            owner = null;
+        }
+
+        private static void SetProperty(object instance, string property, object value)
+        {
+            var prop = instance.GetType().GetProperty(property, BindingFlags.Public | BindingFlags.Instance);
+            if (prop == null) throw new MissingMemberException(property);
+            prop.SetValue(instance, value, null);
+        }
 
         private static string FindAudioFile()
         {
             string persistent = Application.persistentDataPath;
-            string[] paths =
-            {
+            string[] paths = {
                 Path.Combine(persistent, "Mods", "ShrineCombatTest", "Assets", "FallenAudio", Filename),
-                Path.Combine(persistent, "Mods", "ShrineCombatTest", Filename),
                 Path.Combine(persistent, "Mods", "SHRINE", "Assets", "FallenAudio", Filename)
             };
-            foreach (string path in paths)
-                if (File.Exists(path)) return path;
-            // Some Nomad releases place mod folders under a different
-            // persistent subdirectory. One scan, never per-frame.
+            foreach (string p in paths) if (File.Exists(p)) return p;
             try
             {
-                foreach (string folder in Directory.GetDirectories(persistent, "ShrineCombatTest",
-                    SearchOption.AllDirectories))
+                foreach (string folder in Directory.GetDirectories(persistent, "ShrineCombatTest", SearchOption.AllDirectories))
                 {
                     string path = Path.Combine(folder, "Assets", "FallenAudio", Filename);
                     if (File.Exists(path)) return path;
@@ -76,108 +129,61 @@ namespace ShrineNomad
             return null;
         }
 
-        internal void Play(Creature creature)
-        {
-            if (!creature) return;
-            if (clip == null && !attemptedLoad)
-            {
-                attemptedLoad = true;
-                string path = FindAudioFile();
-                if (path != null) clip = LoadPcm16Wav(path);
-                else Debug.LogWarning("[SHRINE] Fallen activation WAV missing; no sound played.");
-            }
-            if (clip == null) return;
-            if (!source || owner != creature)
-            {
-                if (source) UnityEngine.Object.Destroy(source);
-                owner = creature;
-                source = creature.gameObject.AddComponent<AudioSource>();
-                source.playOnAwake = false;
-                source.loop = false;
-                source.spatialBlend = 0f;  // personal UI-like activation impact
-                source.volume = 1f;
-            }
-            source.Stop();
-            source.clip = clip;
-            source.Play();
-        }
-
-        internal void Reset()
-        {
-            if (source)
-            {
-                source.Stop();
-                UnityEngine.Object.Destroy(source);
-            }
-            source = null;
-            owner = null;
-            // Retain the decoded clip on character changes; it is immutable.
-        }
-
-        private static AudioClip LoadPcm16Wav(string filename)
+        private static UnityEngine.Object LoadPcm16Wav(string filename)
         {
             byte[] data = File.ReadAllBytes(filename);
-            if (data.Length < 44 || ReadFourCC(data, 0) != "RIFF" ||
-                ReadFourCC(data, 8) != "WAVE")
-                throw new InvalidDataException("Not a valid RIFF WAV: " + filename);
-            int channelCount = 0, frequency = 0, bitsPerSample = 0, pcmFormat = 0;
-            int dataOffset = -1, dataSize = 0;
-            int pos = 12;
-            while (pos + 8 <= data.Length)
+            if (data.Length < 44 || FourCC(data, 0) != "RIFF" || FourCC(data, 8) != "WAVE")
+                throw new InvalidDataException("Not RIFF PCM WAV");
+            int channels = 0, rate = 0, fmt = 0, bits = 0, offset = -1, size = 0;
+            int cursor = 12;
+            while (cursor + 8 <= data.Length)
             {
-                string chunk = ReadFourCC(data, pos);
-                int length = BitConverter.ToInt32(data, pos + 4);
-                if (length < 0 || pos + 8L + length > data.Length)
-                    throw new InvalidDataException("Invalid WAV chunk");
-                if (chunk == "fmt " && length >= 16)
+                int n = BitConverter.ToInt32(data, cursor + 4);
+                if (n < 0 || cursor + 8L + n > data.Length)
+                    throw new InvalidDataException("Bad WAV chunk");
+                string chunk = FourCC(data, cursor);
+                if (chunk == "fmt " && n >= 16)
                 {
-                    pcmFormat = BitConverter.ToUInt16(data, pos + 8);
-                    channelCount = BitConverter.ToUInt16(data, pos + 10);
-                    frequency = BitConverter.ToInt32(data, pos + 12);
-                    bitsPerSample = BitConverter.ToUInt16(data, pos + 22);
+                    fmt = BitConverter.ToUInt16(data, cursor + 8);
+                    channels = BitConverter.ToUInt16(data, cursor + 10);
+                    rate = BitConverter.ToInt32(data, cursor + 12);
+                    bits = BitConverter.ToUInt16(data, cursor + 22);
                 }
                 else if (chunk == "data")
                 {
-                    dataOffset = pos + 8;
-                    dataSize = length;
+                    offset = cursor + 8;
+                    size = n;
                 }
-                pos += 8 + length + (length & 1);
+                cursor += 8 + n + (n & 1);
             }
-            if (pcmFormat != 1 || bitsPerSample != 16 ||
-                channelCount < 1 || channelCount > 2 ||
-                frequency < 8000 || frequency > 96000 ||
-                dataOffset < 0 || dataSize < channelCount * 2)
+            if (fmt != 1 || bits != 16 || channels < 1 || channels > 2 ||
+                rate < 8000 || rate > 96000 || offset < 0 || size < channels * 2)
                 throw new InvalidDataException("Expected mono/stereo signed PCM16 WAV");
-            int frames = dataSize / (channelCount * 2);
-            float[] samples = new float[frames * channelCount];
+            int frames = size / (channels * 2);
+            float[] samples = new float[frames * channels];
             for (int i = 0; i < samples.Length; i++)
-                samples[i] = BitConverter.ToInt16(data, dataOffset + i * 2) / 32768f;
-            AudioClip audio = AudioClip.Create("SHRINE_Fallen_Activation", frames,
-                channelCount, frequency, false);
-            audio.SetData(samples, 0);
-            return audio;
+                samples[i] = BitConverter.ToInt16(data, offset + 2 * i) / 32768f;
+
+            Type audioClipType = Type.GetType("UnityEngine.AudioClip, UnityEngine.AudioModule");
+            if (audioClipType == null) throw new InvalidOperationException("AudioClip unavailable");
+            MethodInfo create = audioClipType.GetMethod("Create",
+                new [] { typeof(string), typeof(int), typeof(int), typeof(int), typeof(bool) });
+            if (create == null) throw new MissingMethodException("AudioClip.Create");
+            object clip = create.Invoke(null,
+                new object[] {"SHRINE_Fallen_Activation", frames, channels, rate, false});
+            MethodInfo setData = audioClipType.GetMethod("SetData",
+                new [] { typeof(float[]), typeof(int) });
+            if (setData == null || !(bool)setData.Invoke(clip,new object[] {samples, 0}))
+                throw new InvalidOperationException("AudioClip.SetData failed");
+            return (UnityEngine.Object)clip;
         }
 
-        private static string ReadFourCC(byte[] data, int offset)
+        private static string FourCC(byte[] data, int index)
         {
-            return System.Text.Encoding.ASCII.GetString(data, offset, 4);
+            return System.Text.Encoding.ASCII.GetString(data, index, 4);
         }
     }
-}
-''')
+}''')
+
 print("Fallen activation rising-edge hook, one-shot PCM16 WAV player.")
 
-# The game reference package includes UnityEngine.AudioModule.dll, but
-# the legacy combat project did not need it, so add the compile reference.
-project=Path("Shrine/src/Shrine.csproj")
-xml=project.read_text()
-assert xml.count("</Project>")==1, "Unexpected project XML layout"
-reference='''  <ItemGroup>
-    <Reference Include="UnityEngine.AudioModule">
-      <HintPath>../../Zandatsu/references/UnityEngine.AudioModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-  </ItemGroup>
-'''
-if '<Reference Include="UnityEngine.AudioModule">' not in xml:
-    project.write_text(xml.replace("</Project>",reference+"</Project>"))
