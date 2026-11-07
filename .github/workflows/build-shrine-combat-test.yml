@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix, shrine-v080-hold-weak-doubletap-strong, shrine-v081-remove-magnetic-contact-sound, shrine-v082-dual-hand-wheel-icons, shrine-v083-finger-progression-incarnation, shrine-v084-no-auto-healing, shrine-v085-preview-cleave-contact, shrine-v087-fallen-only-no-fingers, shrine-v088-safe-cleanup]
+    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix, shrine-v080-hold-weak-doubletap-strong, shrine-v081-remove-magnetic-contact-sound, shrine-v082-dual-hand-wheel-icons, shrine-v083-finger-progression-incarnation, shrine-v084-no-auto-healing, shrine-v085-preview-cleave-contact, shrine-v087-fallen-only-no-fingers, shrine-v088-safe-cleanup, shrine-v089-cleave-dual-wheel]
   workflow_dispatch:
 
 permissions:
@@ -274,6 +274,8 @@ jobs:
         run: python3 Shrine/v085/patch_held_cleave.py
       - name: Apply guarded v0.8.8 icon/preview cleanup and invariants
         run: python3 Shrine/v088/patch_safe_cleanup.py
+      - name: Enable second Cleave wheel overlay (v0.8.9)
+        run: python3 Shrine/v089/patch_dual_cleave_wheel.py
       - name: Build SHRINE
         run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
       - name: Stage compiled DLLs only (game assets are supplied separately)
