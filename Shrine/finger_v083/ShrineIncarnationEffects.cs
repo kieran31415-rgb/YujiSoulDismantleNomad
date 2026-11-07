@@ -14,8 +14,8 @@ namespace ShrineNomad
         private readonly ShrineMarkings markings = new ShrineMarkings();
         private readonly Dictionary<Rigidbody,float> grabbedMass = new Dictionary<Rigidbody,float>();
         private readonly Dictionary<string,ScaledValue> scalarBuffs = new Dictionary<string,ScaledValue>();
-        private float nextScan, nextHeal;
-        private bool warnedHealth, warnedSpeed, warnedStrike;
+        private float nextScan;
+        private bool warnedSpeed, warnedStrike;
         private sealed class ScaledValue {
             internal object owner;
             internal MemberInfo member;
@@ -29,7 +29,7 @@ namespace ShrineNomad
             if (current != attached) {
                 Undo();
                 attached=current;
-                nextScan=nextHeal=0f;
+                nextScan=0f;
             }
             bool active = attached && ShrineRuntime.IsActive && ShrineRuntime.FingerCount > 0;
             if (!active) { Undo(); return; }
@@ -39,10 +39,6 @@ namespace ShrineNomad
                 ApplyMovement();
                 ApplyStrike();
                 ApplyLifting();
-            }
-            if (Time.unscaledTime >= nextHeal) {
-                nextHeal=Time.unscaledTime+0.06f;
-                HealWounds();
             }
         }
 
@@ -109,33 +105,6 @@ namespace ShrineNomad
                 }
             }
             foreach(var body in expired) grabbedMass.Remove(body);
-        }
-
-        private void HealWounds()
-        {
-            // Regenerate health only while below maximum. Using Creature.Heal
-            // where available avoids overriding the game's health bookkeeping.
-            object h=Read(attached,"currentHealth");
-            object m=Read(attached,"maxHealth");
-            if (!(h is float) || !(m is float)) {
-                if(!warnedHealth) {
-                    warnedHealth=true;
-                    Debug.LogWarning("[SHRINE FINGERS] Creature health members unavailable; regen not bound");
-                }
-                return;
-            }
-            float health=(float)h,max=(float)m;
-            if (health>=max || max<=0f) return;
-            float amount=Mathf.Min(max-health,max/Mathf.Max(1.5f,ShrineRuntime.RegenerationSeconds)*0.06f);
-            const BindingFlags flags=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance;
-            MethodInfo heal=attached.GetType().GetMethod("Heal",flags,null,new[]{typeof(float)},null);
-            if (heal!=null) {
-                try { heal.Invoke(attached,new object[]{amount}); }
-                catch(Exception e) { if(!warnedHealth) { warnedHealth=true;Debug.LogWarning("[SHRINE FINGERS] Heal invocation: "+e.Message); } }
-            } else if(!warnedHealth) {
-                warnedHealth=true;
-                Debug.LogWarning("[SHRINE FINGERS] Creature.Heal(float) missing; regeneration not bound");
-            }
         }
 
         private bool ApplyScalar(string key,object owner,string[] names,float multiplier)
