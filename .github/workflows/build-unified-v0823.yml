@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.29 Live Speed and Punch Knockback
+name: Compile SHRINE v0.8.30 Fallen Activation Sound Hook
 on:
   push:
-    branches: [shrine-v0829-live-speed-punch-impulse]
+    branches: [shrine-v0830-fallen-activation-sound]
   pull_request:
-    branches: [shrine-v0828-fallen-20finger-stats]
+    branches: [shrine-v0829-live-speed-punch-impulse]
   workflow_dispatch:
 permissions:
   contents: read
@@ -49,6 +49,8 @@ jobs:
         run: python3 Shrine/patch_v0828_fallen_stats.py
       - name: Bind live Fallen movement and physical punch knockback
         run: python3 Shrine/patch_v0829_live_stats.py
+      - name: Add one-shot Fallen activation audio hook
+        run: python3 Shrine/patch_v0830_activation_audio.py
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
@@ -99,6 +101,38 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0829-Fallen-Live-Speed-Physical-Knockback-Quest-UNTESTED
+          name: SHRINE-v0830-Activation-Audio-Hook-DLL-NO-AUDIO-Quest-UNTESTED
           path: dist/ShrineNomad.dll
+          if-no-files-found: error
+
+      - name: Convert user-selected first video to one-shot PCM audio overlay
+        if: hashFiles('Shrine/audio/1000019272.mp4') != ''
+        run: |
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          mkdir -p overlay/ShrineCombatTest/Assets/FallenAudio
+          cp dist/ShrineNomad.dll overlay/ShrineCombatTest/ShrineNomad.dll
+          ffmpeg -hide_banner -loglevel error -y -i Shrine/audio/1000019272.mp4 -vn -ac 1 -ar 32000 -c:a pcm_s16le overlay/ShrineCombatTest/Assets/FallenAudio/fallen_activation.wav
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          root=Path("overlay")
+          sound=root/"ShrineCombatTest/Assets/FallenAudio/fallen_activation.wav"
+          data=sound.read_bytes()
+          assert len(data)>128 and data[:4]==b'RIFF' and data[8:12]==b'WAVE'
+          (root/"INSTALL.txt").write_text(
+              "SHRINE v0.8.30 SOUND OVERLAY (not standalone).\\n"
+              "Back up Mods/ShrineCombatTest. Merge the ShrineCombatTest folder"
+              " from this archive over the existing v0.8.29 mod folder.\\n"
+              "The audio plays once whenever Fallen activates; no deactivation sound.\\n")
+          out=Path("SHRINE-v0830-Activation-Audio-OVERLAY.zip")
+          with ZipFile(out,"w",ZIP_DEFLATED) as z:
+              for file in root.rglob("*"):
+                  if file.is_file(): z.write(file,file.relative_to(root))
+          print(out, out.stat().st_size, "bytes")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('Shrine/audio/1000019272.mp4') != ''
+        with:
+          name: SHRINE-v0830-Activation-Audio-OVERLAY-Quest-UNTESTED
+          path: SHRINE-v0830-Activation-Audio-OVERLAY.zip
           if-no-files-found: error
