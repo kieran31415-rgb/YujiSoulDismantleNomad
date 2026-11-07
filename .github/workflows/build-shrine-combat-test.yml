@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix, shrine-v080-hold-weak-doubletap-strong, shrine-v081-remove-magnetic-contact-sound, shrine-v082-dual-hand-wheel-icons, shrine-v083-finger-progression-incarnation]
+    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix, shrine-v080-hold-weak-doubletap-strong, shrine-v081-remove-magnetic-contact-sound, shrine-v082-dual-hand-wheel-icons, shrine-v083-finger-progression-incarnation, shrine-v084-no-auto-healing]
   workflow_dispatch:
 
 permissions:
