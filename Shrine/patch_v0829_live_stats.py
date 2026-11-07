@@ -14,8 +14,8 @@ change('Dismantle/Combat/ShrineDismantleSpell.cs',
        'private const float StrongSwingTravel = 0.085f;')
 # World hand movement gate cannot be higher than requested threshold.
 change('Dismantle/Combat/ShrineDismantleSpell.cs',
-       'bool coherentHandSwing = physicalSpeed >= 1.15f &&',
-       'bool coherentHandSwing = physicalSpeed >= 0.90f &&')
+       'bool coherentHandSwing=physicalSpeed>=1.15f &&',
+       'bool coherentHandSwing=physicalSpeed>=0.90f &&')
 
 # Changing CreatureData alone (v0.8.28) does not refresh the live locomotion.
 change('Shared/ShrineFallenStats.cs',
