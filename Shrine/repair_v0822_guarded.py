@@ -2,7 +2,7 @@
 """Build-time patch with hash guard: abort rather than silently compiling a different SHRINE baseline."""
 from pathlib import Path
 import hashlib
-base = Path("Shrine/src/src")
+base = Path("Shrine/src")
 checks={
 "Dismantle/Combat/ShrineDismantleSpell.cs":"b64c84cc5c036efbe4eb86f93c86d33103eeba19177261dbe3093a055bbe360c",
 "Cleave/Effects/CleaveV1Cosmetics.cs":"de6f35b59664e3d6965cdd68652f3c05897e856e4cc71f46de559273ae02182d",
