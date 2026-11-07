@@ -166,3 +166,17 @@ namespace ShrineNomad
 }
 ''')
 print("Fallen activation rising-edge hook, one-shot PCM16 WAV player.")
+
+# The game reference package includes UnityEngine.AudioModule.dll, but
+# the legacy combat project did not need it, so add the compile reference.
+project=Path("Shrine/src/Shrine.csproj")
+xml=project.read_text()
+assert xml.count("</Project>")==1 and 'UnityEngine.AudioModule' not in xml
+reference='''  <ItemGroup>
+    <Reference Include="UnityEngine.AudioModule">
+      <HintPath>../../Zandatsu/references/UnityEngine.AudioModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+'''
+project.write_text(xml.replace("</Project>",reference+"</Project>"))
