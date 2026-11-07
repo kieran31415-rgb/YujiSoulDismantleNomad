@@ -1,7 +1,7 @@
 name: Compile standalone Cleave + Dismantle combat test
 on:
   push:
-    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix, shrine-v080-hold-weak-doubletap-strong, shrine-v081-remove-magnetic-contact-sound, shrine-v082-dual-hand-wheel-icons, shrine-v083-finger-progression-incarnation, shrine-v084-no-auto-healing, shrine-v085-preview-cleave-contact]
+    branches: [shrine-combat-v5-gesture-controls, shrine-incarnation-unlock-test, shrine-v07-finger-consumption-test, shrine-v071-character-finger-saves, shrine-v072-dismantle-aim-barrage, shrine-v073-finger-eating-repair, shrine-v074-combat-only-test, shrine-v075-held-cleave-repeat, shrine-v076-dismantle-preview-outline, shrine-v077-weak-cleave-audio-cadence, shrine-v078-fallen-gated-clean, shrine-v079-icons-audio-fix, shrine-v080-hold-weak-doubletap-strong, shrine-v081-remove-magnetic-contact-sound, shrine-v082-dual-hand-wheel-icons, shrine-v083-finger-progression-incarnation, shrine-v084-no-auto-healing, shrine-v085-preview-cleave-contact, shrine-v087-fallen-only-no-fingers]
   workflow_dispatch:
 
 permissions:
@@ -260,13 +260,14 @@ jobs:
         run: python3 Shrine/combat_only_v081/apply_v081.py
       - name: Apply dual-hand wheel icons v0.8.2
         run: python3 Shrine/combat_only_v082/apply_v082.py
-      - name: Restore v0.8.3 finger progression and Incarnation effects
+      - name: Preserve Fallen-only gate without any finger or stat effects
         run: |
-          cp Shrine/finger_v083/ShrineIncarnationEffects.cs Shrine/src/src/Shared/
-          cp Shrine/patches/ShrineMarkings.cs Shrine/src/src/Shared/
-          python3 Shrine/finger_v083/apply_v083.py source
-          test -f Shrine/src/src/Shared/ShrineFingerEdible.cs
-          grep -q 'SHRINE.v071.CharacterFingers' Shrine/src/src/Shared/ShrineRuntime.cs
+          test -f Shrine/src/src/Shared/ShrineAbilityGate.cs
+          test ! -f Shrine/src/src/Shared/ShrineFingerEdible.cs
+          test ! -f Shrine/src/src/Shared/ShrineFingerVisual.cs
+          test ! -f Shrine/src/src/Shared/ShrineIncarnationEffects.cs
+          ! grep -q 'CharacterFingers' Shrine/src/src/Shared/ShrineRuntime.cs
+          grep -q 'IsActive = !IsActive' Shrine/src/src/Shared/ShrineRuntime.cs
       - name: Apply v0.8.5 darker extended Dismantle preview
         run: python3 Shrine/v085/patch_preview.py
       - name: Restore held-sweep Zandatsu mesh Cleave
@@ -484,8 +485,21 @@ jobs:
           PY
       - name: Finalize v0.8.0 Cleave gesture catalog
         run: python3 Shrine/combat_only_v080/apply_v080.py catalog
-      - name: Include restored v0.8.3 finger item and progression-gated catalog
-        run: python3 Shrine/finger_v083/finalize_v083.py
+      - name: Verify Fallen-only catalog without fingers or buffs
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path('build/Shrine')
+          assert not list((root/'Items').glob('*Finger*'))
+          spells={json.loads(p.read_text())['id']:json.loads(p.read_text()) for p in (root/'Spells').glob('*.json')}
+          assert set(spells)=={'ShrineIncarnation','CleaveNomad','ShrineDismantle'}
+          assert spells['ShrineIncarnation']['isDefaultSkill'] is True
+          assert not spells['CleaveNomad']['isDefaultSkill']
+          assert not spells['ShrineDismantle']['isDefaultSkill']
+          assert not Path('Shrine/src/src/Shared/ShrineIncarnationEffects.cs').exists()
+          print('v0.8.7: Fallen-only, no finger systems, no regeneration or stat buffs')
+          PY
       - name: Export Zandatsu raw C# with applied Cleave bridge
         run: |
           mkdir -p export/Zandatsu_Source
