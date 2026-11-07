@@ -1,0 +1,59 @@
+name: Compile SHRINE Fallen markings bridge (experimental)
+on:
+  push:
+    branches:
+      - shrine-fallen-markings-v0821-bridge
+  pull_request:
+    branches:
+      - shrine-v089-cleave-dual-wheel
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Decode separate bridge source
+        shell: bash
+        run: |
+          mkdir -p Shrine/FallenBridge/work
+          base64 -d Shrine/FallenBridge/bridge_payload.b64 | tar xzf - -C Shrine/FallenBridge/work
+          test -s Shrine/FallenBridge/work/ShrineFallenMarkings.csproj
+          test -s Shrine/FallenBridge/work/ShrineFallenMarkingsBridge.cs
+      - name: Download user-supplied PC 1.3.2 references (compile only)
+        shell: bash
+        run: |
+          python3 -m pip install --quiet gdown
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import gdown
+          archive = 'pc-reference-package.zip'
+          result = gdown.download(id='1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x', output=archive, quiet=False)
+          if not result: raise RuntimeError('Reference archive download failed')
+          required=['ThunderRoad.dll','UnityEngine.dll','UnityEngine.CoreModule.dll','UnityEngine.ImageConversionModule.dll']
+          dest=Path('Shrine/FallenBridge/work/references')
+          dest.mkdir(parents=True,exist_ok=True)
+          with ZipFile(archive) as z:
+              for name in required:
+                  matches=[x for x in z.namelist() if x.replace('\\','/').endswith('/references/'+name)]
+                  if len(matches)!=1: raise RuntimeError('Missing/ambiguous reference '+name)
+                  (dest/name).write_bytes(z.read(matches[0]))
+                  print(name,(dest/name).stat().st_size)
+          PY
+      - name: Compile separate bridge DLL
+        run: dotnet build Shrine/FallenBridge/work/ShrineFallenMarkings.csproj -c Release --nologo -v minimal
+      - name: Collect compiled DLL
+        run: |
+          mkdir -p dist
+          cp Shrine/FallenBridge/work/bin/Release/ShrineFallenMarkings.dll dist/ShrineFallenMarkings.dll
+          test -s dist/ShrineFallenMarkings.dll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-FallenMarkings-v0821-Bridge-DLL-Quest-UNTESTED
+          path: dist/ShrineFallenMarkings.dll
+          if-no-files-found: error
