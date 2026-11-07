@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.27 Hand-Relative Strong Dismantle
+name: Compile SHRINE v0.8.28 Fallen 20 Finger Stats
 on:
   push:
-    branches: [shrine-v0827-hand-relative-strong-dismantle]
+    branches: [shrine-v0828-fallen-20finger-stats]
   pull_request:
-    branches: [shrine-v0826-cleave-eye-occlusion]
+    branches: [shrine-v0827-hand-relative-strong-dismantle]
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,6 +45,8 @@ jobs:
         run: python3 Shrine/patch_v0826_regressions.py
       - name: Restrict Strong Dismantle to fast controller-hand swings
         run: python3 Shrine/patch_v0827_hand_only.py
+      - name: Add Fallen 20-finger player physics and movement modifiers
+        run: python3 Shrine/patch_v0828_fallen_stats.py
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
@@ -95,6 +97,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0827-Hand-Only-Strong-Dismantle-ONE-DLL-Quest-UNTESTED
+          name: SHRINE-v0828-Fallen-20-Finger-Stats-ONE-DLL-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
