@@ -267,8 +267,10 @@ jobs:
           python3 Shrine/finger_v083/apply_v083.py source
           test -f Shrine/src/src/Shared/ShrineFingerEdible.cs
           grep -q 'SHRINE.v071.CharacterFingers' Shrine/src/src/Shared/ShrineRuntime.cs
-      - name: Inspect held Cleave contact path
-        run: python3 Shrine/v085/diagnose.py
+      - name: Apply v0.8.5 darker extended Dismantle preview
+        run: python3 Shrine/v085/patch_preview.py
+      - name: Restore held-sweep Zandatsu mesh Cleave
+        run: python3 Shrine/v085/patch_held_cleave.py
       - name: Build SHRINE
         run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo
       - name: Stage compiled DLLs only (game assets are supplied separately)
