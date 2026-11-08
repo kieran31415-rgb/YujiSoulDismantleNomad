@@ -186,6 +186,169 @@ namespace ShrineNomad
         }
     }
 
+
+    /// <summary>A limited pool of floating black slash markings which appear
+    /// ONLY while Malevolent Shrine is active. Does not alter Weak Dismantle.</summary>
+    internal sealed class ShrineDomainAirCuts : MonoBehaviour
+    {
+        private const int PoolSize=48;
+        private readonly LineRenderer[] lines=new LineRenderer[PoolSize];
+        private readonly float[] ends=new float[PoolSize];
+        private readonly float[] starts=new float[PoolSize];
+        private Material ink;
+        private int cursor;
+        private float nextSpawn;
+        private Vector3 origin;
+        private float radius;
+        internal void Begin(Vector3 at,float extent)
+        {
+            origin=at;radius=extent;
+            Shader shader=Shader.Find("Sprites/Default");
+            if (!shader) shader=Shader.Find("Universal Render Pipeline/Unlit");
+            if (!shader)
+            {
+                Debug.LogWarning("[SHRINE] Domain airborne lines: missing Quest shader");
+                enabled=false;return;
+            }
+            ink=new Material(shader);
+            ink.name="SHRINE Domain Floating Slash Ink";
+            ink.color=new Color(.018f,.01f,.025f,.92f);
+            for(int i=0;i<PoolSize;i++)
+            {
+                GameObject go=new GameObject("Domain air cut "+i);
+                go.transform.SetParent(transform,false);
+                LineRenderer line=go.AddComponent<LineRenderer>();
+                line.sharedMaterial=ink;
+                line.useWorldSpace=true;
+                line.startWidth=0.015f;line.endWidth=0.002f;
+                line.positionCount=2;
+                line.enabled=false;
+                lines[i]=line;
+            }
+        }
+        private void Update()
+        {
+            float now=Time.time;
+            if (now>nextSpawn)
+            {
+                nextSpawn=now+0.085f;
+                // Continuous surrounding airborne cuts, Shibuya-style.
+                Spawn(now); Spawn(now);
+                Spawn(now);
+            }
+            for(int i=0;i<PoolSize;i++)
+            {
+                LineRenderer line=lines[i];
+                if (!line || !line.enabled) continue;
+                float life=ends[i]-starts[i];
+                if(now>=ends[i]) {line.enabled=false;continue;}
+                float fade=Mathf.Clamp01((ends[i]-now)/Mathf.Max(.06f,life));
+                Color tint=new Color(.025f,.015f,.025f,.8f*fade);
+                line.startColor=tint;line.endColor=tint;
+            }
+        }
+        private void Spawn(float now)
+        {
+            LineRenderer line=lines[cursor];
+            int n=cursor;cursor=(cursor+1)%PoolSize;
+            if (!line) return;
+            Vector3 random=UnityEngine.Random.insideUnitSphere*radius*.72f;
+            random.y=Mathf.Abs(random.y)*.54f+UnityEngine.Random.Range(0.4f,3.2f);
+            Vector3 middle=origin+random;
+            Vector3 direction=UnityEngine.Random.onUnitSphere;
+            if (direction.sqrMagnitude<.1f) direction=Vector3.right;
+            float half=UnityEngine.Random.Range(.25f,1.55f);
+            line.SetPosition(0,middle-direction*half);
+            line.SetPosition(1,middle+direction*half);
+            float width=UnityEngine.Random.Range(.004f,.019f);
+            line.startWidth=width;line.endWidth=width*.60f;
+            starts[n]=now;ends[n]=now+UnityEngine.Random.Range(.20f,.53f);
+            line.enabled=true;
+        }
+        private void OnDestroy() {if(ink) UnityEngine.Object.Destroy(ink);}
+    }
+
+    /// <summary>Loop the user-supplied 5.15s WAV during the 12s domain.
+    /// The audio assembly is unavailable at compile time on the Quest SDK,
+    /// so resolve Unity's actual runtime AudioSource/AudioClip reflectively.</summary>
+    internal sealed class ShrineDomainTheme : MonoBehaviour
+    {
+        private Component audioSource;
+        private MethodInfo stop;
+        private static Type FindAudioType(string name)
+        {
+            Type t=Type.GetType("UnityEngine."+name+", UnityEngine.AudioModule",false);
+            if(t!=null)return t;
+            foreach(Assembly asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                t=asm.GetType("UnityEngine."+name,false);
+                if(t!=null)return t;
+            }
+            return null;
+        }
+        internal void Begin(string path)
+        {
+            try
+            {
+                if(!File.Exists(path))
+                {Debug.LogWarning("[SHRINE] Domain music file missing: "+path);return;}
+                byte[] bytes=File.ReadAllBytes(path);
+                if(bytes.Length<44 ||
+                    System.Text.Encoding.ASCII.GetString(bytes,0,4)!="RIFF")
+                    throw new InvalidDataException("domain theme is not WAV");
+                int rate=44100,channels=1,bits=16,dataAt=-1,dataLength=0;
+                for(int i=12;i+8<=bytes.Length;)
+                {
+                    string id=System.Text.Encoding.ASCII.GetString(bytes,i,4);
+                    int len=BitConverter.ToInt32(bytes,i+4);
+                    int start=i+8;
+                    if(len<0 || start>bytes.Length-len)break;
+                    if(id=="fmt "&&len>=16)
+                    {
+                        rate=BitConverter.ToInt32(bytes,start+4);
+                        channels=BitConverter.ToUInt16(bytes,start+2);
+                        bits=BitConverter.ToUInt16(bytes,start+14);
+                    }
+                    if(id=="data") {dataAt=start;dataLength=len;break;}
+                    i=start+len+(len&1);
+                }
+                if(dataAt<0 || rate!=44100 || channels!=1 || bits!=16 ||
+                   (dataLength&1)!=0)
+                    throw new InvalidDataException("Domain music requires 44.1kHz 16-bit mono PCM");
+                float[] samples=new float[dataLength/2];
+                for(int i=0;i<samples.Length;i++)
+                    samples[i]=BitConverter.ToInt16(bytes,dataAt+i*2)/32768f;
+                Type clipType=FindAudioType("AudioClip");
+                Type sourceType=FindAudioType("AudioSource");
+                if(clipType==null||sourceType==null)
+                    throw new MissingMemberException("Unity audio classes missing");
+                MethodInfo create=clipType.GetMethod("Create",BindingFlags.Public|BindingFlags.Static,
+                    null,new Type[]{typeof(string),typeof(int),typeof(int),typeof(int),typeof(bool)},null);
+                MethodInfo setData=clipType.GetMethod("SetData",BindingFlags.Public|BindingFlags.Instance,
+                    null,new Type[]{typeof(float[]),typeof(int)},null);
+                if(create==null||setData==null)
+                    throw new MissingMemberException("AudioClip creation API unavailable");
+                object clip=create.Invoke(null,new object[]{"SHRINE Malevolent Shrine Theme",samples.Length,1,rate,false});
+                setData.Invoke(clip,new object[]{samples,0});
+                audioSource=gameObject.AddComponent(sourceType);
+                sourceType.GetProperty("clip").SetValue(audioSource,clip,null);
+                sourceType.GetProperty("loop").SetValue(audioSource,true,null);
+                sourceType.GetProperty("volume").SetValue(audioSource,.80f,null);
+                sourceType.GetProperty("spatialBlend").SetValue(audioSource,0f,null);
+                sourceType.GetMethod("Play",Type.EmptyTypes).Invoke(audioSource,null);
+                stop=sourceType.GetMethod("Stop",Type.EmptyTypes);
+                Debug.Log("[SHRINE] Domain music playing in loop");
+            }
+            catch(Exception e)
+            {Debug.LogWarning("[SHRINE] Domain music playback unavailable: "+e.Message);}
+        }
+        private void OnDestroy()
+        {
+            if(audioSource!=null && stop!=null)
+                try{stop.Invoke(audioSource,null);}catch{}
+        }
+    }
+
     /// <summary>
     /// Local, finite, non-physics domain: authentic mesh loaded from a
     /// compact source-model conversion, a ring, and repeated real native
@@ -205,6 +368,8 @@ namespace ShrineNomad
         private readonly List<Texture2D> textures=new List<Texture2D>();
         private readonly List<Material> materials=new List<Material>();
         private Material ringMaterial;
+        private ShrineDomainAirCuts flyingCuts;
+        private ShrineDomainTheme music;
         private const float Radius=12.5f;
         private const float Duration=12f;
         private const float PulseEvery=0.15f;
@@ -216,6 +381,10 @@ namespace ShrineNomad
             transform.position=center;
             until=Time.time+Duration;
             CreateRing(12.2f);
+            flyingCuts=gameObject.AddComponent<ShrineDomainAirCuts>();
+            flyingCuts.Begin(center,Radius);
+            music=gameObject.AddComponent<ShrineDomainTheme>();
+            music.Begin(Path.Combine(root??"", "Sounds", "sukuna-domain-theme.wav"));
             try { LoadModel(); }
             catch (Exception e)
             { Debug.LogWarning("[SHRINE] Shrine model unavailable; cuts remain active: "+e.Message); }
@@ -371,9 +540,21 @@ namespace ShrineNomad
                 int count=reader.ReadInt32();
                 if(magic!="SHRM" || version!=1 || count!=5)
                     throw new InvalidDataException("Incorrect shrine mesh header");
-                Shader shader=Shader.Find("Unlit/Texture");
-                if (!shader) shader=Shader.Find("Standard");
-                if (!shader) throw new MissingMemberException("Domain shader");
+                // Quest strips Unlit/Texture and Standard. These shader names
+                // caused the verified v0.8.31 "Domain shader" failure.
+                Shader shader=null;
+                string[] availableShaders={
+                    "Sprites/Default", // already proven for SHRINE overlays on Quest
+                    "Universal Render Pipeline/Unlit",
+                    "ThunderRoad/LitMoss"
+                };
+                foreach(string candidateName in availableShaders)
+                {
+                    Shader candidate=Shader.Find(candidateName);
+                    if(candidate && candidate.isSupported)
+                    { shader=candidate;break; }
+                }
+                if (!shader) throw new MissingMemberException("Supported Quest shrine mesh shader");
                 GameObject model=new GameObject("Original Malevolent Shrine Model");
                 model.transform.SetParent(transform,false);
                 Vector3 view=Camera.main ? Camera.main.transform.forward : caster.transform.forward;
@@ -411,7 +592,10 @@ namespace ShrineNomad
                     textures.Add(texture);
                     Material mat=new Material(shader);
                     mat.mainTexture=texture;
+                    if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap",texture);
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor",Color.white);
                     mat.color=Color.white;
+                    mat.renderQueue=3000;
                     materials.Add(mat);
                     GameObject part=new GameObject("Shrine Building "+meshIndex);
                     part.transform.SetParent(model.transform,false);
