@@ -63,7 +63,10 @@ change(p,
                     {""")
 # Truly verify a void AddSpell had a result in Mana's active list.
 change(p,
-"""                    Debug.Log("[SHRINE] Furnace added to live spell wheel via Mana."+wanted);
+"""                    // Mana.AddSpell returns VOID in the actual 1.3.2
+                    // SDK. It is not proof that a selectable orb exists.
+                    Debug.Log("[SHRINE] Furnace native Mana."+wanted+
+                        " called; checking registered spell state");
                     return true;""",
 """                    bool present=ManaHasFurnace(mana);
                     Debug.Log("[SHRINE] Furnace Mana."+wanted+
