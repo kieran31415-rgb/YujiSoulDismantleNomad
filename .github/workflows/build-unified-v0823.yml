@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.50 Karate Physical Sweep + Furnace Bow
+name: Compile SHRINE v0.8.51 Attack Recovery and Furnace Burn
 on:
   push:
-    branches: [shrine-v0850-karate-furnace-physical-bow]
+    branches: [shrine-v0851-body-accel-karate-fuga-burn-range]
   pull_request:
-    branches: [shrine-v0849-furnace-live-container-weak-range-cadence]
+    branches: [shrine-v0850-karate-furnace-physical-bow]
   workflow_dispatch:
 permissions:
   contents: read
@@ -119,6 +119,16 @@ jobs:
           data=zlib.decompress(base64.b64decode(Path('Shrine/patch_v0850_karate_furnace.zb64').read_text()))
           exec(compile(data,'Shrine/patch_v0850_karate_furnace.py','exec'))
           PY
+      - name: Apply v0.8.51 guarded attack, Furnace and distant damage fixes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,zlib
+          payload=Path("Shrine/patch_v0851_quest_fixes.zb64").read_text()
+          script=zlib.decompress(base64.b64decode(payload))
+          exec(compile(script,"Shrine/patch_v0851_quest_fixes.py","exec"))
+          PY
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -200,6 +210,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0850-Karate-Furnace-Bow-Quest-UNTESTED
+          name: SHRINE-v0851-Attack-Recovery-Furnace-Burn-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
