@@ -29,10 +29,10 @@ replacement="""            // Strong's native flesh wound, not a direct HP edit.
             // previously threw in onCreatureKill. On lethal contacts we first
             // create the genuine LONG wound and native bleed with nonlethal
             // damage, THEN request the original Zandatsu physical mesh cut.
-            // The Zandatsu mesh cut, not a duplicated HP subtraction, is the
+            // On lethal hits, the preparatory native wound uses at most 1 HP\n            // to avoid other mods' damage multipliers killing the NPC before\n            // Zandatsu has a chance to mesh-cut.\n            // The Zandatsu mesh cut, not a duplicated HP subtraction, is the
             // sole finishing step when nominal damage exhausts remaining HP.
             float applied = lethal
-                ? Mathf.Min(nominal,Mathf.Max(0f,remaining-.30f))
+                ? Mathf.Min(1f, remaining*.08f)
                 : nominal;
             bool wound=false;
             if (applied>=.15f)
