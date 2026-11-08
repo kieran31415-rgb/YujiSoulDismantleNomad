@@ -331,11 +331,11 @@ rep(p,
                 Creature user=Player.local==null?null:Player.local.creature;
                 if(!user)return;
                 Vector3 handAt=hand.playerHand.transform.position;
-                float dt=lastKarateTick<=0f?0f:now-lastKarateTick;
+                float karateDt=lastKarateTick<=0f?0f:now-lastKarateTick;
                 lastKarateTick=now;
                 // Body-relative hand TRANSLATION, not HMD yaw or wrist
                 // rotation. Swing down => vertical travel axis.
-                karateMotion.Step(handAt-user.transform.position,dt);
+                karateMotion.Step(handAt-user.transform.position,karateDt);
                 Vector3 swingAxis;
                 if(now<nextKarateAt ||
                    !karateMotion.TryGetCutAxis(.92f,.13f,out swingAxis))
