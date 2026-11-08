@@ -33,27 +33,91 @@ namespace ShrineNomad
             { Debug.LogWarning("[SHRINE] Strong lethal check: "+ex.Message);return false; }
         }
 
-        // Allow the original mesh-cut to run BEFORE ordinary death.
-        // Completing the kill through Creature.Kill avoids the 0.1 HP
-        // invincibility bug and does not invent a fatal CollisionInstance.
-        internal static void Finish(Creature target)
+        // The Quest log explicitly identifies Creature.Kill(CollisionInstance),
+        // NOT a no-argument Kill().  Build a genuine attributed collision
+        // from the player's PALM collider, rather than the v0.8.31
+        // unattributed synthetic sword hit which broke onCreatureKill.
+        private static bool Assign(object instance,string member,object value)
         {
-            if(!target || target.isKilled)return;
+            if(instance==null||value==null)return false;
+            const BindingFlags flags=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+            Type t=instance.GetType();
+            while(t!=null)
+            {
+                FieldInfo f=t.GetField(member,flags);
+                if(f!=null && f.FieldType.IsAssignableFrom(value.GetType()))
+                {
+                    f.SetValue(instance,value);
+                    return true;
+                }
+                PropertyInfo p=t.GetProperty(member,flags);
+                if(p!=null && p.CanWrite && p.PropertyType.IsAssignableFrom(value.GetType()))
+                {
+                    p.SetValue(instance,value,null);
+                    return true;
+                }
+                t=t.BaseType;
+            }
+            return false;
+        }
+
+        internal static void Finish(Creature target, Collider targetCollider,
+            RagdollPart targetPart)
+        {
+            if(!target||target.isKilled)return;
             try
             {
-                const BindingFlags flags=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
-                MethodInfo kill=target.GetType().GetMethod("Kill",flags,null,Type.EmptyTypes,null);
-                if(kill==null)
+                Creature player=Player.local==null?null:Player.local.creature;
+                if(!player) return;
+                Collider source=null;
+                if(player.handRight && player.handRight.palmCollider)
+                    source=player.handRight.palmCollider;
+                else if(player.handLeft && player.handLeft.palmCollider)
+                    source=player.handLeft.palmCollider;
+                ColliderGroup group=source
+                    ? source.GetComponentInParent<ColliderGroup>() : null;
+                if(!source || !group)
                 {
-                    Debug.LogWarning("[SHRINE] No zero-argument Creature.Kill API; "+
-                        "leaving health at 0.1 to avoid another invalid kill event");
+                    Debug.LogWarning("[SHRINE] Strong kill: player palm collision "+
+                        "context unavailable; avoiding unattributed death");
                     return;
                 }
-                kill.Invoke(target,null);
-                Debug.Log("[SHRINE] Strong 50 damage lethal hit finished via native Creature.Kill");
+                DamageStruct damage=new DamageStruct(DamageType.Slash,.01f)
+                {
+                    hitRagdollPart=targetPart,
+                    pushLevel=0
+                };
+                CollisionInstance context=new CollisionInstance(damage);
+                bool attribution=Assign(context,"sourceCollider",source);
+                attribution=Assign(context,"sourceColliderGroup",group) || attribution;
+                Assign(context,"sourceCreature",player);
+                Assign(context,"sourcePlayer",Player.local);
+                Assign(context,"targetCollider",targetCollider);
+                if(targetCollider)
+                    Assign(context,"targetColliderGroup",
+                        targetCollider.GetComponentInParent<ColliderGroup>());
+                if(!attribution)
+                {
+                    Debug.LogWarning("[SHRINE] Strong kill: no source attribution fields; "+
+                        "keeping safeguard until Quest confirms API");
+                    return;
+                }
+                const BindingFlags flags=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+                MethodInfo kill=target.GetType().GetMethod("Kill",flags,null,
+                    new Type[]{typeof(CollisionInstance)},null);
+                if(kill==null)
+                {
+                    Debug.LogWarning("[SHRINE] Strong kill: Creature.Kill(CollisionInstance) unavailable");
+                    return;
+                }
+                kill.Invoke(target,new object[]{context});
+                Debug.Log("[SHRINE] Strong Dismantle lethal 50 HP hit finished "+
+                    "using player-attributed Creature.Kill(CollisionInstance)");
             }
             catch(Exception e)
-            { Debug.LogWarning("[SHRINE] Native Strong death failed: "+e.Message); }
+            {
+                Debug.LogWarning("[SHRINE] Native Strong death failed: "+e);
+            }
         }
 
         internal static bool Apply(Creature target,float damage)
