@@ -25,8 +25,7 @@ gate="Shared/ShrineAbilityGate.cs"
 one(gate,"            ShrineDomainGesture.Configure(modRoot);\n","")
 one(gate,"            ShrineDomainGesture.Reset();\n","")
 domain=root/"Shared/ShrineDomainSystems.cs"
-assert domain.exists()
-domain.unlink()
+if domain.exists():domain.unlink()
 wheel=root/"Shared/ShrineWheelWorldLock.cs"
 assert wheel.exists()
 wheel.unlink()
