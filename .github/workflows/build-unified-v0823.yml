@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.35 Wide Weak, Strong Reliability, World-Fixed Wheel
+name: Compile SHRINE v0.8.36 Strong Native Deep Bleeding Wound
 on:
   push:
-    branches: [shrine-v0835-weak-cone-strong-wheel-lock]
+    branches: [shrine-v0836-strong-half-health-native-wound]
   pull_request:
-    branches: [shrine-v0834-authentic-air-cuts-full-leg-bands]
+    branches: [shrine-v0835-weak-cone-strong-wheel-lock]
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,6 +61,8 @@ jobs:
         run: python3 Shrine/patch_v0834_authentic_slashes_bands.py
       - name: Broaden Weak, repair Strong and freeze spell wheel icons
         run: python3 Shrine/patch_v0835_weak_strong_icons.py
+      - name: Strong 50-percent-max health native deep wound and lethal-only Zandatsu
+        run: python3 Shrine/patch_v0836_strong_bleeding_half_health.py
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
@@ -111,6 +113,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0835-Wide-Weak-Strong-Wheel-Lock-Quest-UNTESTED
+          name: SHRINE-v0836-Strong-50Percent-Bleeding-Wound-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
