@@ -542,10 +542,19 @@ namespace ShrineNomad
                     throw new InvalidDataException("Incorrect shrine mesh header");
                 // Quest strips Unlit/Texture and Standard. These shader names
                 // caused the verified v0.8.31 "Domain shader" failure.
-                Shader shader=Shader.Find("Universal Render Pipeline/Unlit");
-                if (!shader) shader=Shader.Find("Sprites/Default");
-                if (!shader) shader=Shader.Find("ThunderRoad/LitMoss");
-                if (!shader) throw new MissingMemberException("Quest shrine mesh shader");
+                Shader shader=null;
+                string[] availableShaders={
+                    "Sprites/Default", // already proven for SHRINE overlays on Quest
+                    "Universal Render Pipeline/Unlit",
+                    "ThunderRoad/LitMoss"
+                };
+                foreach(string candidateName in availableShaders)
+                {
+                    Shader candidate=Shader.Find(candidateName);
+                    if(candidate && candidate.isSupported)
+                    { shader=candidate;break; }
+                }
+                if (!shader) throw new MissingMemberException("Supported Quest shrine mesh shader");
                 GameObject model=new GameObject("Original Malevolent Shrine Model");
                 model.transform.SetParent(transform,false);
                 Vector3 view=Camera.main ? Camera.main.transform.forward : caster.transform.forward;
