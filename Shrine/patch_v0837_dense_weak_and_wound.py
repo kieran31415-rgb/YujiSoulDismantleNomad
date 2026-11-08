@@ -173,6 +173,80 @@ replace(projectile,
 assert "LineRenderer" not in (root/projectile).read_text(), \
     "No lines of any kind may render along Weak's projectile path"
 
+# Reuse (rather than allocate/destroy) invisible Weak projectile objects:
+# a 40+ cut volley every 0.125 seconds otherwise creates hundreds of
+# GameObjects per second. Strong still creates and destroys a fresh object.
+replace(projectile,"using System;\n",
+    "using System;\nusing System.Collections.Generic;\n")
+replace(projectile,
+    "        private const float LifeSeconds = 1.1f;",
+    """        private const float LifeSeconds = 1.1f;
+        private const int WeakPoolLimit=512;
+        private static readonly Stack<ShrineDismantleProjectile> WeakPool=
+            new Stack<ShrineDismantleProjectile>(WeakPoolLimit);""")
+replace(projectile,
+    """            GameObject go = new GameObject(isStrong ? "SHRINE Strong Dismantle" :
+                "SHRINE Weak Dismantle");
+            go.transform.position = start;
+            ShrineDismantleProjectile projectile =
+                go.AddComponent<ShrineDismantleProjectile>();
+            projectile.Begin(start, direction.normalized, cut.normalized, isStrong);""",
+    """            ShrineDismantleProjectile projectile=null;
+            if(!isStrong)
+            {
+                while(WeakPool.Count>0 && !projectile)
+                {
+                    ShrineDismantleProjectile old=WeakPool.Pop();
+                    if(old && old.gameObject && !old.gameObject.activeSelf)
+                        projectile=old;
+                }
+            }
+            GameObject go;
+            if(projectile)
+                go=projectile.gameObject;
+            else
+            {
+                go=new GameObject(isStrong ? "SHRINE Strong Dismantle" :
+                    "SHRINE Weak Dismantle");
+                projectile=go.AddComponent<ShrineDismantleProjectile>();
+            }
+            go.transform.position=start;
+            projectile.Begin(start,direction.normalized,cut.normalized,isStrong);
+            go.SetActive(true);""")
+replace(projectile,
+    "        private void Update()\n",
+    """        private void Retire()
+        {
+            if(strong || !ShrineRuntime.CanWeak ||
+                WeakPool.Count>=WeakPoolLimit)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            gameObject.SetActive(false);
+            WeakPool.Push(this);
+        }
+
+        private void Update()
+""")
+p=root/projectile
+t=p.read_text()
+assert t.count("Destroy(gameObject);")==5, \
+    ("unexpected projectile destruction sites",t.count("Destroy(gameObject);"))
+# 4 originals should return to pool; the fifth is the real strong/destroy
+# in the newly inserted Retire method. Do not recursively replace that.
+before="        private void Update()\n"
+assert t.count(before)==1
+pre,post=t.split(before)
+assert pre.count("Destroy(gameObject);")==1
+assert post.count("Destroy(gameObject);")==4
+post=post.replace("Destroy(gameObject);","Retire();")
+t=pre+before+post
+assert t.count("Destroy(gameObject);")==1
+assert t.count("Retire();")==4
+p.write_text(t)
+
+
 # The LONG flesh wound is a distinct native Dismantle effect, not the
 # Cleave shader or the white-edged flying hit: selector already uses >=4f.
 # Raise the requested authored multiplier in code as well as the JSON.
