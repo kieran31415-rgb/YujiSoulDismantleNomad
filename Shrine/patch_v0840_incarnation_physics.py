@@ -23,6 +23,7 @@ rep(stats,
         private ShrineIncarnationAirJumps airJumps;
         private int fingerSnapshot;
         private float liveJumpMultiplier;
+        private FieldInfo liveJumpMultiplierField;
         private Player activePlayer;
         private object oldFallDamage, oldFallDamageScale;
         private System.Reflection.FieldInfo fallDamageField, fallDamageScaleField;""")
@@ -49,9 +50,18 @@ rep(stats,
 """                current.horizontalAirSpeed = liveAir * MoveScale;
                 // 1.3.2 SDK: native base jump is jumpGroundForce multiplied by
                 // jumpForceMultiplier. Only scale the multiplier ONCE.
-                liveJumpMultiplier=current.jumpForceMultiplier;
-                current.jumpForceMultiplier=liveJumpMultiplier*
-                    ShrineIncarnationProgress.Jump;
+                // SDK 1.3.2 jumpForceMultiplier is a private field.
+                liveJumpMultiplierField=current.GetType().GetField(
+                    "jumpForceMultiplier",BindingFlags.Instance|
+                    BindingFlags.NonPublic|BindingFlags.Public);
+                if(liveJumpMultiplierField!=null &&
+                    liveJumpMultiplierField.FieldType==typeof(float))
+                {
+                    liveJumpMultiplier=(float)liveJumpMultiplierField.GetValue(current);
+                    liveJumpMultiplierField.SetValue(current,liveJumpMultiplier*
+                        ShrineIncarnationProgress.Jump);
+                }
+                else Debug.LogWarning("[SHRINE] Private jump multiplier not found");
                 Debug.Log("[SHRINE] Scaled native live locomotion and jumpForceMultiplier; "+
                     "jump strength x"+ShrineIncarnationProgress.Jump.ToString("F2"));""")
 rep(stats,
@@ -151,9 +161,11 @@ rep(stats,
 rep(stats,
 """                liveLocomotion.horizontalAirSpeed = liveAir;
             }
-            liveLocomotion = null;""",
+            liveLocomotion = null;
+            liveJumpMultiplierField=null;""",
 """                liveLocomotion.horizontalAirSpeed = liveAir;
-                liveLocomotion.jumpForceMultiplier=liveJumpMultiplier;
+                if(liveJumpMultiplierField!=null)
+                    liveJumpMultiplierField.SetValue(liveLocomotion,liveJumpMultiplier);
             }
             liveLocomotion = null;""")
 rep(stats,
