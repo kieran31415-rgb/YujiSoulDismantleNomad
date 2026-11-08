@@ -199,10 +199,20 @@ namespace ShrineNomad
     /// ONLY while Malevolent Shrine is active. Does not alter Weak Dismantle.</summary>
     internal sealed class ShrineDomainAirCuts : MonoBehaviour
     {
-        private const int PoolSize=48;
+        // Instead of barely-visible black 2-point doodles, use bright
+        // fast-moving wide slash arcs in the surrounding air like the
+        // user's Shibuya / Malevolent Shrine reference video. Pooled and
+        // never attached to Weak Dismantle's invisible projectiles.
+        private const int PoolSize=96;
         private readonly LineRenderer[] lines=new LineRenderer[PoolSize];
         private readonly float[] ends=new float[PoolSize];
         private readonly float[] starts=new float[PoolSize];
+        private readonly Vector3[] origins=new Vector3[PoolSize];
+        private readonly Vector3[] directions=new Vector3[PoolSize];
+        private readonly Vector3[] travel=new Vector3[PoolSize];
+        private readonly float[] widths=new float[PoolSize];
+        private readonly float[] halfLengths=new float[PoolSize];
+        private readonly Color[] tints=new Color[PoolSize];
         private Material ink;
         private int cursor;
         private float nextSpawn;
@@ -215,21 +225,23 @@ namespace ShrineNomad
             if (!shader) shader=Shader.Find("Universal Render Pipeline/Unlit");
             if (!shader)
             {
-                Debug.LogWarning("[SHRINE] Domain airborne lines: missing Quest shader");
+                Debug.LogWarning("[SHRINE] Domain air cuts: no suitable Quest shader");
                 enabled=false;return;
             }
             ink=new Material(shader);
-            ink.name="SHRINE Domain Floating Slash Ink";
-            ink.color=new Color(.018f,.01f,.025f,.92f);
+            ink.name="SHRINE Domain Wide Air Cut";
+            ink.color=Color.white;
             for(int i=0;i<PoolSize;i++)
             {
-                GameObject go=new GameObject("Domain air cut "+i);
+                GameObject go=new GameObject("Domain slash "+i);
                 go.transform.SetParent(transform,false);
                 LineRenderer line=go.AddComponent<LineRenderer>();
                 line.sharedMaterial=ink;
                 line.useWorldSpace=true;
-                line.startWidth=0.015f;line.endWidth=0.002f;
-                line.positionCount=2;
+                line.positionCount=5;
+                line.textureMode=LineTextureMode.Stretch;
+                line.numCapVertices=2;
+                line.numCornerVertices=1;
                 line.enabled=false;
                 lines[i]=line;
             }
@@ -237,43 +249,75 @@ namespace ShrineNomad
         private void Update()
         {
             float now=Time.time;
-            if (now>nextSpawn)
+            if(now>=nextSpawn)
             {
-                nextSpawn=now+0.085f;
-                // Continuous surrounding airborne cuts, Shibuya-style.
-                Spawn(now); Spawn(now);
-                Spawn(now);
+                nextSpawn=now+0.082f;
+                // Distinct cuts across the sky, not thin repeated hatchmarks.
+                for(int k=0;k<5;k++)Spawn(now);
             }
             for(int i=0;i<PoolSize;i++)
             {
                 LineRenderer line=lines[i];
-                if (!line || !line.enabled) continue;
-                float life=ends[i]-starts[i];
-                if(now>=ends[i]) {line.enabled=false;continue;}
-                float fade=Mathf.Clamp01((ends[i]-now)/Mathf.Max(.06f,life));
-                Color tint=new Color(.025f,.015f,.025f,.8f*fade);
-                line.startColor=tint;line.endColor=tint;
+                if(!line || !line.enabled)continue;
+                if(now>=ends[i]){line.enabled=false;continue;}
+                float length=Mathf.Max(.05f,ends[i]-starts[i]);
+                float phase=Mathf.Clamp01((now-starts[i])/length);
+                // Quick snap in, linger for a few frames, then disappear.
+                float fade=Mathf.Min(1f,phase*12f) *
+                    Mathf.Clamp01((1f-phase)*4f);
+                Color c=tints[i];c.a*=fade;
+                line.startColor=c;
+                line.endColor=new Color(c.r,c.g,c.b,c.a*.22f);
+                float width=widths[i]*(0.7f+0.3f*fade);
+                line.startWidth=width;
+                line.endWidth=width*.1f;
+                Vector3 middle=origins[i]+travel[i]*phase;
+                Vector3 tangent=directions[i];
+                Vector3 curve=Vector3.Cross(tangent,Vector3.up);
+                if(curve.sqrMagnitude<.08f)
+                    curve=Vector3.Cross(tangent,Vector3.right);
+                curve.Normalize();
+                for(int j=0;j<5;j++)
+                {
+                    float u=j/4f;
+                    float arc=Mathf.Sin(u*Mathf.PI)*halfLengths[i]*.12f;
+                    line.SetPosition(j,middle+tangent*(u*2f-1f)*
+                        halfLengths[i]+curve*arc);
+                }
             }
         }
         private void Spawn(float now)
         {
-            LineRenderer line=lines[cursor];
-            int n=cursor;cursor=(cursor+1)%PoolSize;
-            if (!line) return;
-            Vector3 random=UnityEngine.Random.insideUnitSphere*radius*.72f;
-            random.y=Mathf.Abs(random.y)*.54f+UnityEngine.Random.Range(0.4f,3.2f);
-            Vector3 middle=origin+random;
-            Vector3 direction=UnityEngine.Random.onUnitSphere;
-            if (direction.sqrMagnitude<.1f) direction=Vector3.right;
-            float half=UnityEngine.Random.Range(.25f,1.55f);
-            line.SetPosition(0,middle-direction*half);
-            line.SetPosition(1,middle+direction*half);
-            float width=UnityEngine.Random.Range(.004f,.019f);
-            line.startWidth=width;line.endWidth=width*.60f;
-            starts[n]=now;ends[n]=now+UnityEngine.Random.Range(.20f,.53f);
+            int i=cursor;cursor=(cursor+1)%PoolSize;
+            LineRenderer line=lines[i];
+            if(!line)return;
+            Vector3 offset=UnityEngine.Random.insideUnitSphere * radius*.90f;
+            offset.y=Mathf.Abs(offset.y)*.70f+UnityEngine.Random.Range(1.0f,5.7f);
+            origins[i]=origin+offset;
+            Vector3 axis=UnityEngine.Random.onUnitSphere;
+            axis.y=Mathf.Clamp(axis.y,-.58f,.58f);
+            if(axis.sqrMagnitude<.1f)axis=Vector3.forward;
+            directions[i]=axis.normalized;
+            travel[i]=UnityEngine.Random.onUnitSphere*
+                UnityEngine.Random.Range(1.8f,5.2f);
+            // 1.6–6.8m long, and 3–11cm thick. Old version was
+            // 0.5–3m long and 0.4–1.9cm thick.
+            halfLengths[i]=UnityEngine.Random.Range(.8f,3.4f);
+            widths[i]=UnityEngine.Random.Range(.035f,.110f);
+            float variant=UnityEngine.Random.value;
+            tints[i]=variant<.24f
+                ? new Color(1f,.92f,.70f,.98f)
+                : variant<.63f
+                ? new Color(1f,.35f,.11f,.94f)
+                : new Color(.95f,.11f,.14f,.92f);
+            starts[i]=now;
+            ends[i]=now+UnityEngine.Random.Range(.55f,1.20f);
             line.enabled=true;
         }
-        private void OnDestroy() {if(ink) UnityEngine.Object.Destroy(ink);}
+        private void OnDestroy()
+        {
+            if(ink)UnityEngine.Object.Destroy(ink);
+        }
     }
 
     /// <summary>Loop the user-supplied 5.15s WAV during the 12s domain.
