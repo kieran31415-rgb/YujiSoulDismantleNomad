@@ -69,6 +69,12 @@ jobs:
         run: python3 Shrine/patch_v0838_remove_domain_fix_wheel.py
       - name: Register two-handed Furnace and fire arrow
         run: python3 Shrine/patch_v0838_add_furnace.py
+      - name: Fix weak travel, Fallen grip physics, tattoos after clothing changes and wheel null errors
+        run: python3 Shrine/patch_v0839_weak_grip_clothes_icons.py
+      - name: Lock actual Strong Dismantle preview and add grip 20pct / swing 60pct cuts
+        run: python3 Shrine/patch_v0839_strong_latched_grip.py
+      - name: Grant Furnace through SpellContent instead of SkillContent
+        run: python3 Shrine/patch_v0839_furnace_grant.py
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -128,6 +134,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0838-Furnace-No-Domain-Wheel-Fix-Quest-UNTESTED
+          name: SHRINE-v0839-Strong-Grip-Furnace-Wheel-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
