@@ -74,7 +74,9 @@ namespace ShrineNomad
             // An air hop sets only vertical velocity. Head direction, fist
             // position, horizontal movement and existing grip remain intact.
             float hopSpeed=5.0f*Mathf.Sqrt(ShrineIncarnationProgress.Jump);
-            body.AddForce(Vector3.up*(hopSpeed-Mathf.Max(0f,currentY)),
+            // Cancel downward velocity and boost only upward; never
+            // subtract from an already stronger jump.
+            body.AddForce(Vector3.up*Mathf.Max(0f,hopSpeed-currentY),
                 ForceMode.VelocityChange);
             PlayJumpEffect();
             Debug.Log("[SHRINE] Incarnation air hop: "+
