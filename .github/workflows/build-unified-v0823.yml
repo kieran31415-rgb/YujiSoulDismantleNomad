@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.45r1 Audited Cleanup
+name: Compile SHRINE v0.8.46 Furnace Wheel Preview Swing
 on:
   push:
-    branches: [shrine-v0845r1-source-cleanup-quest]
+    branches: [shrine-v0846-furnace-wheel-preview-swing]
   pull_request:
     branches: [shrine-v0844-furnace-tap-draw-wheel-preview]
   workflow_dispatch:
@@ -146,6 +146,8 @@ jobs:
           cat /tmp/shrine-sdk-probe.txt
           mkdir -p dist
           cp /tmp/shrine-sdk-probe.txt dist/SDK_ThunderRoad_1_3_2_Probe.txt
+      - name: Inspect wheel and Mana methods in actual 1.3.2 SDK
+        run: python3 Shrine/scripts/probe_wheel_0846.py | tee dist/wheel_sdk_0846.txt
       - name: Compile Zandatsu reference project (not included in SHRINE package)
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo -v minimal
       - name: Compile exact unified SHRINE assembly
