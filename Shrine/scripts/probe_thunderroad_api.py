@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Inspect the user-provided Blade & Sorcery v1.3.2 ThunderRoad.dll metadata.
+This is an SDK evidence report, not an inferred API description.
+"""
+import dnfile
+from pathlib import Path
+p=dnfile.dnPE("Zandatsu/references/ThunderRoad.dll")
+wanted=["Locomotion","CreatureData","Creature","PlayerControl","Player","RagdollHand",
+        "ControlHand","Ragdoll","StatusData","Status","EffectData","Potion",
+        "DamagerData","Decal","PlayerHand","RagdollPart","CollisionInstance"]
+for t in p.net.mdtables.TypeDef:
+    name=str(t.TypeName)
+    if not any(n==name or n in name for n in wanted): continue
+    ns=str(t.TypeNamespace)
+    if 'ThunderRoad' not in ns:continue
+    print("\\n===== "+ns+"."+name+" =====")
+    for f in t.FieldList:
+        row=f.row
+        name=str(row.Name)
+        if any(k in name.lower() for k in ["jump","fall","move","air","health",
+             "regen","heal","wound","blood","dec","velocity","speed","grip",
+             "ground","input","punch","force","heal","physics","locomotion"]):
+            print(" FIELD ",name)
+    for m in t.MethodList:
+        name=str(m.row.Name)
+        if any(k in name.lower() for k in ["jump","fall","move","air","health",
+             "regen","heal","wound","blood","dec","velocity","speed","grip",
+             "ground","input","punch","force","physic","state","damage"]):
+            print(" METHOD ",name)
