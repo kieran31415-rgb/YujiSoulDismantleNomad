@@ -247,7 +247,7 @@ change("Shared/ShrineAbilityGate.cs",
 change("Shared/ShrineAbilityGate.cs",
        "        public override void ScriptUnload()\n        {\n            ShrineRuntime.Reset();",
        "        public override void ScriptUnload()\n        {\n            ShrineDomainGesture.Reset();\n            ShrineRuntime.Reset();")
-addition=Path("Shrine/additions_v0831/ShrineDomainSystems.cs")
-assert addition.is_file()
-(root/"Shared/ShrineDomainSystems.cs").write_text(addition.read_text())
-print("v0.8.31 domain gesture, traveling weak, strong 50, flat preview compiled source patched")
+# Domain implementation is fully retired as of v0.8.38.
+# The historical Dismantle changes remain in the patch pipeline, but
+# no domain source is copied into the compiled source tree.
+print("Legacy Dismantle travel, strong and preview source prepared; domain permanently omitted")
