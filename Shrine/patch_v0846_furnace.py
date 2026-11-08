@@ -61,16 +61,15 @@ change(p,
                        pars[0].ParameterType==typeof(string) &&
                        pars[1].ParameterType.IsInstanceOfType(content))
                     {""")
-# Truly verify a void AddSpell had a result in Mana's active list.
 change(p,
-"""                    // Mana.AddSpell returns VOID in the actual 1.3.2
-                    // SDK. It is not proof that a selectable orb exists.
-                    Debug.Log("[SHRINE] Furnace native Mana."+wanted+
-                        " called; checking registered spell state");
+"""                    inWheel=add;
+                    Debug.Log("[SHRINE] Furnace "+(add?"added to":"removed from")+
+                        " live spell wheel via Mana."+wanted);
                     return true;""",
 """                    bool present=ManaHasFurnace(mana);
+                    inWheel=add && present;
                     Debug.Log("[SHRINE] Furnace Mana."+wanted+
-                        " invoked; live list contains Furnace="+present);
+                        " invoked; live registered="+present);
                     if(add && !present)return false;
                     return true;""")
 change(p,"        private static object StaticMember(Type t,string name)\n",
