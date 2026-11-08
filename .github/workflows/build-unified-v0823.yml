@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.30 Fallen Awakening Audio and Marking Fades
+name: Compile SHRINE v0.8.31 Domain and Dismantle
 on:
   push:
-    branches: [shrine-v0830-fallen-audio-fade]
+    branches: [shrine-v0831-domain-travelling-slashes]
   pull_request:
-    branches: [shrine-v0829-live-speed-punch-impulse]
+    branches: [shrine-v0830-fallen-audio-fade]
   workflow_dispatch:
 permissions:
   contents: read
@@ -51,6 +51,8 @@ jobs:
         run: python3 Shrine/patch_v0829_live_stats.py
       - name: Integrate one-shot Fallen audio and fading markings
         run: python3 Shrine/patch_v0830_audio_fade.py
+      - name: Add domain expansion and moving weak/strong Dismantle improvements
+        run: python3 Shrine/patch_v0831_domain_dismantle.py
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
@@ -101,6 +103,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0830-Fallen-Audio-Fade-Quest-UNTESTED
+          name: SHRINE-v0831-Domain-Dismantle-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
