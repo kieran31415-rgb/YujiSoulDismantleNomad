@@ -161,13 +161,13 @@ rep(stats,
 rep(stats,
 """                liveLocomotion.horizontalAirSpeed = liveAir;
             }
-            liveLocomotion = null;
-            liveJumpMultiplierField=null;""",
+            liveLocomotion = null;""",
 """                liveLocomotion.horizontalAirSpeed = liveAir;
                 if(liveJumpMultiplierField!=null)
                     liveJumpMultiplierField.SetValue(liveLocomotion,liveJumpMultiplier);
             }
-            liveLocomotion = null;""")
+            liveLocomotion = null;
+            liveJumpMultiplierField=null;""")
 rep(stats,
 """            Debug.Log("[SHRINE] Fallen x1.75 live movement, x200 lift, x7.5 punch knockback target");""",
 """            Debug.Log("[SHRINE] Fallen "+fingerSnapshot+
