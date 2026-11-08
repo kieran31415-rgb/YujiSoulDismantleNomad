@@ -70,13 +70,21 @@ namespace ShrineNomad
             { sealStart = 0f; return; }
             if (sealStart <= 0f) sealStart = now;
             if (lockedThisHold || now - sealStart < 0.52f ||
-                now < nextCast || storm) return;
+                now < nextCast) return;
             lockedThisHold = true;
-            nextCast = now + 22f;
+            nextCast = now + 1.2f;
+            // Form the same complete two-controller seal again to DISMISS;
+            // user must release both triggers between casts to re-arm.
+            if (storm)
+            {
+                storm.EndDomain();
+                Debug.Log("[SHRINE] Malevolent Shrine dismissed by second hand seal");
+                return;
+            }
             GameObject go = new GameObject("SHRINE - Malevolent Shrine Domain");
             storm = go.AddComponent<ShrineDomainStorm>();
             storm.Begin(user, modRoot);
-            Debug.Log("[SHRINE] Domain Expansion: Malevolent Shrine");
+            Debug.Log("[SHRINE] Domain Expansion: Malevolent Shrine behind caster");
         }
         internal static bool IsForming(RagdollHand hand)
         {
@@ -136,7 +144,7 @@ namespace ShrineNomad
         {
             StopTouching();
             left=null;right=null;leftDown=false;rightDown=false;
-            lockedThisHold=false;lastLeft=lastRight=-100f;sealStart=0f;
+            lockedThisHold=false;lastLeft=lastRight=-100f;sealStart=0f;nextCast=0f;
             if (storm) UnityEngine.Object.Destroy(storm.gameObject);
             storm=null;
         }
@@ -360,7 +368,13 @@ namespace ShrineNomad
         private Creature caster;
         private string root;
         private Vector3 center;
-        private float until, nextRain;
+        private float nextRain, riseStartTime;
+        private Transform shrineStructure;
+        private Vector3 startStructureAt, finishStructureAt;
+        private bool collidersReady;
+        private readonly List<GameObject> physicalParts=new List<GameObject>();
+        private readonly List<MeshCollider> structureColliders=new List<MeshCollider>();
+        private readonly List<Mesh> collisionMeshes=new List<Mesh>();
         private readonly Collider[] found=new Collider[192];
         private readonly HashSet<int> finishing=new HashSet<int>();
         private readonly HashSet<int> hitThisPulse=new HashSet<int>();
@@ -371,7 +385,7 @@ namespace ShrineNomad
         private ShrineDomainAirCuts flyingCuts;
         private ShrineDomainTheme music;
         private const float Radius=12.5f;
-        private const float Duration=12f;
+        private const float RiseSeconds=2.2f;
         private const float PulseEvery=0.15f;
 
         internal void Begin(Creature user,string modRoot)
@@ -379,7 +393,6 @@ namespace ShrineNomad
             caster=user; root=modRoot;
             center=user ? user.transform.position : transform.position;
             transform.position=center;
-            until=Time.time+Duration;
             CreateRing(12.2f);
             flyingCuts=gameObject.AddComponent<ShrineDomainAirCuts>();
             flyingCuts.Begin(center,Radius);
@@ -390,10 +403,32 @@ namespace ShrineNomad
             { Debug.LogWarning("[SHRINE] Shrine model unavailable; cuts remain active: "+e.Message); }
             nextRain=Time.time+0.3f;
         }
+        internal void EndDomain()
+        {
+            // Stop sound and slash effects on the actual second hand seal.
+            if (!gameObject) return;
+            gameObject.SetActive(false);
+            Destroy(gameObject);
+        }
         private void Update()
         {
-            if (!caster || !ShrineRuntime.IsActive || Time.time>until)
-            { Destroy(gameObject); return; }
+            if (!caster || !ShrineRuntime.IsActive)
+            { EndDomain(); return; }
+            if (shrineStructure)
+            {
+                float progress=Mathf.Clamp01((Time.time-riseStartTime)/RiseSeconds);
+                float eased=progress*progress*(3f-2f*progress);
+                shrineStructure.position=Vector3.Lerp(
+                    startStructureAt,finishStructureAt,eased);
+                if (progress>=1f && !collidersReady)
+                {
+                    foreach(MeshCollider c in structureColliders)
+                        if(c) c.enabled=true;
+                    collidersReady=true;
+                    Debug.Log("[SHRINE] Physical shrine has fully risen; "+
+                        structureColliders.Count+" architectural colliders enabled");
+                }
+            }
             if (Time.time<nextRain) return;
             nextRain=Time.time+PulseEvery;
             Rain();
@@ -560,10 +595,18 @@ namespace ShrineNomad
                 Vector3 view=Camera.main ? Camera.main.transform.forward : caster.transform.forward;
                 view.y=0f;
                 if(view.sqrMagnitude<0.01f) view=Vector3.forward;
-                model.transform.localRotation=Quaternion.LookRotation(view.normalized,Vector3.up);
-                // Model is 18m across, 13.6m tall. Place its base ahead of
-                // the caster rather than letting it fill the headset.
-                model.transform.localPosition=new Vector3(0f,0.46f,4f);
+                // The 18m wide shrine stands well BEHIND the caster. Its
+                // front faces the player and rises from below terrain.
+                view.Normalize();
+                model.transform.rotation=Quaternion.LookRotation(view,Vector3.up);
+                Vector3 anchor=FindRearGroundAnchor(center,view);
+                finishStructureAt=anchor+Vector3.up*0.50f;
+                startStructureAt=finishStructureAt-Vector3.up*14.0f;
+                shrineStructure=model.transform;
+                shrineStructure.position=startStructureAt;
+                riseStartTime=Time.time;
+                Debug.Log("[SHRINE] Physical structure will rise behind player at "+
+                    finishStructureAt.ToString("F2"));
                 for(int meshIndex=0;meshIndex<count;meshIndex++)
                 {
                     int vertexCount=reader.ReadInt32();
@@ -599,17 +642,94 @@ namespace ShrineNomad
                     materials.Add(mat);
                     GameObject part=new GameObject("Shrine Building "+meshIndex);
                     part.transform.SetParent(model.transform,false);
+                    physicalParts.Add(part);
                     part.AddComponent<MeshFilter>().sharedMesh=mesh;
                     MeshRenderer renderer=part.AddComponent<MeshRenderer>();
                     renderer.sharedMaterial=mat;
                     renderer.receiveShadows=false;
                 }
-                Debug.Log("[SHRINE] User-provided Malevolent Shrine original mesh displayed, 5 textured parts");
+                AttachPhysicalMeshes(folder);
+                Debug.Log("[SHRINE] Malevolent Shrine model: 5 textured parts, "+structureColliders.Count+
+                    " physical structure colliders, 2.2s rear emergence");
             }
         }
+        private static Vector3 FindRearGroundAnchor(Vector3 playerPoint,Vector3 forward)
+        {
+            Collider[] near=new Collider[32];
+            Vector3 fallback=playerPoint-forward*17f;
+            float bestScore=float.MaxValue;
+            Vector3 best=fallback;
+            // Probe several back-facing distances, with geometry checks 1.3m
+            // above the terrain so the floor itself does not count as an obstacle.
+            for(int attempt=0;attempt<4;attempt++)
+            {
+                float distance=17f+attempt*4.5f;
+                Vector3 candidate=playerPoint-forward*distance;
+                RaycastHit floor;
+                if(Physics.Raycast(candidate+Vector3.up*35f,Vector3.down,
+                    out floor,80f,~0,QueryTriggerInteraction.Ignore))
+                {
+                    if(Vector3.Dot(floor.normal,Vector3.up)<0.62f)continue;
+                    candidate.y=floor.point.y;
+                }
+                int count=Physics.OverlapBoxNonAlloc(
+                    candidate+Vector3.up*5.5f,new Vector3(8.7f,4.1f,7.6f),
+                    near,Quaternion.LookRotation(forward),~0,
+                    QueryTriggerInteraction.Ignore);
+                float score=count+attempt*.02f;
+                if(score<bestScore){bestScore=score;best=candidate;}
+                if(count==0)break;
+            }
+            if(bestScore>=1f)
+                Debug.LogWarning("[SHRINE] Rear shrine placement has nearby map geometry;"+
+                    " chose least obstructed location (geometry cannot be changed)");
+            return best;
+        }
+
+        private void AttachPhysicalMeshes(string folder)
+        {
+            string path=Path.Combine(folder,"malevolent-shrine.colliderbin");
+            if(!File.Exists(path))
+            {
+                Debug.LogWarning("[SHRINE] Missing reduced shrine collision mesh: "+path);
+                return;
+            }
+            using(FileStream stream=File.OpenRead(path))
+            using(BinaryReader reader=new BinaryReader(stream))
+            {
+                string magic=System.Text.Encoding.ASCII.GetString(reader.ReadBytes(4));
+                int version=reader.ReadInt32(),count=reader.ReadInt32();
+                if(magic!="SHRC"||version!=1||count!=physicalParts.Count)
+                    throw new InvalidDataException("Bad physical shrine collision mesh header");
+                for(int i=0;i<count;i++)
+                {
+                    int vc=reader.ReadInt32(),ic=reader.ReadInt32();
+                    if(vc<=0||vc>65535||ic<=0||ic>120000||ic%3!=0)
+                        throw new InvalidDataException("Invalid shrine collision mesh data");
+                    Vector3[] v=new Vector3[vc];
+                    int[] triangles=new int[ic];
+                    for(int n=0;n<vc;n++)
+                        v[n]=new Vector3(reader.ReadSingle(),
+                            reader.ReadSingle(),reader.ReadSingle());
+                    for(int n=0;n<ic;n++)triangles[n]=reader.ReadInt32();
+                    Mesh collision=new Mesh();
+                    collision.name="SHRINE Physical Architecture "+i;
+                    collision.vertices=v;collision.triangles=triangles;
+                    collision.RecalculateBounds();
+                    collisionMeshes.Add(collision);
+                    MeshCollider solid=physicalParts[i].AddComponent<MeshCollider>();
+                    solid.enabled=false;
+                    solid.sharedMesh=collision;
+                    solid.convex=false; // stationary after emergence
+                    structureColliders.Add(solid);
+                }
+            }
+        }
+
         private void OnDestroy()
         {
             ShrineDomainGesture.StormEnded(this);
+            foreach(Mesh mesh in collisionMeshes)if(mesh)Destroy(mesh);
             foreach(Mesh m in meshes) if(m) Destroy(m);
             foreach(Material m in materials) if(m) Destroy(m);
             foreach(Texture2D t in textures) if(t) Destroy(t);
