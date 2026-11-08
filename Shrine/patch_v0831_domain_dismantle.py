@@ -245,8 +245,8 @@ change("Shared/ShrineAbilityGate.cs",
        "            modRoot = modData != null ? modData.fullPath : null;\n",
        "            modRoot = modData != null ? modData.fullPath : null;\n            ShrineDomainGesture.Configure(modRoot);\n")
 change("Shared/ShrineAbilityGate.cs",
-       "            ShrineRuntime.Reset();\n            if (markings != null) markings.Reset();\n            markings = null;",
-       "            ShrineDomainGesture.Reset();\n            ShrineRuntime.Reset();\n            if (markings != null) markings.Reset();\n            markings = null;")
+       "        public override void ScriptUnload()\n        {\n            ShrineRuntime.Reset();",
+       "        public override void ScriptUnload()\n        {\n            ShrineDomainGesture.Reset();\n            ShrineRuntime.Reset();")
 addition=Path("Shrine/additions_v0831/ShrineDomainSystems.cs")
 assert addition.is_file()
 (root/"Shared/ShrineDomainSystems.cs").write_text(addition.read_text())
