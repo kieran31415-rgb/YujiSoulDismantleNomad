@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.43 Book Slash Visibility
+name: Compile SHRINE v0.8.44 Furnace Tap/Grip Draw and Wheel Fix
 on:
   push:
-    branches: [shrine-v0843-book-slash-visibility]
+    branches: [shrine-v0844-furnace-tap-draw-wheel-preview]
   pull_request:
-    branches: [shrine-v0842-visible-weak-karate-mesh-cuts]
+    branches: [shrine-v0843-book-slash-visibility]
   workflow_dispatch:
 permissions:
   contents: read
@@ -85,6 +85,8 @@ jobs:
         run: python3 Shrine/patch_v0842_visible_weak_karate.py
       - name: Route Weak and Karate slash appearance through in-game Mod Book
         run: python3 Shrine/patch_v0843_book_visibility.py
+      - name: Furnace tap + extended pillar + offhand grip draw, icon and native inventory fixes
+        run: python3 Shrine/patch_v0844_furnace_and_preview.py
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -164,6 +166,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0843-Book-Slash-Visibility-Quest-UNTESTED
+          name: SHRINE-v0844-Furnace-Tap-Wheel-Strong-Preview-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
