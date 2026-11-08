@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.31 Domain and Dismantle
+name: Compile SHRINE v0.8.32 Quest Log Fixes and Domain Music
 on:
   push:
-    branches: [shrine-v0831-domain-travelling-slashes]
+    branches: [shrine-v0832-quest-log-fixes-music-tattoos]
   pull_request:
-    branches: [shrine-v0830-fallen-audio-fade]
+    branches: [shrine-v0831-domain-travelling-slashes]
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,6 +53,8 @@ jobs:
         run: python3 Shrine/patch_v0830_audio_fade.py
       - name: Add domain expansion and moving weak/strong Dismantle improvements
         run: python3 Shrine/patch_v0831_domain_dismantle.py
+      - name: Fix Strong, domain rendering, and markings from Quest log
+        run: python3 Shrine/patch_v0832_quest_fixes.py
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
@@ -103,6 +105,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0831-Domain-Dismantle-Quest-UNTESTED
+          name: SHRINE-v0832-Quest-Fixes-Domain-Music-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
