@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.46 Furnace Wheel Preview Swing
+name: Compile SHRINE v0.8.47 Recovery
 on:
   push:
-    branches: [shrine-v0846-furnace-wheel-preview-swing]
+    branches: [shrine-v0847-restore-dynamic-preview-furnace-focused-weak]
   pull_request:
-    branches: [shrine-v0845r1-source-cleanup-quest]
+    branches: [shrine-v0846-furnace-wheel-preview-swing]
   workflow_dispatch:
 permissions:
   contents: read
@@ -97,6 +97,8 @@ jobs:
         run: python3 Shrine/patch_v0846_preview.py
       - name: Make grip karate slashes launch only after a deliberate swing
         run: python3 Shrine/patch_v0846_karate.py
+      - name: Restore live Strong, focused long-range Weak and vanilla Fallen striking
+        run: python3 Shrine/patch_v0847_recover_weak_preview_strike.py
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -178,6 +180,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0846-Furnace-Preview-Karate-Quest-UNTESTED
+          name: SHRINE-v0847-Recovery-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
