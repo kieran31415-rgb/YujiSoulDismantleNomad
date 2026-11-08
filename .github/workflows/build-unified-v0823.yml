@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.38 Furnace No Domain Native Wheel
+name: Compile SHRINE v0.8.39 Furnace Grip-Lock Strong and Aimable Weak
 on:
   push:
-    branches: [shrine-v0838-furnace-no-domain-wheel-follow]
+    branches: [shrine-v0839-aiming-grip-latch-furnace-fixes]
   pull_request:
-    branches: [shrine-v0837-dense-invisible-barrage]
+    branches: [shrine-v0838-furnace-no-domain-wheel-follow]
   workflow_dispatch:
 permissions:
   contents: read
@@ -69,6 +69,15 @@ jobs:
         run: python3 Shrine/patch_v0838_remove_domain_fix_wheel.py
       - name: Register two-handed Furnace and fire arrow
         run: python3 Shrine/patch_v0838_add_furnace.py
+      - name: Snapshot expanded unified source for deterministic repairs
+        run: |
+          mkdir -p dist
+          tar -cJf dist/v0838-current-source.tar.xz -C Shrine/src/src .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0838-expanded-source-for-repairs
+          path: dist/v0838-current-source.tar.xz
+          if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
