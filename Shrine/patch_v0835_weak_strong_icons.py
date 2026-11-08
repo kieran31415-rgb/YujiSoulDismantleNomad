@@ -62,43 +62,31 @@ replace(spell,
                                 travel,cutAxis,false);
                         }""")
 # Conserve controller-hand motion requirement but make it achievable on Quest.
-replace(spell,
-    "private const float StrongSwingSpeed = 1.55f;",
-    "private const float StrongSwingSpeed = 0.95f;")
-replace(spell,
-    "private const float StrongSwingTravel = 0.13f;",
-    "private const float StrongSwingTravel = 0.065f;")
-replace(spell,
-    "private const int StrongSwingFrames = 3;",
-    "private const int StrongSwingFrames = 2;")
-replace(spell,
-    "bool coherentHandSwing = physicalSpeed >= 1.15f &&",
-    "bool coherentHandSwing = physicalSpeed >= 0.85f &&")
-replace(spell,
-    "Vector3.Dot(relVelocity.normalized,handVelocity.normalized) >= 0.50f;",
-    "Vector3.Dot(relVelocity.normalized,handVelocity.normalized) >= 0.35f;")
-replace(spell,
-    "bool fastHandSwing = physicalSpeed >= 1.65f &&",
-    "bool fastHandSwing = physicalSpeed >= 1.20f &&")
-replace(spell,
-    "motion.InstantaneousSpeed >= 2.20f &&",
-    "motion.InstantaneousSpeed >= 1.40f &&")
-replace(spell,
-    "relativeSpeed >= 1.20f &&",
-    "relativeSpeed >= 0.85f &&")
-# second occurrence fast movement dot check uses same 0.50; relax.
-replace(spell,
-    "Vector3.Dot(relVelocity.normalized,handVelocity.normalized) >= 0.50f;",
-    "Vector3.Dot(relVelocity.normalized,handVelocity.normalized) >= 0.35f;")
-replace(spell,
-    "else if (fastFrames > 0 && relativeSpeed >= 0.90f &&",
-    "else if (fastFrames > 0 && relativeSpeed >= 0.70f &&")
-replace(spell,
-    "physicalSpeed >= 0.75f &&",
-    "physicalSpeed >= 0.65f &&")
-replace(spell,
-    "Vector3.Dot(relVelocity.normalized,handVelocity.normalized) >= 0.45f)",
-    "Vector3.Dot(relVelocity.normalized,handVelocity.normalized) >= 0.30f)")
+# v0.8.27 uses compact spacing in some builds; patch numeric C# values
+# with guarded, whitespace-insensitive regular expressions.
+import re
+def rx(path, pattern, after, expected=1):
+    p=root/path
+    src=p.read_text()
+    changed,n=re.subn(pattern,after,src,flags=re.M)
+    assert n==expected,(path,pattern,n)
+    p.write_text(changed)
+rx(spell,r'(StrongSwingSpeed\s*=\s*)[0-9.]+f',r'\g<1>0.95f')
+rx(spell,r'(StrongSwingTravel\s*=\s*)[0-9.]+f',r'\g<1>0.065f')
+rx(spell,r'(StrongSwingFrames\s*=\s*)\d+',r'\g<1>2')
+rx(spell,r'(bool\s+coherentHandSwing\s*=\s*physicalSpeed\s*>=\s*)[0-9.]+f',
+   r'\g<1>0.85f')
+rx(spell,r'(bool\s+fastHandSwing\s*=\s*physicalSpeed\s*>=\s*)[0-9.]+f',
+   r'\g<1>1.20f')
+rx(spell,r'(motion\.InstantaneousSpeed\s*>=\s*)2\.20f',r'\g<1>1.40f')
+rx(spell,r'(relativeSpeed\s*>=\s*)1\.20f',r'\g<1>0.85f')
+rx(spell,r'(Vector3\.Dot\(relVelocity\.normalized,handVelocity\.normalized\)\s*>=\s*)0\.50f',
+   r'\g<1>0.35f',2)
+rx(spell,r'(else\s+if\s*\(\s*fastFrames\s*>\s*0\s*&&\s*relativeSpeed\s*>=\s*)0\.90f',
+   r'\g<1>0.70f')
+rx(spell,r'(physicalSpeed\s*>=\s*)0\.75f',r'\g<1>0.65f')
+rx(spell,r'(Vector3\.Dot\(relVelocity\.normalized,handVelocity\.normalized\)\s*>=\s*)0\.45f',
+   r'\g<1>0.30f')
 # Store the real hit from initial Strong acquisition for a reliable fallback.
 replace(spell,
     "        private CleaveHitInfo frozenCut;",
