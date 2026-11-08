@@ -49,6 +49,13 @@ jobs:
         run: python3 Shrine/patch_v0828_fallen_stats.py
       - name: Bind live Fallen movement and physical punch knockback
         run: python3 Shrine/patch_v0829_live_stats.py
+      - name: Inspect exact Fallen runtime and markings for controlled fade integration
+        run: |
+          sed -n '1,320p' Shrine/src/src/Shared/ShrineFallenMarkings.cs
+          echo '=== ABILITY GATE ==='
+          sed -n '1,260p' Shrine/src/src/Shared/ShrineAbilityGate.cs
+          echo '=== RUNTIME ==='
+          sed -n '1,200p' Shrine/src/src/Shared/ShrineRuntime.cs
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
