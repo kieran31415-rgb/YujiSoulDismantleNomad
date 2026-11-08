@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.38 Furnace No Domain Native Wheel
+name: Compile SHRINE v0.8.39 Furnace Grip-Lock Strong and Aimable Weak
 on:
   push:
-    branches: [shrine-v0838-furnace-no-domain-wheel-follow]
+    branches: [shrine-v0839-aiming-grip-latch-furnace-fixes]
   pull_request:
-    branches: [shrine-v0837-dense-invisible-barrage]
+    branches: [shrine-v0838-furnace-no-domain-wheel-follow]
   workflow_dispatch:
 permissions:
   contents: read
@@ -69,6 +69,23 @@ jobs:
         run: python3 Shrine/patch_v0838_remove_domain_fix_wheel.py
       - name: Register two-handed Furnace and fire arrow
         run: python3 Shrine/patch_v0838_add_furnace.py
+      - name: Fix weak travel, Fallen grip physics, tattoos after clothing changes and wheel null errors
+        run: python3 Shrine/patch_v0839_weak_grip_clothes_icons.py
+      - name: Lock actual Strong Dismantle preview and add grip 20pct / swing 60pct cuts
+        run: python3 Shrine/patch_v0839_strong_latched_grip.py
+      - name: Grant Furnace through SpellContent instead of SkillContent
+        run: python3 Shrine/patch_v0839_furnace_grant.py
+      - name: Harden grip during NPC grabs and skin rebuild after outfit swaps
+        run: python3 Shrine/patch_v0839_harden.py
+      - name: Snapshot expanded unified source for deterministic repairs
+        run: |
+          mkdir -p dist
+          tar -cJf dist/v0838-current-source.tar.xz -C Shrine/src/src .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0838-expanded-source-for-repairs
+          path: dist/v0838-current-source.tar.xz
+          if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
@@ -100,6 +117,14 @@ jobs:
                   elif name in required:
                       raise RuntimeError('Missing reference '+name)
           PY
+      - name: Inspect referenced Quest inventory and grip entry points
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          data=Path('Zandatsu/references/ThunderRoad.dll').read_bytes()
+          for keyword in ['TryAddSpell','AddSpell','AddToContainer','SpellContent','PlayerDefault','gripAxis','grabAxis','grabPressed','GripPressed','TryRemoveSpell']:
+              print('SDK symbol',keyword,'present=',keyword.encode() in data)
+          PY
       - name: Compile Zandatsu reference project (not included in SHRINE package)
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo -v minimal
       - name: Compile exact unified SHRINE assembly
@@ -119,6 +144,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0838-Furnace-No-Domain-Wheel-Fix-Quest-UNTESTED
+          name: SHRINE-v0839-Strong-Grip-Furnace-Wheel-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
