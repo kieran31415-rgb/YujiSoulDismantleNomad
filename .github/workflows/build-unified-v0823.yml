@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.37 Dense Long-Range Invisible Barrage
+name: Compile SHRINE v0.8.38 Furnace No Domain Native Wheel
 on:
   push:
-    branches: [shrine-v0837-dense-invisible-barrage]
+    branches: [shrine-v0838-furnace-no-domain-wheel-follow]
   pull_request:
-    branches: [shrine-v0836-strong-half-health-native-wound]
+    branches: [shrine-v0837-dense-invisible-barrage]
   workflow_dispatch:
 permissions:
   contents: read
@@ -65,6 +65,10 @@ jobs:
         run: python3 Shrine/patch_v0836_strong_bleeding_half_health.py
       - name: Increase invisible Weak density with staggered collision checks; triple wound length, halve leg bands
         run: python3 Shrine/patch_v0837_dense_weak_and_wound.py
+      - name: Delete domain and remove frozen wheel, make Strong easier
+        run: python3 Shrine/patch_v0838_remove_domain_fix_wheel.py
+      - name: Register two-handed Furnace and fire arrow
+        run: python3 Shrine/patch_v0838_add_furnace.py
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
@@ -115,6 +119,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0837-Dense-Barrage-Long-Wound-Thin-Rings-Quest-UNTESTED
+          name: SHRINE-v0838-Furnace-No-Domain-Wheel-Fix-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
