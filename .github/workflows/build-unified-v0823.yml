@@ -89,6 +89,8 @@ jobs:
         run: python3 Shrine/patch_v0844_furnace_and_preview.py
       - name: Verify and apply exact v0.8.45r1 cleaned user-source patch
         run: python3 Shrine/patch_v0845r1_clean_source.py
+      - name: Harden joint-force fallback to one native attempt per activation
+        run: python3 Shrine/patch_v0845r1_joint_once.py
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
