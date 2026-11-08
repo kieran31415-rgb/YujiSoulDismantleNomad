@@ -242,7 +242,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: SHRINE-v0856-expanded-source-for-repairs
-          path: dist/v0855-current-source.tar.xz
+          path: dist/v0856-current-source.tar.xz
           if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
