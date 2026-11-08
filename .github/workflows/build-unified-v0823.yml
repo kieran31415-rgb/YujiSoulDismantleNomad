@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.49 Furnace Live Container and Weak Range
+name: Compile SHRINE v0.8.50 Karate Physical Sweep + Furnace Bow
 on:
   push:
-    branches: [shrine-v0849-furnace-live-container-weak-range-cadence]
+    branches: [shrine-v0850-karate-furnace-physical-bow]
   pull_request:
-    branches: [shrine-v0848-furnace-gated-weak-range-icon]
+    branches: [shrine-v0849-furnace-live-container-weak-range-cadence]
   workflow_dispatch:
 permissions:
   contents: read
@@ -110,6 +110,15 @@ jobs:
           data=zlib.decompress(base64.b64decode(Path('Shrine/patch_v0849_recovery_zlib.b64').read_text()))
           exec(compile(data,'Shrine/patch_v0849_recovery.py','exec'))
           PY
+      - name: Apply guarded v0.8.50 mid-sweep Karate and physical Furnace bow
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,zlib
+          data=zlib.decompress(base64.b64decode(Path('Shrine/patch_v0850_karate_furnace.zb64').read_text()))
+          exec(compile(data,'Shrine/patch_v0850_karate_furnace.py','exec'))
+          PY
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -191,6 +200,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0849-Furnace-Live-Weak-Range-Quest-UNTESTED
+          name: SHRINE-v0850-Karate-Furnace-Bow-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
