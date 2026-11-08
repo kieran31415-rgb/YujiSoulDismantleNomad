@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.36 Strong Native Deep Bleeding Wound
+name: Compile SHRINE v0.8.37 Dense Long-Range Invisible Barrage
 on:
   push:
-    branches: [shrine-v0836-strong-half-health-native-wound]
+    branches: [shrine-v0837-dense-invisible-barrage]
   pull_request:
-    branches: [shrine-v0835-weak-cone-strong-wheel-lock]
+    branches: [shrine-v0836-strong-half-health-native-wound]
   workflow_dispatch:
 permissions:
   contents: read
@@ -63,6 +63,8 @@ jobs:
         run: python3 Shrine/patch_v0835_weak_strong_icons.py
       - name: Strong 50-percent-max health native deep wound and lethal-only Zandatsu
         run: python3 Shrine/patch_v0836_strong_bleeding_half_health.py
+      - name: Increase invisible Weak density with staggered collision checks; triple wound length, halve leg bands
+        run: python3 Shrine/patch_v0837_dense_weak_and_wound.py
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
@@ -113,6 +115,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0836-Strong-50Percent-Bleeding-Wound-Quest-UNTESTED
+          name: SHRINE-v0837-Dense-Barrage-Long-Wound-Thin-Rings-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
