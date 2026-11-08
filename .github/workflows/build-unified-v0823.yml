@@ -75,6 +75,8 @@ jobs:
         run: python3 Shrine/patch_v0839_strong_latched_grip.py
       - name: Grant Furnace through SpellContent instead of SkillContent
         run: python3 Shrine/patch_v0839_furnace_grant.py
+      - name: Harden grip during NPC grabs and skin rebuild after outfit swaps
+        run: python3 Shrine/patch_v0839_harden.py
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
