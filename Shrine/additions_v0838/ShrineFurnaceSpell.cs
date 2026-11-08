@@ -21,8 +21,8 @@ namespace ShrineNomad
         private ShrineFurnaceDriver driver;
         private ShrineFurnaceVisuals visuals;
         private ShrineFurnaceAudio audio;
-        private bool down, hadColumn;
-        private float ignitionTime, lastTick;
+        private bool down;
+        private float ignitionTime;
         private Vector3 primedAt, lastForward;
         private int lastFrame=-1;
         private const float Trigger=0.62f;
@@ -31,10 +31,10 @@ namespace ShrineNomad
         {
             base.Load(sc);
             caster=sc;
-            if(driver)Destroy(driver);
-            if(visuals)Destroy(visuals.gameObject);
-            if(audio)Destroy(audio.gameObject);
-            phase=Phase.Idle; down=false; hadColumn=false;lastFrame=-1;
+            if(driver)UnityEngine.Object.Destroy(driver);
+            if(visuals)UnityEngine.Object.Destroy(visuals.gameObject);
+            if(audio)UnityEngine.Object.Destroy(audio.gameObject);
+            phase=Phase.Idle; down=false; lastFrame=-1;
             if(!sc)return;
             driver=sc.gameObject.AddComponent<ShrineFurnaceDriver>();
             driver.spell=this;
@@ -122,7 +122,7 @@ namespace ShrineNomad
                 upper=lower==user.handLeft ? user.handRight : user.handLeft;
                 if(!upper || !upper.playerHand || upper.grabbedHandle ||
                    upper.playerHand.controlHand==null)
-                {phase=Phase.Fire;hadColumn=false;if(visuals)visuals.Column(false,at,at,now);return;}
+                {phase=Phase.Fire;if(visuals)visuals.Column(false,at,at,now);return;}
                 Vector3 top=upper.playerHand.transform.position;
                 Vector3 diff=top-at;
                 float span=diff.magnitude;
@@ -132,10 +132,10 @@ namespace ShrineNomad
                     Vector3.ProjectOnPlane(diff,Vector3.up).magnitude<.28f;
                 bool column=lowerUp && upperDown && aligned;
                 if(!column && phase==Phase.Fire)
-                {hadColumn=false;if(visuals)visuals.Column(false,at,top,now);return;}
+                {if(visuals)visuals.Column(false,at,top,now);return;}
                 if(column)
                 {
-                    hadColumn=true;
+                    
                     if(visuals)visuals.Column(true,at,top,now);
                     if(span<.215f && phase==Phase.Fire)
                     {
@@ -184,14 +184,14 @@ namespace ShrineNomad
             if(audio)audio.StopCrackle();
             if(visuals)visuals.gameObject.SetActive(false);
             phase=Phase.Idle;lower=null;upper=null;
-            down=false;hadColumn=false;
+            down=false;
         }
         public override void Unload()
         {
             Cancel();
-            if(driver)Destroy(driver);
-            if(visuals)Destroy(visuals.gameObject);
-            if(audio)Destroy(audio.gameObject);
+            if(driver)UnityEngine.Object.Destroy(driver);
+            if(visuals)UnityEngine.Object.Destroy(visuals.gameObject);
+            if(audio)UnityEngine.Object.Destroy(audio.gameObject);
             driver=null;visuals=null;audio=null;caster=null;
             base.Unload();
         }
