@@ -91,6 +91,12 @@ jobs:
         run: python3 Shrine/patch_v0845r1_clean_source.py
       - name: Harden joint-force fallback to one native attempt per activation
         run: python3 Shrine/patch_v0845r1_joint_once.py
+      - name: Correct Furnace LIVE container and rebuild absent native wheel orb
+        run: python3 Shrine/patch_v0846_furnace.py
+      - name: Restore Strong wrist-rotating target-locked aim plane
+        run: python3 Shrine/patch_v0846_preview.py
+      - name: Make grip karate slashes launch only after a deliberate swing
+        run: python3 Shrine/patch_v0846_karate.py
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -172,6 +178,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0845r1-Audited-Quest-UNTESTED
+          name: SHRINE-v0846-Furnace-Preview-Karate-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
