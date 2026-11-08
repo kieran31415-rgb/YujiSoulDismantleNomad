@@ -132,72 +132,104 @@ g=g.replace('            if (fallenStats != null) fallenStats.Reset();\n        
 gate.write_text(g)
 Path('Shrine/src/src/Shared/ShrineFallenActivationAudio.cs').write_text(r'''using System;
 using System.IO;
+using System.Reflection;
 using ThunderRoad;
 using UnityEngine;
 
 namespace ShrineNomad
 {
-    // One-shot local activation audio. Optional PCM16 .wav asset, no gameplay dependency.
+    /// <summary>Optional local PCM WAV activation cue, called on Fallen rising edge.
+    /// UnityEngine.AudioModule types resolved dynamically so the PC SDK reference
+    /// archive need not contain the audio module at compile time.</summary>
     internal sealed class ShrineFallenActivationAudio
     {
-        private AudioSource source;
-        private AudioClip clip;
+        private Component source;
+        private UnityEngine.Object clip;
         private string loadedPath;
         private Creature bound;
+        private Type audioClipType;
+
+        private static void SetProperty(object instance, string property, object value)
+        {
+            PropertyInfo info=instance.GetType().GetProperty(property,
+                BindingFlags.Instance | BindingFlags.Public);
+            if (info != null && info.CanWrite) info.SetValue(instance,value,null);
+        }
+
         internal void Play(Creature player, string modRoot)
         {
             if (!player || String.IsNullOrEmpty(modRoot)) return;
             string path = Path.Combine(modRoot, "Assets", "FallenActivation.wav");
             if (!File.Exists(path))
             {
-                Debug.LogWarning("[SHRINE] No Fallen activation clip at " + path);
+                Debug.LogWarning("[SHRINE] Fallen activation WAV absent; cue skipped.");
+                return;
+            }
+            Type sourceType=Type.GetType("UnityEngine.AudioSource, UnityEngine.AudioModule");
+            audioClipType=Type.GetType("UnityEngine.AudioClip, UnityEngine.AudioModule");
+            if (sourceType==null || audioClipType==null)
+            {
+                Debug.LogWarning("[SHRINE] Unity AudioModule types not found.");
                 return;
             }
             if (player != bound || !source)
             {
                 Reset();
-                bound = player;
-                source = player.gameObject.AddComponent<AudioSource>();
-                source.playOnAwake = false;
-                source.spatialBlend = 0f;
-                source.volume = 1f;
+                bound=player;
+                source=player.gameObject.AddComponent(sourceType);
+                SetProperty(source,"playOnAwake",false);
+                SetProperty(source,"spatialBlend",0f);
+                SetProperty(source,"volume",1f);
             }
             if (!clip || loadedPath != path)
             {
                 if (clip) UnityEngine.Object.Destroy(clip);
-                clip = LoadPcmWave(path);
-                loadedPath = path;
+                clip=LoadPcmWave(path,audioClipType);
+                loadedPath=path;
             }
-            if (clip) source.PlayOneShot(clip, 1f);
+            if (clip && source)
+            {
+                MethodInfo play=sourceType.GetMethod("PlayOneShot",
+                    new Type[] {audioClipType,typeof(float)});
+                if (play != null) play.Invoke(source,new object[] {clip,1f});
+                else
+                {
+                    play=sourceType.GetMethod("PlayOneShot",new Type[] {audioClipType});
+                    if (play != null) play.Invoke(source,new object[] {clip});
+                }
+            }
         }
+
         internal void Reset()
         {
             if (source) UnityEngine.Object.Destroy(source);
             if (clip) UnityEngine.Object.Destroy(clip);
-            source = null;
-            clip = null;
-            loadedPath = null;
-            bound = null;
+            source=null;
+            clip=null;
+            bound=null;
+            loadedPath=null;
+            audioClipType=null;
         }
-        private static AudioClip LoadPcmWave(string path)
+
+        private static UnityEngine.Object LoadPcmWave(string path, Type audioClipType)
         {
-            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read))
-            using (var reader = new BinaryReader(stream))
+            using (var stream=new FileStream(path,FileMode.Open,FileAccess.Read))
+            using (var reader=new BinaryReader(stream))
             {
                 if (stream.Length < 44 || stream.Length > 16000000 ||
-                    reader.ReadUInt32() != 0x46464952U) throw new InvalidDataException("Expected RIFF WAV");
-                reader.ReadUInt32(); // file length
-                if (reader.ReadUInt32() != 0x45564157U) throw new InvalidDataException("Expected WAVE");
-                ushort format=0, channels=0, bits=0;
-                int rate=0, dataAt=-1, dataLength=0;
-                while (stream.Position+8 <= stream.Length)
+                    reader.ReadUInt32()!=0x46464952U) throw new InvalidDataException("Expected RIFF WAV");
+                reader.ReadUInt32();
+                if (reader.ReadUInt32()!=0x45564157U) throw new InvalidDataException("Expected WAVE");
+                ushort format=0,channels=0,bits=0;
+                int rate=0,dataAt=-1,dataLength=0;
+                while (stream.Position+8<=stream.Length)
                 {
                     uint id=reader.ReadUInt32();
-                    uint chunkLength=reader.ReadUInt32();
+                    uint length=reader.ReadUInt32();
                     long at=stream.Position;
-                    long end=at+chunkLength;
-                    if (end>stream.Length) throw new InvalidDataException("Corrupt WAV chunk");
-                    if (id==0x20746d66U && chunkLength >= 16)
+                    long end=at+length;
+                    if (end>stream.Length) throw new InvalidDataException("Invalid WAV chunk length");
+                    if (id==0x20746d66U && length>=16)
                     {
                         format=reader.ReadUInt16();
                         channels=reader.ReadUInt16();
@@ -206,23 +238,30 @@ namespace ShrineNomad
                         reader.ReadUInt16();
                         bits=reader.ReadUInt16();
                     }
-                    else if (id==0x61746164U)
+                    else if(id==0x61746164U)
                     {
                         dataAt=(int)at;
-                        dataLength=(int)chunkLength;
+                        dataLength=(int)length;
                     }
-                    stream.Position=end+(chunkLength&1);
+                    stream.Position=end+(length&1U);
                 }
                 if (format!=1 || (channels!=1 && channels!=2) || bits!=16 ||
                     rate<8000 || rate>48000 || dataAt<0 || dataLength<=0)
-                    throw new InvalidDataException("Fallen clip requires 16-bit PCM mono/stereo WAV");
+                    throw new InvalidDataException("Expected PCM16 mono or stereo WAV");
                 stream.Position=dataAt;
                 int samples=dataLength/2;
-                float[] decoded=new float[samples];
-                for (int i=0;i<samples;i++) decoded[i]=reader.ReadInt16()/32768f;
-                AudioClip audio=AudioClip.Create("SHRINE Fallen activation",samples/channels,channels,rate,false);
-                audio.SetData(decoded,0);
-                return audio;
+                float[] audio=new float[samples];
+                for(int i=0;i<samples;i++)audio[i]=reader.ReadInt16()/32768f;
+                MethodInfo create=audioClipType.GetMethod("Create",
+                    BindingFlags.Public|BindingFlags.Static,null,
+                    new Type[]{typeof(string),typeof(int),typeof(int),typeof(int),typeof(bool)},null);
+                if(create==null)throw new MissingMethodException("AudioClip.Create unavailable");
+                object instance=create.Invoke(null,new object[]{"SHRINE Fallen activation",samples/channels,(int)channels,rate,false});
+                MethodInfo set=audioClipType.GetMethod("SetData",
+                    new Type[]{typeof(float[]),typeof(int)});
+                if(set==null)throw new MissingMethodException("AudioClip.SetData unavailable");
+                set.Invoke(instance,new object[]{audio,0});
+                return (UnityEngine.Object)instance;
             }
         }
     }
