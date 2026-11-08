@@ -197,126 +197,213 @@ namespace ShrineNomad
 
     /// <summary>A limited pool of floating black slash markings which appear
     /// ONLY while Malevolent Shrine is active. Does not alter Weak Dismantle.</summary>
+    /// <summary>
+    /// Malevolent Shrine's ambient marks are literal copies of SHRINE's
+    /// existing white-edged / black-core Cleave and Weak Dismantle hit
+    /// silhouettes. No lines, curves, sprites, fireflies or coloured beams.
+    /// Both tapered meshes come from CleaveShrineSlashShape.Create, and
+    /// shortening/fading follows CleaveShrineSlashAnimation's original
+    /// hold -> contraction sequence. Objects are pooled for Quest.
+    /// </summary>
     internal sealed class ShrineDomainAirCuts : MonoBehaviour
     {
-        // Instead of barely-visible black 2-point doodles, use bright
-        // fast-moving wide slash arcs in the surrounding air like the
-        // user's Shibuya / Malevolent Shrine reference video. Pooled and
-        // never attached to Weak Dismantle's invisible projectiles.
-        private const int PoolSize=96;
-        private readonly LineRenderer[] lines=new LineRenderer[PoolSize];
-        private readonly float[] ends=new float[PoolSize];
-        private readonly float[] starts=new float[PoolSize];
-        private readonly Vector3[] origins=new Vector3[PoolSize];
-        private readonly Vector3[] directions=new Vector3[PoolSize];
-        private readonly Vector3[] travel=new Vector3[PoolSize];
-        private readonly float[] widths=new float[PoolSize];
-        private readonly float[] halfLengths=new float[PoolSize];
-        private readonly Color[] tints=new Color[PoolSize];
-        private Material ink;
-        private int cursor;
+        private const int Capacity = 140;
+        private sealed class Slash
+        {
+            internal GameObject root;
+            internal Transform transform;
+            internal MeshRenderer edge, core;
+            internal MaterialPropertyBlock edgeBlock, coreBlock;
+            internal Vector3 birthPosition, drift;
+            internal float born, hold, lifetime, length;
+            internal bool active;
+        }
+        private readonly Slash[] pool = new Slash[Capacity];
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private Mesh edgeMesh, coreMesh;
+        private Material edgeMaterial, coreMaterial;
+        private int next, count;
         private float nextSpawn;
         private Vector3 origin;
         private float radius;
-        internal void Begin(Vector3 at,float extent)
+
+        internal void Begin(Vector3 at, float extent)
         {
-            origin=at;radius=extent;
-            Shader shader=Shader.Find("Sprites/Default");
-            if (!shader) shader=Shader.Find("Universal Render Pipeline/Unlit");
+            origin = at;
+            radius = extent;
+            // Same shader preference, mesh and colours as CleaveSlashVisuals.
+            Shader shader = Shader.Find("Unlit/Transparent");
+            if (!shader) shader = Shader.Find("Sprites/Default");
             if (!shader)
             {
-                Debug.LogWarning("[SHRINE] Domain air cuts: no suitable Quest shader");
-                enabled=false;return;
+                Debug.LogWarning("[SHRINE] Domain cut mesh shader unavailable");
+                enabled = false;
+                return;
             }
-            ink=new Material(shader);
-            ink.name="SHRINE Domain Wide Air Cut";
-            ink.color=Color.white;
-            for(int i=0;i<PoolSize;i++)
+            edgeMesh = CleaveShrineSlashShape.Create(true);
+            coreMesh = CleaveShrineSlashShape.Create(false);
+            edgeMaterial = new Material(shader);
+            edgeMaterial.name = "SHRINE Domain Cut - White Edge";
+            edgeMaterial.color = new Color(1f, 1f, 1f, .98f);
+            edgeMaterial.renderQueue = 4000;
+            coreMaterial = new Material(shader);
+            coreMaterial.name = "SHRINE Domain Cut - Black Core";
+            coreMaterial.color = Color.black;
+            coreMaterial.renderQueue = 4001;
+
+            for (int i = 0; i < Capacity; i++)
             {
-                GameObject go=new GameObject("Domain slash "+i);
-                go.transform.SetParent(transform,false);
-                LineRenderer line=go.AddComponent<LineRenderer>();
-                line.sharedMaterial=ink;
-                line.useWorldSpace=true;
-                line.positionCount=5;
-                line.textureMode=LineTextureMode.Stretch;
-                line.numCapVertices=2;
-                line.numCornerVertices=1;
-                line.enabled=false;
-                lines[i]=line;
+                Slash slash = new Slash();
+                slash.root = new GameObject("Domain original Dismantle cut " + i);
+                slash.root.transform.SetParent(transform, false);
+                slash.transform = slash.root.transform;
+                slash.edge = Layer(slash.transform, "RaggedWhiteEdge",
+                    edgeMesh, edgeMaterial, 0f);
+                slash.core = Layer(slash.transform, "BlackInkCore",
+                    coreMesh, coreMaterial, .0015f);
+                slash.edgeBlock = new MaterialPropertyBlock();
+                slash.coreBlock = new MaterialPropertyBlock();
+                slash.root.SetActive(false);
+                pool[i] = slash;
             }
+            Debug.Log("[SHRINE] Domain: " + Capacity +
+                " pooled original black-core white-edged slash effects (not fireflies)");
         }
+
+        private static MeshRenderer Layer(Transform parent, string name,
+            Mesh mesh, Material material, float z)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(0f, 0f, z);
+            go.transform.localRotation = Quaternion.identity;
+            go.transform.localScale = Vector3.one;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.receiveShadows = false;
+            return renderer;
+        }
+
         private void Update()
         {
-            float now=Time.time;
-            if(now>=nextSpawn)
+            float now = Time.time;
+            if (now >= nextSpawn)
             {
-                nextSpawn=now+0.082f;
-                // Distinct cuts across the sky, not thin repeated hatchmarks.
-                for(int k=0;k<5;k++)Spawn(now);
-            }
-            for(int i=0;i<PoolSize;i++)
-            {
-                LineRenderer line=lines[i];
-                if(!line || !line.enabled)continue;
-                if(now>=ends[i]){line.enabled=false;continue;}
-                float length=Mathf.Max(.05f,ends[i]-starts[i]);
-                float phase=Mathf.Clamp01((now-starts[i])/length);
-                // Quick snap in, linger for a few frames, then disappear.
-                float fade=Mathf.Min(1f,phase*12f) *
-                    Mathf.Clamp01((1f-phase)*4f);
-                Color c=tints[i];c.a*=fade;
-                line.startColor=c;
-                line.endColor=new Color(c.r,c.g,c.b,c.a*.22f);
-                float width=widths[i]*(0.7f+0.3f*fade);
-                line.startWidth=width;
-                line.endWidth=width*.1f;
-                Vector3 middle=origins[i]+travel[i]*phase;
-                Vector3 tangent=directions[i];
-                Vector3 curve=Vector3.Cross(tangent,Vector3.up);
-                if(curve.sqrMagnitude<.08f)
-                    curve=Vector3.Cross(tangent,Vector3.right);
-                curve.Normalize();
-                for(int j=0;j<5;j++)
+                // Density is ~12 hits per .085 s, rather than the old
+                // three long, coloured LineRenderers.
+                nextSpawn = now + 0.085f;
+                // A small thermal adaptation prevents runaway frame times.
+                int batch = Time.smoothDeltaTime > 0.026f ? 7 : 12;
+                for (int i = 0; i < batch; i++)
                 {
-                    float u=j/4f;
-                    float arc=Mathf.Sin(u*Mathf.PI)*halfLengths[i]*.12f;
-                    line.SetPosition(j,middle+tangent*(u*2f-1f)*
-                        halfLengths[i]+curve*arc);
+                    // Most are enlarged original Minor slashes, occasional
+                    // enormous ones cut across several metres of the sky.
+                    bool giant = (++count % 23) == 0;
+                    Spawn(now, giant);
                 }
             }
+            for (int i = 0; i < pool.Length; i++)
+            {
+                Slash slash = pool[i];
+                if (!slash.active) continue;
+                float elapsed = now - slash.born;
+                if (elapsed >= slash.lifetime)
+                {
+                    slash.active = false;
+                    slash.root.SetActive(false);
+                    continue;
+                }
+                float contraction = 0f;
+                if (elapsed > slash.hold)
+                {
+                    float t = Mathf.Clamp01((elapsed - slash.hold) /
+                        Mathf.Max(.001f, slash.lifetime - slash.hold));
+                    contraction = t * t * (3f - 2f * t);
+                }
+                float remaining = Mathf.Max(.001f, 1f - contraction);
+                float lengthScale = Mathf.Pow(remaining, 1.22f);
+                float widthScale = Mathf.Lerp(.21f, 1f, Mathf.Sqrt(remaining));
+                slash.transform.localScale = new Vector3(
+                    lengthScale, widthScale, 1f);
+                float fade = Mathf.Clamp01(remaining * 3.6f);
+                // Exact colours of original Weak and Minor hit ribbon.
+                Color white = new Color(1f, 1f, 1f, .98f * fade);
+                Color black = new Color(0f, 0f, 0f, fade);
+                slash.edgeBlock.SetColor(ColorId, white);
+                slash.coreBlock.SetColor(ColorId, black);
+                slash.edgeBlock.SetColor(BaseColorId, white);
+                slash.coreBlock.SetColor(BaseColorId, black);
+                slash.edge.SetPropertyBlock(slash.edgeBlock);
+                slash.core.SetPropertyBlock(slash.coreBlock);
+                slash.transform.position = slash.birthPosition +
+                    slash.drift * Mathf.Clamp01(elapsed / slash.lifetime);
+            }
         }
-        private void Spawn(float now)
+
+        private void Spawn(float now, bool giant)
         {
-            int i=cursor;cursor=(cursor+1)%PoolSize;
-            LineRenderer line=lines[i];
-            if(!line)return;
-            Vector3 offset=UnityEngine.Random.insideUnitSphere * radius*.90f;
-            offset.y=Mathf.Abs(offset.y)*.70f+UnityEngine.Random.Range(1.0f,5.7f);
-            origins[i]=origin+offset;
-            Vector3 axis=UnityEngine.Random.onUnitSphere;
-            axis.y=Mathf.Clamp(axis.y,-.58f,.58f);
-            if(axis.sqrMagnitude<.1f)axis=Vector3.forward;
-            directions[i]=axis.normalized;
-            travel[i]=UnityEngine.Random.onUnitSphere*
-                UnityEngine.Random.Range(1.8f,5.2f);
-            // 1.6–6.8m long, and 3–11cm thick. Old version was
-            // 0.5–3m long and 0.4–1.9cm thick.
-            halfLengths[i]=UnityEngine.Random.Range(.8f,3.4f);
-            widths[i]=UnityEngine.Random.Range(.035f,.110f);
-            float variant=UnityEngine.Random.value;
-            tints[i]=variant<.24f
-                ? new Color(1f,.92f,.70f,.98f)
-                : variant<.63f
-                ? new Color(1f,.35f,.11f,.94f)
-                : new Color(.95f,.11f,.14f,.92f);
-            starts[i]=now;
-            ends[i]=now+UnityEngine.Random.Range(.55f,1.20f);
-            line.enabled=true;
+            Slash slash = pool[next];
+            next = (next + 1) % Capacity;
+            if (slash == null) return;
+
+            Vector3 offset = UnityEngine.Random.insideUnitSphere *
+                radius * .85f;
+            offset.y = Mathf.Abs(offset.y) * .65f +
+                UnityEngine.Random.Range(.65f, 5.8f);
+            Vector3 position = origin + offset;
+            Camera camera = Camera.main;
+            if (camera && Vector3.Distance(camera.transform.position, position) < 1.65f)
+                position += (position - camera.transform.position).normalized * 2f;
+            Vector3 direction = UnityEngine.Random.onUnitSphere;
+            if (direction.sqrMagnitude < .05f) direction = Vector3.right;
+            direction.Normalize();
+            Vector3 view = camera
+                ? camera.transform.position - position : Vector3.forward;
+            if (view.sqrMagnitude < .01f) view = Vector3.forward;
+            view.Normalize();
+            Vector3 across = Vector3.Cross(view, direction);
+            if (across.sqrMagnitude < .03f)
+                across = Vector3.Cross(Vector3.up, direction);
+            if (across.sqrMagnitude < .03f)
+                across = Vector3.Cross(Vector3.right, direction);
+            across.Normalize();
+            Vector3 forward = Vector3.Cross(direction, across).normalized;
+            slash.transform.rotation = Quaternion.LookRotation(forward, across);
+            slash.transform.position = position;
+            slash.transform.localScale = Vector3.one;
+            // The old original hit is ~1m; these are intentionally much bigger.
+            slash.length = giant
+                ? UnityEngine.Random.Range(7.5f, 12.0f)
+                : UnityEngine.Random.Range(1.75f, 4.8f);
+            float width = giant
+                ? UnityEngine.Random.Range(.14f, .23f)
+                : UnityEngine.Random.Range(.060f, .12f);
+            slash.edge.transform.localScale = new Vector3(
+                slash.length, width, 1f);
+            slash.core.transform.localScale = new Vector3(
+                slash.length, width * .72f, 1f);
+            slash.birthPosition = position;
+            slash.drift = UnityEngine.Random.onUnitSphere *
+                UnityEngine.Random.Range(.1f, .8f);
+            slash.born = now;
+            slash.hold = giant ? .30f : .20f;
+            slash.lifetime = giant
+                ? UnityEngine.Random.Range(.78f, 1.1f)
+                : UnityEngine.Random.Range(.52f, .78f);
+            slash.active = true;
+            slash.root.SetActive(true);
         }
+
         private void OnDestroy()
         {
-            if(ink)UnityEngine.Object.Destroy(ink);
+            // Runtime-created materials and meshes are shared by the pool;
+            // release them only once when this domain is dismissed.
+            if (edgeMaterial) UnityEngine.Object.Destroy(edgeMaterial);
+            if (coreMaterial) UnityEngine.Object.Destroy(coreMaterial);
+            if (edgeMesh) UnityEngine.Object.Destroy(edgeMesh);
+            if (coreMesh) UnityEngine.Object.Destroy(coreMesh);
         }
     }
 
@@ -707,7 +794,7 @@ namespace ShrineNomad
             // above the terrain so the floor itself does not count as an obstacle.
             for(int attempt=0;attempt<4;attempt++)
             {
-                float distance=17f+attempt*4.5f;
+                float distance=10.5f+attempt*2.4f;
                 Vector3 candidate=playerPoint-forward*distance;
                 RaycastHit floor;
                 if(Physics.Raycast(candidate+Vector3.up*35f,Vector3.down,
@@ -720,7 +807,7 @@ namespace ShrineNomad
                     candidate+Vector3.up*5.5f,new Vector3(8.7f,4.1f,7.6f),
                     near,Quaternion.LookRotation(forward),~0,
                     QueryTriggerInteraction.Ignore);
-                float score=count+attempt*.02f;
+                float score=count*.30f+attempt*1.35f; // strongly prefer a nearer clear-enough spot
                 if(score<bestScore){bestScore=score;best=candidate;}
                 if(count==0)break;
             }
