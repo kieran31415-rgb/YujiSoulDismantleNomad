@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.45r1 Audited Cleanup
+name: Compile SHRINE v0.8.46 Furnace Wheel Preview Swing
 on:
   push:
-    branches: [shrine-v0845r1-source-cleanup-quest]
+    branches: [shrine-v0846-furnace-wheel-preview-swing]
   pull_request:
-    branches: [shrine-v0844-furnace-tap-draw-wheel-preview]
+    branches: [shrine-v0845r1-source-cleanup-quest]
   workflow_dispatch:
 permissions:
   contents: read
@@ -91,6 +91,12 @@ jobs:
         run: python3 Shrine/patch_v0845r1_clean_source.py
       - name: Harden joint-force fallback to one native attempt per activation
         run: python3 Shrine/patch_v0845r1_joint_once.py
+      - name: Correct Furnace LIVE container and rebuild absent native wheel orb
+        run: python3 Shrine/patch_v0846_furnace.py
+      - name: Restore Strong wrist-rotating target-locked aim plane
+        run: python3 Shrine/patch_v0846_preview.py
+      - name: Make grip karate slashes launch only after a deliberate swing
+        run: python3 Shrine/patch_v0846_karate.py
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -146,6 +152,8 @@ jobs:
           cat /tmp/shrine-sdk-probe.txt
           mkdir -p dist
           cp /tmp/shrine-sdk-probe.txt dist/SDK_ThunderRoad_1_3_2_Probe.txt
+      - name: Inspect wheel and Mana methods in actual 1.3.2 SDK
+        run: python3 Shrine/scripts/probe_wheel_0846.py | tee dist/wheel_sdk_0846.txt
       - name: Compile Zandatsu reference project (not included in SHRINE package)
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo -v minimal
       - name: Compile exact unified SHRINE assembly
@@ -170,6 +178,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0845r1-Audited-Quest-UNTESTED
+          name: SHRINE-v0846-Furnace-Preview-Karate-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
