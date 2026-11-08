@@ -3,7 +3,7 @@ on:
   push:
     branches: [shrine-v0846-furnace-wheel-preview-swing]
   pull_request:
-    branches: [shrine-v0844-furnace-tap-draw-wheel-preview]
+    branches: [shrine-v0845r1-source-cleanup-quest]
   workflow_dispatch:
 permissions:
   contents: read
