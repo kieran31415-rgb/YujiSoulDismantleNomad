@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.39 Furnace Grip-Lock Strong and Aimable Weak
+name: Compile SHRINE v0.8.40 Incarnation Movement Healing Air Jumps
 on:
   push:
-    branches: [shrine-v0839-aiming-grip-latch-furnace-fixes]
+    branches: [shrine-v0840-incarnation-movement-regen-airjumps]
   pull_request:
-    branches: [shrine-v0838-furnace-no-domain-wheel-follow]
+    branches: [shrine-v0839-aiming-grip-latch-furnace-fixes]
   workflow_dispatch:
 permissions:
   contents: read
@@ -77,6 +77,8 @@ jobs:
         run: python3 Shrine/patch_v0839_furnace_grant.py
       - name: Harden grip during NPC grabs and skin rebuild after outfit swaps
         run: python3 Shrine/patch_v0839_harden.py
+      - name: Implement native Incarnation jumping, healing, strike physics, fall protection
+        run: python3 Shrine/patch_v0840_incarnation_physics.py
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -125,6 +127,13 @@ jobs:
           for keyword in ['TryAddSpell','AddSpell','AddToContainer','SpellContent','PlayerDefault','gripAxis','grabAxis','grabPressed','GripPressed','TryRemoveSpell']:
               print('SDK symbol',keyword,'present=',keyword.encode() in data)
           PY
+      - name: Audit actual game SDK regeneration, jumping, and physics API
+        run: |
+          python3 -m pip install --quiet dnfile
+          python3 Shrine/scripts/probe_thunderroad_api.py > /tmp/shrine-sdk-probe.txt
+          cat /tmp/shrine-sdk-probe.txt
+          mkdir -p dist
+          cp /tmp/shrine-sdk-probe.txt dist/SDK_ThunderRoad_1_3_2_Probe.txt
       - name: Compile Zandatsu reference project (not included in SHRINE package)
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo -v minimal
       - name: Compile exact unified SHRINE assembly
@@ -144,6 +153,11 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0839-Strong-Grip-Furnace-Wheel-Quest-UNTESTED
+          name: SHRINE-1-3-2-SDK-physics-probe
+          path: dist/SDK_ThunderRoad_1_3_2_Probe.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0840-Incarnation-Physics-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
