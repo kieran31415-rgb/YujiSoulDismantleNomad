@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.42 Visible Weak and Karate Mesh Cut
+name: Compile SHRINE v0.8.43 Book Slash Visibility
 on:
   push:
-    branches: [shrine-v0842-visible-weak-karate-mesh-cuts]
+    branches: [shrine-v0843-book-slash-visibility]
   pull_request:
-    branches: [shrine-v0841-furnace-four-layer-core-sparks]
+    branches: [shrine-v0842-visible-weak-karate-mesh-cuts]
   workflow_dispatch:
 permissions:
   contents: read
@@ -83,6 +83,8 @@ jobs:
         run: python3 Shrine/patch_v0841_furnace_visual_upgrade.py
       - name: Add airborne Weak and motion-driven karate mesh slicing
         run: python3 Shrine/patch_v0842_visible_weak_karate.py
+      - name: Route Weak and Karate slash appearance through in-game Mod Book
+        run: python3 Shrine/patch_v0843_book_visibility.py
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -162,6 +164,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0842-Visible-Weak-Karate-Mesh-Cuts-Quest-UNTESTED
+          name: SHRINE-v0843-Book-Slash-Visibility-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
