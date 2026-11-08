@@ -165,7 +165,7 @@ end='''        internal void SetActive(Creature creature, bool active)'''
 assert s.count(start)==1 and s.count(end)==1
 a=s.index(start);b=s.index(end,a)
 s=s[:a]+s[b:]
-s=s.replace(''', native punch impulse x"+StrikeScale+
+s=s.replace('''", native punch impulse x"+StrikeScale+
                 ", jump force x"''',
             '''", jump force x"''',1)
 a=s.index('''            if (!leftImpulse && creature.handLeft)''')
