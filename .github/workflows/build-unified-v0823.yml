@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.54 Gaze Karate Furnace Bow 3x Fallen Fist
+name: Compile SHRINE v0.8.55 Furnace contact and Karate plane repair
 on:
   push:
-    branches: [shrine-v0854-gaze-karate-furnace-fist-air]
+    branches: [shrine-v0855-furnace-karate-contact-repair]
   pull_request:
-    branches: [shrine-v0853-karate-trajectory-finger-slider-locomotion]
+    branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
 permissions:
   contents: read
@@ -190,14 +190,31 @@ jobs:
           ! grep -q 'TryKarateTrajectorySweep' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
           grep -q 'TryKarateGazeImpact' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
           grep -q 'ModOptionSlider' Shrine/src/src/Shared/ShrineFingerSettings.cs
+      - name: Apply verified v0.8.55 Furnace and Karate repair to exact v0.8.54 source
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zlib,base64,hashlib
+          encoded=Path("Shrine/v0855_patch.zlib.base64").read_text().strip()
+          patch=zlib.decompress(base64.b64decode(encoded))
+          want="cb50e72b1219be2b3d30510f7f613e40f0016a8aec841889a49e30ca25df1580"
+          assert hashlib.sha256(patch).hexdigest()==want, "SHRINE 0.8.55 patch checksum mismatch"
+          Path("/tmp/shrine-v0855.patch").write_bytes(patch)
+          print("Verified v0.8.55 surgical patch",len(patch))
+          PY
+          patch --batch --forward -p1 < /tmp/shrine-v0855.patch
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 48
+          grep -q 'Furnace arrow blocked by' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
+          grep -q 'outside the body' Shrine/src/src/Dismantle/Combat/ShrineDismantleSpell.cs
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
-          tar -cJf dist/v0838-current-source.tar.xz -C Shrine/src/src .
+          tar -cJf dist/v0855-current-source.tar.xz -C Shrine/src/src .
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0838-expanded-source-for-repairs
-          path: dist/v0838-current-source.tar.xz
+          name: SHRINE-v0855-expanded-source-for-repairs
+          path: dist/v0855-current-source.tar.xz
           if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
@@ -271,6 +288,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0854-Gaze-Karate-Furnace-Fist-Air-Quest-UNTESTED
+          name: SHRINE-v0855-Furnace-Karate-Contact-Repair-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
