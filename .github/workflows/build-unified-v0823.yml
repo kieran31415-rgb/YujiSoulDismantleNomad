@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.53 Karate Trajectory + Live Finger Slider
+name: Compile SHRINE v0.8.54 Gaze Karate Furnace Bow 3x Fallen Fist
 on:
   push:
-    branches: [shrine-v0853-karate-trajectory-finger-slider-locomotion]
+    branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   pull_request:
-    branches: [shrine-v0851-body-accel-karate-fuga-burn-range]
+    branches: [shrine-v0853-karate-trajectory-finger-slider-locomotion]
   workflow_dispatch:
 permissions:
   contents: read
@@ -156,6 +156,40 @@ jobs:
           PY
           patch --batch --forward -p0 < /tmp/shrine-v0853.patch
           test -s Shrine/src/src/Shared/ShrineFingerSettings.cs
+      - name: Apply guarded v0.8.54 gaze Karate, alternate Furnace and 3x Fallen
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import bz2,base64,hashlib
+          root=Path('Shrine/src/src')
+          checks={
+            'Dismantle/Combat/ShrineDismantleProjectile.cs':'5942eb55e83f6e71109a5339f1f4faaf7d2f25e12fab6fe16b8f970e1fc6aa61',
+            'Dismantle/Combat/ShrineDismantleSpell.cs':'2fb17537b3f754d4f27af151d71c8a363c77101d1f31a0bab5c46e28c853ab19',
+            'Shared/ShrineFallenPunchImpulse.cs':'4d5f25ea3a4ce20f4fbd9774827fbcb8be358d371eb1e236e6f0431fba53bba0',
+            'Shared/ShrineFallenStats.cs':'5a3daf1a93da9d674646b5642e3ebb6f8457d0f79177809b3e1c0ee24182f8d0',
+            'Shared/ShrineFurnaceSpell.cs':'9dd83eca36a136510c25af6484750ced1e6ef28b6792f05e86abefd7f8a9557e',
+            'Shared/ShrineFurnaceVisuals.cs':'36ff082ed6d25d2118a4f23b824ada9b55aa8997a9d7831692fc5e66d20fa769',
+            'Shared/ShrineIncarnationProgress.cs':'f6d179dea7c3463c0d9c2dd9c016943dd79a2011a4a7cb62f10d182862f20393'
+          }
+          for name,want in checks.items():
+              got=hashlib.sha256((root/name).read_bytes()).hexdigest()
+              if got!=want:raise RuntimeError('Refusing unsafe 0.8.54 patch '+name+' '+got)
+          payload=''.join(Path('Shrine/v0854_patch_part%d.txt'%i).read_text().strip()
+                          for i in range(4))
+          expected='2f2ebb32cf177e7475459fc1cacf176407c9e61459acc21794c4f088b7f24c46'
+          if hashlib.sha256(payload.encode()).hexdigest()!=expected:
+              raise RuntimeError('v0.8.54 patch payload differs from audited source')
+          patch=bz2.decompress(base64.b64decode(payload))
+          if hashlib.sha256(patch).hexdigest()!='5afaf43f7de9a25e6c4e65ae48882b82f0785169367aaf864823d437ce636100':
+              raise RuntimeError('Patch content checksum mismatch')
+          Path('/tmp/v0854-source.patch').write_bytes(patch)
+          print('Verified 0.8.53 source baseline and 0.8.54 patch')
+          PY
+          patch --batch --forward -p0 < /tmp/v0854-source.patch
+          ! grep -q 'TryKarateTrajectorySweep' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
+          grep -q 'TryKarateGazeImpact' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
+          grep -q 'ModOptionSlider' Shrine/src/src/Shared/ShrineFingerSettings.cs
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -237,6 +271,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0853-Karate-Path-Finger-Stats-Quest-UNTESTED
+          name: SHRINE-v0854-Gaze-Karate-Furnace-Fist-Air-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
