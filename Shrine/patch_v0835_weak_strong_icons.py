@@ -163,7 +163,7 @@ replace(projectile,
                     info.position,info.surfaceLine,info.outward);
                 if(shouldFinish && dealt && info.creature &&
                     !info.creature.isKilled)
-                    ShrineStrongHealthHit.Finish(info.creature);
+                    ShrineStrongHealthHit.Finish(info.creature,info.collider,info.part);
                 return severed || dealt;""")
 
 # Wheel icons: stop billboarding toward the HMD on EVERY frame.
