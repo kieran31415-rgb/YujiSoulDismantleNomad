@@ -14,6 +14,48 @@ namespace ShrineNomad
     internal static class ShrineStrongHealthHit
     {
         private static bool warned;
+        private static float Health(Creature target)
+        {
+            if (!target) return float.PositiveInfinity;
+            const BindingFlags flags=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+            Type type=target.GetType();
+            FieldInfo field=type.GetField("currentHealth",flags);
+            if (field!=null) return Convert.ToSingle(field.GetValue(target));
+            PropertyInfo prop=type.GetProperty("currentHealth",flags);
+            if(prop!=null) return Convert.ToSingle(prop.GetValue(target,null));
+            return float.PositiveInfinity;
+        }
+
+        internal static bool WouldKill(Creature target,float damage)
+        {
+            try { return target && !target.isKilled && Health(target)<=damage; }
+            catch(Exception ex)
+            { Debug.LogWarning("[SHRINE] Strong lethal check: "+ex.Message);return false; }
+        }
+
+        // Allow the original mesh-cut to run BEFORE ordinary death.
+        // Completing the kill through Creature.Kill avoids the 0.1 HP
+        // invincibility bug and does not invent a fatal CollisionInstance.
+        internal static void Finish(Creature target)
+        {
+            if(!target || target.isKilled)return;
+            try
+            {
+                const BindingFlags flags=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
+                MethodInfo kill=target.GetType().GetMethod("Kill",flags,null,Type.EmptyTypes,null);
+                if(kill==null)
+                {
+                    Debug.LogWarning("[SHRINE] No zero-argument Creature.Kill API; "+
+                        "leaving health at 0.1 to avoid another invalid kill event");
+                    return;
+                }
+                kill.Invoke(target,null);
+                Debug.Log("[SHRINE] Strong 50 damage lethal hit finished via native Creature.Kill");
+            }
+            catch(Exception e)
+            { Debug.LogWarning("[SHRINE] Native Strong death failed: "+e.Message); }
+        }
+
         internal static bool Apply(Creature target,float damage)
         {
             if (!target || target.isKilled || damage<=0f) return false;
