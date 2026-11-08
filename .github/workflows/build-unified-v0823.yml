@@ -115,6 +115,14 @@ jobs:
                   elif name in required:
                       raise RuntimeError('Missing reference '+name)
           PY
+      - name: Inspect referenced Quest inventory and grip entry points
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          data=Path('Zandatsu/references/ThunderRoad.dll').read_bytes()
+          for keyword in ['TryAddSpell','AddSpell','AddToContainer','SpellContent','PlayerDefault','gripAxis','grabAxis','grabPressed','GripPressed','TryRemoveSpell']:
+              print('SDK symbol',keyword,'present=',keyword.encode() in data)
+          PY
       - name: Compile Zandatsu reference project (not included in SHRINE package)
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo -v minimal
       - name: Compile exact unified SHRINE assembly
