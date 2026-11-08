@@ -75,6 +75,10 @@ s=s.replace('''                localLines[0][i]=anchor.transform.InverseTransfor
                 if(outlines[0])outlines[0].SetPosition(i,world);''',1)
 s=s.replace('''            localLines[0]=new Vector3[count];
 ''','',1)
+# Remove every stale latch reference: dynamic surface data is authoritative.
+s=s.replace('if(!latched)AttachFallback(entry,hand)',
+            'if(!impact.Valid)AttachFallback(entry,hand)')
+s=s.replace('            latched=false;','')
 (r/p).write_text(s)
 # Focused, narrow and directly steerable: 4 small cuts per 0.09 s, 4.5deg
 # cone. Distant hits rely on a valid native swept collision, not random rolls.
