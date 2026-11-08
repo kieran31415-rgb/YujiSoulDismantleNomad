@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.55 Furnace contact and Karate plane repair
+name: Compile SHRINE v0.8.56 Fist Strength and Persistent Ground Jump
 on:
   push:
-    branches: [shrine-v0855-furnace-karate-contact-repair]
+    branches: [shrine-v0856-strikes-ground-jump-airhop]
   pull_request:
     branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
@@ -207,14 +207,42 @@ jobs:
           test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 48
           grep -q 'Furnace arrow blocked by' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
           grep -q 'outside the body' Shrine/src/src/Dismantle/Combat/ShrineDismantleSpell.cs
+      - name: Apply verified v0.8.56 5-100x strikes, half air hops, persistent jump
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zlib,base64,hashlib
+          root=Path("Shrine/src/src/Shared")
+          expected={
+            "ShrineIncarnationAirJumps.cs":"69cf01a4626aba2c2e20b3640cc392c8ffd1bc957a27f52a97e37ad02abe6b96",
+            "ShrineIncarnationProgress.cs":"bb80cf96cdd57eb59fb9e12aa76d7a9991cf427807b4aaef9297fe36f0d9560b",
+            "ShrineFallenPunchImpulse.cs":"028f1b7c2ec3456bd3016e3414e01f9dd97c80d76910f5da41d66a13501cc763",
+            "ShrineFallenStats.cs":"b78a830aded151c4d8fc5f4b00fcce98493eb7688dccdcc866749e7ac0ff4ae5"
+          }
+          for name,want in expected.items():
+              actual=hashlib.sha256((root/name).read_bytes()).hexdigest()
+              if actual!=want:raise RuntimeError("Refusing mismatched source "+name+" "+actual)
+          encoded=Path("Shrine/v0856_patch.zlib.base64").read_text().strip()
+          if hashlib.sha256(encoded.encode()).hexdigest()!="8c6e0f71bf4b55f41e93e345e8b8f80892869b69170e4fbbd36448002b770a7e":
+              raise RuntimeError("v0.8.56 payload checksum mismatch")
+          patch=zlib.decompress(base64.b64decode(encoded))
+          if hashlib.sha256(patch).hexdigest()!="4ce39d275972120696eeede8e78198170109cc370050c1dbabf95e4e98f89817":
+              raise RuntimeError("v0.8.56 decompressed patch checksum mismatch")
+          Path("/tmp/v0856.patch").write_bytes(patch)
+          PY
+          patch --batch --forward -p0 < /tmp/v0856.patch
+          grep -q 'Mathf.Lerp(5f,100f,T)' Shrine/src/src/Shared/ShrineIncarnationProgress.cs
+          grep -q 'TryNativeJump' Shrine/src/src/Shared/ShrineFallenStats.cs
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 48
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
-          tar -cJf dist/v0855-current-source.tar.xz -C Shrine/src/src .
+          tar -cJf dist/v0856-current-source.tar.xz -C Shrine/src/src .
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0855-expanded-source-for-repairs
-          path: dist/v0855-current-source.tar.xz
+          name: SHRINE-v0856-expanded-source-for-repairs
+          path: dist/v0856-current-source.tar.xz
           if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
@@ -288,6 +316,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0855-Furnace-Karate-Contact-Repair-Quest-UNTESTED
+          name: SHRINE-v0856-Fist-Jump-AirHop-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
