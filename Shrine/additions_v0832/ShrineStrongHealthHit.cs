@@ -14,6 +14,79 @@ namespace ShrineNomad
     internal static class ShrineStrongHealthHit
     {
         private static bool warned;
+        private static bool warnedMaxHealth;
+
+        /// <summary>
+        /// Strong Dismantle always calculates HALF of the enemy's actual
+        /// maximum health, not a flat 50 hit-point subtraction and not half
+        /// of the already-depleted health. No default 100 HP assumption.
+        /// </summary>
+        internal static bool TryHalfMaxDamage(Creature victim,
+            out float damage, out float remaining)
+        {
+            damage = 0f;
+            remaining = 0f;
+            if (!victim || victim.isKilled) return false;
+            try
+            {
+                const BindingFlags flags=BindingFlags.Public|
+                    BindingFlags.NonPublic|BindingFlags.Instance;
+                Type type=victim.GetType();
+                object current=GetMember(type,victim,"currentHealth",flags);
+                object maximum=GetMember(type,victim,"maxHealth",flags);
+                if (maximum==null)
+                {
+                    // Different 1.3.2 game builds expose the original creature
+                    // health on CreatureData rather than the live creature.
+                    object data=GetMember(type,victim,"data",flags);
+                    if(data!=null)
+                    {
+                        Type dataType=data.GetType();
+                        maximum=GetMember(dataType,data,"health",flags);
+                        if(maximum==null)
+                            maximum=GetMember(dataType,data,"maxHealth",flags);
+                    }
+                }
+                if (current==null || maximum==null)
+                    throw new MissingMemberException("Creature currentHealth/maxHealth");
+                remaining=Convert.ToSingle(current);
+                float max=Convert.ToSingle(maximum);
+                if(float.IsNaN(remaining) || float.IsInfinity(remaining) ||
+                   float.IsNaN(max) || float.IsInfinity(max) ||
+                   remaining<=0f || max<=0f)
+                    return false;
+                damage=max*0.5f;
+                Debug.Log("[SHRINE] Strong Dismantle damage plan: 50% of " +
+                    max.ToString("F1") + " maximum HP = " +
+                    damage.ToString("F1") + " HP; current " +
+                    remaining.ToString("F1") + " HP");
+                return true;
+            }
+            catch(Exception e)
+            {
+                if(!warnedMaxHealth)
+                {
+                    warnedMaxHealth=true;
+                    Debug.LogWarning("[SHRINE] Strong cannot read health; " +
+                        "refusing to guess maximum HP: " + e.Message);
+                }
+                return false;
+            }
+        }
+
+        private static object GetMember(Type type,object instance,string name,
+            BindingFlags flags)
+        {
+            for(Type t=type;t!=null;t=t.BaseType)
+            {
+                FieldInfo field=t.GetField(name,flags);
+                if(field!=null) return field.GetValue(instance);
+                PropertyInfo property=t.GetProperty(name,flags);
+                if(property!=null && property.GetIndexParameters().Length==0)
+                    return property.GetValue(instance,null);
+            }
+            return null;
+        }
         private static float Health(Creature target)
         {
             if (!target) return float.PositiveInfinity;
