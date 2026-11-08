@@ -112,8 +112,75 @@ namespace ShrineNomad
             }
         }
 
+        private static object hopSound;
+        private static MethodInfo hopSoundPlay;
+        private static bool attemptedAudio;
+
+        // Small original 0.25s rush-of-air sound synthesized once in memory.
+        // No third-party audio, audio bundle or expensive per-hop allocations.
+        private void PlayAirHopWhoosh()
+        {
+            try
+            {
+                if(!attemptedAudio)
+                {
+                    attemptedAudio=true;
+                    Type clipType=Type.GetType("UnityEngine.AudioClip, UnityEngine.AudioModule",false);
+                    Type sourceType=Type.GetType("UnityEngine.AudioSource, UnityEngine.AudioModule",false);
+                    if(clipType==null || sourceType==null)return;
+                    MethodInfo create=clipType.GetMethod("Create",
+                        BindingFlags.Public|BindingFlags.Static,null,
+                        new Type[]{typeof(string),typeof(int),typeof(int),
+                            typeof(int),typeof(bool)},null);
+                    MethodInfo setData=clipType.GetMethod("SetData",
+                        BindingFlags.Public|BindingFlags.Instance,null,
+                        new Type[]{typeof(float[]),typeof(int)},null);
+                    hopSoundPlay=sourceType.GetMethod("PlayClipAtPoint",
+                        BindingFlags.Public|BindingFlags.Static,null,
+                        new Type[]{clipType,typeof(Vector3),typeof(float)},null);
+                    if(create==null || setData==null || hopSoundPlay==null)return;
+                    const int sampleRate=22050;
+                    const int count=5512;
+                    float[] samples=new float[count];
+                    uint state=0x412BC90Du;
+                    float smoothed=0f;
+                    for(int i=0;i<count;i++)
+                    {
+                        float t=i/(float)count;
+                        float envelope=Mathf.Sin(t*Mathf.PI);
+                        state=1664525u*state+1013904223u;
+                        float white=((state>>9)/8388608f)-1f;
+                        smoothed=smoothed*.61f+white*.39f;
+                        float frequency=680f+840f*t;
+                        float whistle=Mathf.Sin(2f*Mathf.PI*
+                            (680f*t+420f*t*t)*.25f);
+                        samples[i]=Mathf.Clamp(
+                            (smoothed*.36f+whistle*.07f)*
+                            envelope*envelope,-.65f,.65f);
+                    }
+                    object clip=create.Invoke(null,new object[]{
+                        "SHRINE Original Air Hop Whoosh",count,1,sampleRate,false});
+                    setData.Invoke(clip,new object[]{samples,0});
+                    hopSound=clip;
+                }
+                if(hopSound!=null && hopSoundPlay!=null)
+                    hopSoundPlay.Invoke(null,new object[]{
+                        hopSound,owner.transform.position,.42f});
+            }
+            catch(Exception e)
+            {
+                if(!warned)
+                {
+                    warned=true;
+                    Debug.LogWarning("[SHRINE] Optional air hop whoosh: "+
+                        e.GetBaseException().Message);
+                }
+            }
+        }
+
         private void PlayJumpEffect()
         {
+            PlayAirHopWhoosh();
             // The creature's own jumpEffectData is part of the SDK:
             // preserve any game's native sound/particles if available.
             if(!owner || owner.data==null ||
