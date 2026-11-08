@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.40 Incarnation Movement Healing Air Jumps
+name: Compile SHRINE v0.8.41 Furnace Four Layer Core and Sparks
 on:
   push:
-    branches: [shrine-v0840-incarnation-movement-regen-airjumps]
+    branches: [shrine-v0841-furnace-four-layer-core-sparks]
   pull_request:
-    branches: [shrine-v0839-aiming-grip-latch-furnace-fixes]
+    branches: [shrine-v0840-incarnation-movement-regen-airjumps]
   workflow_dispatch:
 permissions:
   contents: read
@@ -79,6 +79,8 @@ jobs:
         run: python3 Shrine/patch_v0839_harden.py
       - name: Implement native Incarnation jumping, healing, strike physics, fall protection
         run: python3 Shrine/patch_v0840_incarnation_physics.py
+      - name: Integrate user's revised Furnace Fuga reference effects
+        run: python3 Shrine/patch_v0841_furnace_visual_upgrade.py
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -158,6 +160,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0840-Incarnation-Physics-Quest-UNTESTED
+          name: SHRINE-v0841-Furnace-Four-Layer-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
