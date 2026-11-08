@@ -225,10 +225,10 @@ for file, objectName, secondName in [
     else:
         hidden1="if (overlay.activeSelf) overlay.SetActive(false);"
         hidden2="if (secondOverlay.activeSelf) secondOverlay.SetActive(false);"
-    assert s.count(hidden1)==1,(file,"first hidden",s.count(hidden1))
-    assert s.count(hidden2)==1,(file,"second hidden",s.count(hidden2))
-    s=s.replace(hidden1,hidden1+"\n                capturedFirst=false;capturedFirstOrb=null;",1)
-    s=s.replace(hidden2,hidden2+"\n                capturedSecond=false;capturedSecondOrb=null;",1)
+    assert s.count(hidden1)>=1,(file,"first hidden",s.count(hidden1))
+    assert s.count(hidden2)>=1,(file,"second hidden",s.count(hidden2))
+    s=s.replace(hidden1,hidden1+"\n                capturedFirst=false;capturedFirstOrb=null;")
+    s=s.replace(hidden2,hidden2+"\n                capturedSecond=false;capturedSecondOrb=null;")
     path.write_text(s)
 
 # Add conservative world-anchor to entire spell wheel (both hands) only.
