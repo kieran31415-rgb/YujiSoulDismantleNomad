@@ -16,6 +16,9 @@ namespace ShrineNomad
         private Creature owner;
         private float previous, lastDamage, lastVisual;
         private bool initialized, warnedHeal, warnedFx;
+        private bool woundsOutstanding;
+        private float nextDecalTick;
+        private FieldInfo revealsField;
         private MethodInfo nativeHeal;
         private object[] args;
         private const BindingFlags Flags=BindingFlags.Public|
@@ -28,6 +31,8 @@ namespace ShrineNomad
         {
             owner=creature;
             initialized=false;
+            woundsOutstanding=false;
+            revealsField=null;nextDecalTick=0f;
             warnedHeal=false;
             warnedFx=false;
             nativeHeal=null;args=null;
@@ -48,11 +53,16 @@ namespace ShrineNomad
                 initialized=true;
                 previous=health;
                 lastDamage=Time.time;
+                woundsOutstanding=health<max-.02f;
                 return;
             }
             if(health<previous-.025f)
+            {
                 lastDamage=Time.time;
+                woundsOutstanding=true;
+            }
             previous=health;
+            AdvanceWoundReveals();
             if(health>=max-.025f ||
                 Time.time-lastDamage<ShrineIncarnationProgress.RegenDelay)
                 return;
@@ -69,6 +79,59 @@ namespace ShrineNomad
                 {
                     lastVisual=Time.time;
                     TryPotionVisual();
+                }
+            }
+        }
+
+        private void AdvanceWoundReveals()
+        {
+            if(!woundsOutstanding)return;
+            float since=Time.time-lastDamage-
+                ShrineIncarnationProgress.RegenDelay;
+            if(since<0f)return;
+            float duration=ShrineIncarnationProgress.WoundFadeSeconds;
+            bool done=since>=duration;
+            if(!done && Time.time<nextDecalTick)return;
+            nextDecalTick=Time.time+.10f;
+            try
+            {
+                if(revealsField==null)
+                    revealsField=owner.GetType().GetField("revealDecals",
+                        BindingFlags.Public|BindingFlags.NonPublic|
+                        BindingFlags.Instance);
+                if(revealsField==null)return;
+                System.Collections.IEnumerable list=
+                    revealsField.GetValue(owner) as System.Collections.IEnumerable;
+                if(list==null)return;
+                foreach(object item in list)
+                {
+                    if(item==null)continue;
+                    Type t=item.GetType();
+                    // Verified 1.3.2: RevealDecal.UpdateOvertime()
+                    // and Reset() take no arguments.
+                    MethodInfo method=t.GetMethod(done?"Reset":"UpdateOvertime",
+                        BindingFlags.Public|BindingFlags.NonPublic|
+                        BindingFlags.Instance,null,Type.EmptyTypes,null);
+                    if(method==null)continue;
+                    int repeats=done?1:
+                        Mathf.Clamp(Mathf.RoundToInt(7.5f/duration),1,5);
+                    for(int i=0;i<repeats;i++)
+                        method.Invoke(item,null);
+                }
+                if(done)
+                {
+                    woundsOutstanding=false;
+                    Debug.Log("[SHRINE] Native wound decals cleared after "+
+                        duration.ToString("F1")+"s of Incarnation healing");
+                }
+            }
+            catch(Exception e)
+            {
+                if(!warnedFx)
+                {
+                    warnedFx=true;
+                    Debug.LogWarning("[SHRINE] Native wound reveal update: "+
+                        e.GetBaseException().Message);
                 }
             }
         }
