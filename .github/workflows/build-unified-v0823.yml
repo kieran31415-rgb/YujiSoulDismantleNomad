@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.51 Attack Recovery and Furnace Burn
+name: Compile SHRINE v0.8.53 Karate Trajectory + Live Finger Slider
 on:
   push:
-    branches: [shrine-v0851-body-accel-karate-fuga-burn-range]
+    branches: [shrine-v0853-karate-trajectory-finger-slider-locomotion]
   pull_request:
-    branches: [shrine-v0850-karate-furnace-physical-bow]
+    branches: [shrine-v0851-body-accel-karate-fuga-burn-range]
   workflow_dispatch:
 permissions:
   contents: read
@@ -129,6 +129,33 @@ jobs:
           script=zlib.decompress(base64.b64decode(payload))
           exec(compile(script,"Shrine/patch_v0851_quest_fixes.py","exec"))
           PY
+      - name: Apply v0.8.53 genuine hand trajectory and live finger slider
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, zlib, hashlib
+          checks = {
+            'Dismantle/Combat/ShrineDismantleProjectile.cs':'540b3edd791eb135b03ffb8614a8da6998ab38ff7da852ad0dca91d41855ce60',
+            'Dismantle/Combat/ShrineDismantleSpell.cs':'134ed1117e5eee955fba16847fe149a573b7fb0f31320a223b91fbccbc39192e',
+            'Shared/ShrineAbilityGate.cs':'67b26b62ac39236d649b1dc5929a457b79ee6faba98f23850720af49757c672c',
+            'Shared/ShrineFallenStats.cs':'c5602879344bf111b66b09448be4454d7fab251922aa8f6ebabad2d1403f7b10',
+            'Shared/ShrineIncarnationAirJumps.cs':'920560b47851d454e758240983545a7a5a4021915c3ba7074f9028a242f3c4b6',
+            'Shared/ShrineIncarnationProgress.cs':'d215bf7f1ac668985d14ed5ed288f0e7acdec174f929f46d10c506ecd76822a3'
+          }
+          root=Path('Shrine/src/src')
+          for key,want in checks.items():
+              actual=hashlib.sha256((root/key).read_bytes()).hexdigest()
+              if actual!=want:raise RuntimeError('0.8.53 refusing to patch mismatched source '+key+' '+actual)
+          if (root/'Shared/ShrineFingerSettings.cs').exists():
+              raise RuntimeError('Finger slider unexpectedly exists before patch')
+          raw=zlib.decompress(base64.b64decode(
+              Path('Shrine/patch_v0853_trajectory_stats.zb64').read_text()))
+          Path('/tmp/shrine-v0853.patch').write_bytes(raw)
+          print('Verified 0.8.51 baseline and decoded v0.8.53 source patch',len(raw))
+          PY
+          patch --batch --forward -p0 < /tmp/shrine-v0853.patch
+          test -s Shrine/src/src/Shared/ShrineFingerSettings.cs
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -210,6 +237,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0851-Attack-Recovery-Furnace-Burn-Quest-UNTESTED
+          name: SHRINE-v0853-Karate-Path-Finger-Stats-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
