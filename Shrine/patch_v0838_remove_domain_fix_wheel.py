@@ -92,8 +92,10 @@ for old,new in [
   "Vector3.Dot(relVelocity.normalized,handVelocity.normalized) >= 0.23f"),
  ("Vector3.Dot(relVelocity.normalized,handVelocity.normalized) >= 0.30f",
   "Vector3.Dot(relVelocity.normalized,handVelocity.normalized) >= 0.20f")]:
-    assert old in s,("Strong threshold",old)
-    s=s.replace(old,new)
+    # The old 0.8.27 motion detector uses compact C# spacing.
+    pattern=re.escape(old).replace(r"\ ",r"\s*")
+    s,count=re.subn(pattern,new.replace(" ",""),s)
+    assert count>=1,("Strong threshold",old,count)
 p.write_text(s)
 one(gate,
 '                AddSkill("ShrineDismantle");',
