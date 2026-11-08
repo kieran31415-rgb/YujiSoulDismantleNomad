@@ -3,7 +3,7 @@ on:
   push:
     branches: [shrine-v0830-fallen-marking-fade-audio-hook]
   pull_request:
-    branches: [shrine-v0828-fallen-20finger-stats]
+    branches: [shrine-v0829-live-speed-punch-impulse]
   workflow_dispatch:
 permissions:
   contents: read
