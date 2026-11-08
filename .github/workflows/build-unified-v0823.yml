@@ -1,4 +1,4 @@
-name: Compile SHRINE v0.8.29 Live Speed and Punch Knockback
+name: Compile SHRINE v0.8.30 Fallen Marking Fade and Audio Hook
 on:
   push:
     branches: [shrine-v0830-fallen-marking-fade-audio-hook]
@@ -49,13 +49,19 @@ jobs:
         run: python3 Shrine/patch_v0828_fallen_stats.py
       - name: Bind live Fallen movement and physical punch knockback
         run: python3 Shrine/patch_v0829_live_stats.py
-      - name: Inspect exact Fallen runtime and markings for controlled fade integration
+      - name: Apply v0.8.30 Fallen marking fades and activation clip hook
+        run: python3 Shrine/patch_v0830_fallen_fx.py
+      - name: Convert source activation video to PCM WAV when present
+        shell: bash
         run: |
-          sed -n '1,320p' Shrine/src/src/Shared/ShrineFallenMarkings.cs
-          echo '=== ABILITY GATE ==='
-          sed -n '1,260p' Shrine/src/src/Shared/ShrineAbilityGate.cs
-          echo '=== RUNTIME ==='
-          sed -n '1,200p' Shrine/src/src/Shared/ShrineRuntime.cs
+          if test -s Shrine/assets/FallenActivationSource.mp4; then
+            mkdir -p dist/Assets
+            ffmpeg -hide_banner -loglevel error -y -i Shrine/assets/FallenActivationSource.mp4 -map 0:a:0 -vn -ac 1 -ar 24000 -c:a pcm_s16le dist/Assets/FallenActivation.wav
+            test -s dist/Assets/FallenActivation.wav
+            echo "Activation audio prepared from uploaded source clip"
+          else
+            echo "No source MP4 in repository. Audio hook will be silent; do not claim audio is packaged."
+          fi
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
           git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
@@ -106,6 +112,8 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0829-Fallen-Live-Speed-Physical-Knockback-Quest-UNTESTED
-          path: dist/ShrineNomad.dll
+          name: SHRINE-v0830-Fallen-Marking-Fades-Audio-Hook-Quest-UNTESTED
+          path: |
+            dist/ShrineNomad.dll
+            dist/Assets/FallenActivation.wav
           if-no-files-found: error
