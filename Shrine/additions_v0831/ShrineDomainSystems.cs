@@ -1,0 +1,435 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using CleaveNomad;
+using ThunderRoad;
+using UnityEngine;
+using Zandatsu;
+
+namespace ShrineNomad
+{
+    /// <summary>
+    /// Quest controllers do not track individual fingers. A two-hand Dismantle
+    /// hold near the player's face/chest activates a cosmetic hand-seal pose.
+    /// Both triggers + actual hand-tip contact + upward, matching finger
+    /// vectors for 0.52s are required for the Domain. Self hand collisions
+    /// are briefly suppressed so the animated fingers can interleave.
+    /// </summary>
+    internal static class ShrineDomainGesture
+    {
+        private struct CollisionPair { internal Collider a, b; }
+        private static readonly List<CollisionPair> ignored = new List<CollisionPair>();
+        private static RagdollHand left, right;
+        private static bool leftDown, rightDown, lockedThisHold;
+        private static float lastLeft, lastRight, sealStart, nextCast;
+        private static bool allowingTouch;
+        private static string modRoot;
+        private static ShrineDomainStorm storm;
+
+        internal static void Configure(string root) { modRoot = root; }
+        internal static void Report(RagdollHand hand, bool pressed)
+        {
+            Creature user = Player.local == null ? null : Player.local.creature;
+            if (!user || !hand || !ShrineRuntime.IsActive) { Release(hand); return; }
+            float now = Time.unscaledTime;
+            if (hand == user.handLeft)
+            {
+                left = hand; leftDown = pressed; lastLeft = now;
+            }
+            else if (hand == user.handRight)
+            {
+                right = hand; rightDown = pressed; lastRight = now;
+            }
+            else return;
+            if (!pressed)
+            {
+                if (!leftDown && !rightDown) lockedThisHold = false;
+                StopTouching();
+                return;
+            }
+            bool close = AreTogether(now);
+            if (!close)
+            {
+                sealStart = 0f;
+                StopTouching();
+                return;
+            }
+            AllowTouch();
+            // The relative controller directions approximate the intended
+            // middle/ring fingers; the pose itself curls index/pinky/thumb.
+            Vector3 lp = left.PointDir.normalized;
+            Vector3 rp = right.PointDir.normalized;
+            bool fingersUp = Vector3.Dot(lp, Vector3.up) > 0.30f &&
+                             Vector3.Dot(rp, Vector3.up) > 0.30f &&
+                             Vector3.Dot(lp, rp) > 0.42f;
+            Vector3 ltip = left.playerHand.transform.position + lp * 0.075f;
+            Vector3 rtip = right.playerHand.transform.position + rp * 0.075f;
+            if (!fingersUp || Vector3.Distance(ltip, rtip) > 0.23f)
+            { sealStart = 0f; return; }
+            if (sealStart <= 0f) sealStart = now;
+            if (lockedThisHold || now - sealStart < 0.52f ||
+                now < nextCast || storm) return;
+            lockedThisHold = true;
+            nextCast = now + 22f;
+            GameObject go = new GameObject("SHRINE - Malevolent Shrine Domain");
+            storm = go.AddComponent<ShrineDomainStorm>();
+            storm.Begin(user, modRoot);
+            Debug.Log("[SHRINE] Domain Expansion: Malevolent Shrine");
+        }
+        internal static bool IsForming(RagdollHand hand)
+        {
+            return hand && (hand == left || hand == right) &&
+                   AreTogether(Time.unscaledTime);
+        }
+        private static bool AreTogether(float now)
+        {
+            return ShrineRuntime.IsActive && left && right &&
+                leftDown && rightDown && left.playerHand && right.playerHand &&
+                !left.grabbedHandle && !right.grabbedHandle &&
+                now-lastLeft < 0.12f && now-lastRight < 0.12f &&
+                Vector3.Distance(left.playerHand.transform.position,
+                                 right.playerHand.transform.position) <= 0.36f;
+        }
+        internal static void Release(RagdollHand hand)
+        {
+            if (hand && hand == left) { leftDown=false;lastLeft=-100f; }
+            if (hand && hand == right) { rightDown=false;lastRight=-100f; }
+            if (!leftDown && !rightDown) lockedThisHold = false;
+            sealStart=0f;
+            StopTouching();
+        }
+        private static void AllowTouch()
+        {
+            if (allowingTouch || !left || !right) return;
+            Collider[] a = left.GetComponentsInChildren<Collider>();
+            Collider[] b = right.GetComponentsInChildren<Collider>();
+            int cap=0;
+            for (int i=0;i<a.Length && cap<96;i++)
+                for (int j=0;j<b.Length && cap<96;j++)
+                {
+                    if (!a[i] || !b[j] || a[i]==b[j] ||
+                        a[i].isTrigger || b[j].isTrigger) continue;
+                    try
+                    {
+                        Physics.IgnoreCollision(a[i],b[j],true);
+                        ignored.Add(new CollisionPair {a=a[i],b=b[j]});
+                        cap++;
+                    }
+                    catch (Exception ex) { Debug.LogWarning("[SHRINE] Hand touch: "+ex.Message); }
+                }
+            allowingTouch=true;
+        }
+        private static void StopTouching()
+        {
+            if (!allowingTouch && ignored.Count==0) return;
+            foreach (CollisionPair pair in ignored)
+                if (pair.a && pair.b)
+                    Physics.IgnoreCollision(pair.a,pair.b,false);
+            ignored.Clear();
+            allowingTouch=false;
+        }
+        internal static void StormEnded(ShrineDomainStorm ended)
+        { if (storm == ended) storm=null; }
+        internal static void Reset()
+        {
+            StopTouching();
+            left=null;right=null;leftDown=false;rightDown=false;
+            lockedThisHold=false;lastLeft=lastRight=-100f;sealStart=0f;
+            if (storm) UnityEngine.Object.Destroy(storm.gameObject);
+            storm=null;
+        }
+    }
+
+    /// <summary>
+    /// A brief black surface burn on static environment geometry after
+    /// a REAL travelling Weak Dismantle ray/swept plane collides.
+    /// This is visual only: no terrain or wall mesh is destructively altered.
+    /// </summary>
+    internal static class ShrineWorldScorch
+    {
+        private static Material soot;
+        private static readonly Queue<GameObject> marks=new Queue<GameObject>();
+        internal static void Mark(Collider c, Vector3 at, Vector3 normal, Vector3 axis)
+        {
+            if (!c) return;
+            Vector3 plane=Vector3.ProjectOnPlane(axis,normal);
+            if (plane.sqrMagnitude<0.01f) return;
+            if (!soot)
+            {
+                Shader shader=Shader.Find("Sprites/Default");
+                if (!shader) shader=Shader.Find("Unlit/Transparent");
+                if (!shader) return;
+                soot=new Material(shader);
+                soot.color=new Color(0.01f,0.005f,0.005f,1f);
+            }
+            GameObject go=new GameObject("SHRINE Weak Dismantle Scorch");
+            go.transform.SetParent(c.transform, true);
+            LineRenderer line=go.AddComponent<LineRenderer>();
+            line.sharedMaterial=soot;
+            line.useWorldSpace=false;
+            line.startWidth=0.009f;
+            line.endWidth=0.009f;
+            line.positionCount=2;
+            Vector3 tangent=plane.normalized*0.38f;
+            Vector3 raised=at+normal.normalized*0.004f;
+            line.SetPosition(0,go.transform.InverseTransformPoint(raised-tangent));
+            line.SetPosition(1,go.transform.InverseTransformPoint(raised+tangent));
+            UnityEngine.Object.Destroy(go,80f);
+            marks.Enqueue(go);
+            while(marks.Count>160)
+            {
+                GameObject old=marks.Dequeue();
+                if (old) UnityEngine.Object.Destroy(old);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Local, finite, non-physics domain: authentic mesh loaded from a
+    /// compact source-model conversion, a ring, and repeated real native
+    /// blade-hit contexts for nearby NPCs. Finishing cuts use the existing
+    /// Zandatsu integration, limited to a small batch per enemy.
+    /// </summary>
+    internal sealed class ShrineDomainStorm : MonoBehaviour
+    {
+        private Creature caster;
+        private string root;
+        private Vector3 center;
+        private float until, nextRain;
+        private readonly Collider[] found=new Collider[192];
+        private readonly HashSet<int> finishing=new HashSet<int>();
+        private readonly HashSet<int> hitThisPulse=new HashSet<int>();
+        private readonly List<Mesh> meshes=new List<Mesh>();
+        private readonly List<Texture2D> textures=new List<Texture2D>();
+        private readonly List<Material> materials=new List<Material>();
+        private Material ringMaterial;
+        private const float Radius=12.5f;
+        private const float Duration=12f;
+        private const float PulseEvery=0.15f;
+
+        internal void Begin(Creature user,string modRoot)
+        {
+            caster=user; root=modRoot;
+            center=user ? user.transform.position : transform.position;
+            transform.position=center;
+            until=Time.time+Duration;
+            CreateRing(12.2f);
+            try { LoadModel(); }
+            catch (Exception e)
+            { Debug.LogWarning("[SHRINE] Shrine model unavailable; cuts remain active: "+e.Message); }
+            nextRain=Time.time+0.3f;
+        }
+        private void Update()
+        {
+            if (!caster || !ShrineRuntime.IsActive || Time.time>until)
+            { Destroy(gameObject); return; }
+            if (Time.time<nextRain) return;
+            nextRain=Time.time+PulseEvery;
+            Rain();
+        }
+        private void Rain()
+        {
+            hitThisPulse.Clear();
+            int count=Physics.OverlapSphereNonAlloc(center,Radius,
+                found,~0,QueryTriggerInteraction.Ignore);
+            int delivered=0;
+            int start=count>0 ? UnityEngine.Random.Range(0,count) : 0;
+            for (int iteration=0;iteration<count && delivered<4;iteration++)
+            {
+                Collider c=found[(start+iteration)%count];
+                if (!c || !c.enabled || !c.GetComponentInParent<ColliderGroup>()) continue;
+                RagdollPart part=c.GetComponentInParent<RagdollPart>();
+                if (!part || !part.ragdoll) continue;
+                Creature victim=part.ragdoll.creature;
+                if (!victim || victim==caster || victim.isPlayer ||
+                    victim.isKilled || !victim.gameObject.activeInHierarchy) continue;
+                int id=victim.GetInstanceID();
+                if (!hitThisPulse.Add(id)) continue;
+                float hp=ReadHealth(victim,"currentHealth",100f);
+                float max=ReadHealth(victim,"maxHealth",100f);
+                if (hp<=Mathf.Max(7f,max*0.13f) && !finishing.Contains(id))
+                {
+                    finishing.Add(id);
+                    StartCoroutine(Finish(victim));
+                }
+                if (LightCut(victim,part,c)) delivered++;
+            }
+        }
+        private static float ReadHealth(object target,string key,float fallback)
+        {
+            try
+            {
+                Type t=target.GetType();
+                FieldInfo f=t.GetField(key,BindingFlags.Public|BindingFlags.Instance);
+                if (f!=null) return Convert.ToSingle(f.GetValue(target));
+                PropertyInfo p=t.GetProperty(key,BindingFlags.Public|BindingFlags.Instance);
+                if (p!=null) return Convert.ToSingle(p.GetValue(target,null));
+            }
+            catch { }
+            return fallback;
+        }
+        private static bool LightCut(Creature victim,RagdollPart part,Collider c)
+        {
+            Vector3 outward=UnityEngine.Random.onUnitSphere;
+            Vector3 starting=c.bounds.center+outward*(c.bounds.extents.magnitude+0.35f);
+            RaycastHit surface;
+            if (!c.Raycast(new Ray(starting,-outward),out surface,
+                c.bounds.extents.magnitude*2.3f+0.85f)) return false;
+            Vector3 axis=Vector3.Cross(surface.normal,UnityEngine.Random.onUnitSphere);
+            if (axis.sqrMagnitude<0.04f) return false;
+            CleaveHitInfo slash=CleaveHitBus.Create(victim,part,c,
+                surface.point,surface.normal,axis.normalized,false,true);
+            if (!slash.Valid) return false;
+            slash.visualLengthMultiplier=1.5f;
+            try
+            {
+                bool landed=CleaveNativeSwordSlash.TrySlash(ref slash,1.25f,
+                    1f,0.4f,true);
+                if (!landed) return false;
+                CleaveHitBus.Minor(slash);
+                CleaveV1Cosmetics.PlayMinorCut(slash.position);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[SHRINE] Domain light cut: "+e.Message);
+                return false;
+            }
+        }
+        private IEnumerator Finish(Creature victim)
+        {
+            // Give the light-cut storm a chance to finish naturally; near death
+            // perform repeated mesh-cuts before the NPC dies or disappears.
+            RagdollPart[] parts=victim ? victim.GetComponentsInChildren<RagdollPart>() : null;
+            if (parts==null || parts.Length==0) yield break;
+            int cuts=0;
+            for(int i=0;i<parts.Length && cuts<9;i++)
+            {
+                if (!victim || !ShrineRuntime.IsActive) break;
+                RagdollPart part=parts[(i*7+1)%parts.Length];
+                if (!part || !part.ragdoll || part.ragdoll.creature!=victim) continue;
+                Collider c=part.GetComponentInChildren<Collider>();
+                if (!c) continue;
+                Vector3 normal=(c.bounds.center-center);
+                if (normal.sqrMagnitude<0.05f) normal=Vector3.forward;
+                normal.Normalize();
+                Vector3 tangent=Vector3.Cross(normal,UnityEngine.Random.onUnitSphere);
+                if(tangent.sqrMagnitude<0.05f) tangent=Vector3.Cross(normal,Vector3.up);
+                if(tangent.sqrMagnitude<0.05f) continue;
+                try
+                {
+                    // Only the shipped Zandatsu code cuts NPC meshes; native
+                    // fallbacks cannot invent subdivision or tiny fragments.
+                    ZandatsuScript.TryCleave(victim,part,c.bounds.center,
+                        tangent.normalized,normal);
+                    cuts++;
+                }
+                catch (Exception e)
+                { Debug.LogWarning("[SHRINE] Domain finishing cut: "+e.Message); }
+                yield return new WaitForSeconds(0.065f);
+            }
+        }
+        private void CreateRing(float radius)
+        {
+            Shader shader=Shader.Find("Sprites/Default");
+            if (!shader) shader=Shader.Find("Unlit/Transparent");
+            if (!shader) return;
+            ringMaterial=new Material(shader);
+            ringMaterial.color=new Color(0.35f,0.015f,0.035f,0.80f);
+            for(int r=0;r<2;r++)
+            {
+                GameObject go=new GameObject("Malevolent Shrine Domain Boundary");
+                go.transform.SetParent(transform,false);
+                LineRenderer line=go.AddComponent<LineRenderer>();
+                line.sharedMaterial=ringMaterial;
+                line.useWorldSpace=false;
+                line.loop=true; line.positionCount=96;
+                line.startWidth=r==0?0.045f:0.012f;
+                line.endWidth=line.startWidth;
+                float rr=radius-r*0.22f;
+                for(int i=0;i<96;i++)
+                {
+                    float a=i*2f*Mathf.PI/96f;
+                    line.SetPosition(i,new Vector3(Mathf.Cos(a)*rr,0.05f,Mathf.Sin(a)*rr));
+                }
+            }
+        }
+        private void LoadModel()
+        {
+            if (String.IsNullOrEmpty(root)) throw new FileNotFoundException("Mod root unavailable");
+            string folder=Path.Combine(root,"Assets","Domain");
+            string path=Path.Combine(folder,"malevolent-shrine.meshbin");
+            if (!File.Exists(path)) throw new FileNotFoundException(path);
+            byte[] bytes=File.ReadAllBytes(path);
+            using(MemoryStream stream=new MemoryStream(bytes))
+            using(BinaryReader reader=new BinaryReader(stream))
+            {
+                string magic=System.Text.Encoding.ASCII.GetString(reader.ReadBytes(4));
+                int version=reader.ReadInt32();
+                int count=reader.ReadInt32();
+                if(magic!="SHRM" || version!=1 || count!=5)
+                    throw new InvalidDataException("Incorrect shrine mesh header");
+                Shader shader=Shader.Find("Unlit/Texture");
+                if (!shader) shader=Shader.Find("Standard");
+                if (!shader) throw new MissingMemberException("Domain shader");
+                GameObject model=new GameObject("Original Malevolent Shrine Model");
+                model.transform.SetParent(transform,false);
+                Vector3 view=Camera.main ? Camera.main.transform.forward : caster.transform.forward;
+                view.y=0f;
+                if(view.sqrMagnitude<0.01f) view=Vector3.forward;
+                model.transform.localRotation=Quaternion.LookRotation(view.normalized,Vector3.up);
+                // Model is 18m across, 13.6m tall. Place its base ahead of
+                // the caster rather than letting it fill the headset.
+                model.transform.localPosition=new Vector3(0f,0.46f,4f);
+                for(int meshIndex=0;meshIndex<count;meshIndex++)
+                {
+                    int vertexCount=reader.ReadInt32();
+                    int indexCount=reader.ReadInt32();
+                    if(vertexCount<=0 || vertexCount>65535 ||
+                       indexCount<=0 || indexCount>600000 || indexCount%3!=0)
+                        throw new InvalidDataException("Unsafe shrine mesh dimensions");
+                    Vector3[] positions=new Vector3[vertexCount];
+                    Vector2[] uv=new Vector2[vertexCount];
+                    int[] triangles=new int[indexCount];
+                    for(int v=0;v<vertexCount;v++)
+                        positions[v]=new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
+                    for(int v=0;v<vertexCount;v++)
+                        uv[v]=new Vector2(reader.ReadSingle(),reader.ReadSingle());
+                    for(int t=0;t<indexCount;t++)
+                        triangles[t]=reader.ReadInt32();
+                    Mesh mesh=new Mesh();
+                    mesh.name="Original Malevolent Shrine part "+meshIndex;
+                    mesh.vertices=positions;mesh.uv=uv;mesh.triangles=triangles;
+                    mesh.RecalculateBounds();
+                    meshes.Add(mesh);
+                    string image=Path.Combine(folder,"color"+meshIndex+".jpg");
+                    Texture2D texture=new Texture2D(2,2,TextureFormat.RGB24,false);
+                    if(!texture.LoadImage(File.ReadAllBytes(image)))
+                        throw new InvalidDataException("Invalid shrine texture "+image);
+                    textures.Add(texture);
+                    Material mat=new Material(shader);
+                    mat.mainTexture=texture;
+                    mat.color=Color.white;
+                    materials.Add(mat);
+                    GameObject part=new GameObject("Shrine Building "+meshIndex);
+                    part.transform.SetParent(model.transform,false);
+                    part.AddComponent<MeshFilter>().sharedMesh=mesh;
+                    MeshRenderer renderer=part.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterial=mat;
+                    renderer.receiveShadows=false;
+                }
+                Debug.Log("[SHRINE] User-provided Malevolent Shrine original mesh displayed, 5 textured parts");
+            }
+        }
+        private void OnDestroy()
+        {
+            ShrineDomainGesture.StormEnded(this);
+            foreach(Mesh m in meshes) if(m) Destroy(m);
+            foreach(Material m in materials) if(m) Destroy(m);
+            foreach(Texture2D t in textures) if(t) Destroy(t);
+            if(ringMaterial) Destroy(ringMaterial);
+        }
+    }
+}
