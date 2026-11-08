@@ -43,3 +43,22 @@ for t in p.net.mdtables.TypeDef:
             try: encoded=blob.value.hex()
             except Exception as e: encoded=str(e)
             print(str(t.TypeName)+"."+name+" signature="+encoded)
+
+print("\n===== INVENTORY ADD/REMOVE SIGNATURES (1.3.2) =====")
+for t in p.net.mdtables.TypeDef:
+    if str(t.TypeName) not in ("PlayerSaveData","Creature","ContainerData",
+                               "Container","Player","SpellContent"):
+        continue
+    for m in t.MethodList:
+        name=str(m.row.Name)
+        if not any(x in name for x in ("AddToContainer",
+            "RemoveFromContainer","AddSpell","RemoveSpell","GetContainer")):
+            continue
+        try: sig=m.row.Signature.value.hex()
+        except Exception: sig="unavailable"
+        parameters=[]
+        for par in m.row.ParamList:
+            try: parameters.append(str(par.row.Name))
+            except Exception: pass
+        print(str(t.TypeName)+"."+name+" params="+str(parameters)+
+              " signature="+sig)
