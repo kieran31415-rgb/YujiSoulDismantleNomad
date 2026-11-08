@@ -10,6 +10,10 @@ wanted=["Locomotion","CreatureData","Creature","PlayerControl","Player","Ragdoll
         "DamagerData","Decal","PlayerHand","RagdollPart","CollisionInstance"]
 for t in p.net.mdtables.TypeDef:
     name=str(t.TypeName)
+    if name in ("RevealDecal","EffectDecal","PlayerControl","Creature","Locomotion"):
+        print("\\n===== ALL METHODS "+name+" =====")
+        print("METHODS:", ",".join(str(m.row.Name) for m in t.MethodList))
+        print("FIELDS:", ",".join(str(x.row.Name) for x in t.FieldList))
     if not any(n==name or n in name for n in wanted): continue
     ns=str(t.TypeNamespace)
     if 'ThunderRoad' not in ns:continue
