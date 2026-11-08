@@ -167,7 +167,7 @@ jobs:
             'Dismantle/Combat/ShrineDismantleProjectile.cs':'5942eb55e83f6e71109a5339f1f4faaf7d2f25e12fab6fe16b8f970e1fc6aa61',
             'Dismantle/Combat/ShrineDismantleSpell.cs':'2fb17537b3f754d4f27af151d71c8a363c77101d1f31a0bab5c46e28c853ab19',
             'Shared/ShrineFallenPunchImpulse.cs':'4d5f25ea3a4ce20f4fbd9774827fbcb8be358d371eb1e236e6f0431fba53bba0',
-            'Shared/ShrineFallenStats.cs':'5a3daf1a93da9d674646b5642e3ebb6f8457d0f79177809b3e1c0ee24182f8d',
+            'Shared/ShrineFallenStats.cs':'5a3daf1a93da9d674646b5642e3ebb6f8457d0f79177809b3e1c0ee24182f8d0',
             'Shared/ShrineFurnaceSpell.cs':'9dd83eca36a136510c25af6484750ced1e6ef28b6792f05e86abefd7f8a9557e',
             'Shared/ShrineFurnaceVisuals.cs':'36ff082ed6d25d2118a4f23b824ada9b55aa8997a9d7831692fc5e66d20fa769',
             'Shared/ShrineIncarnationProgress.cs':'f6d179dea7c3463c0d9c2dd9c016943dd79a2011a4a7cb62f10d182862f20393'
