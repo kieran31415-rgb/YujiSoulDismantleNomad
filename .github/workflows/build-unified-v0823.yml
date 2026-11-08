@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.48 Gated Furnace and Focused Weak
+name: Compile SHRINE v0.8.49 Furnace Live Container and Weak Range
 on:
   push:
-    branches: [shrine-v0848-furnace-gated-weak-range-icon]
+    branches: [shrine-v0849-furnace-live-container-weak-range-cadence]
   pull_request:
-    branches: [shrine-v0847-restore-dynamic-preview-furnace-focused-weak]
+    branches: [shrine-v0848-furnace-gated-weak-range-icon]
   workflow_dispatch:
 permissions:
   contents: read
@@ -101,6 +101,15 @@ jobs:
         run: python3 Shrine/patch_v0847_recover_weak_preview_strike.py
       - name: Fix Furnace dynamic wheel eligibility, Weak cut roll and long-range hit volume
         run: python3 Shrine/patch_v0848_focus_furnace.py
+      - name: Apply v0.8.49 guarded Furnace and Weak recovery
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,zlib
+          data=zlib.decompress(base64.b64decode(Path('Shrine/patch_v0849_recovery_zlib.b64').read_text()))
+          exec(compile(data,'Shrine/patch_v0849_recovery.py','exec'))
+          PY
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -182,6 +191,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0848-Gated-Furnace-Focused-Weak-Quest-UNTESTED
+          name: SHRINE-v0849-Furnace-Live-Weak-Range-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
