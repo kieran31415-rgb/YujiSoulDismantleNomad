@@ -238,8 +238,10 @@ rep(p,
                 ResetCasting();
                 return;
             }""",
-    """            bool pressed=hand.playerHand.controlHand.useAxis >= TriggerGate;
-            if(!pressed)
+    """            // Karate is a gesture mode: no casting trigger required.
+            // Only the ordinary invisible/visible Weak modes need trigger.
+            bool triggerPressed=hand.playerHand.controlHand.useAxis >= TriggerGate;
+            if(!triggerPressed)
             {
                 bool gripped=!hand.grabbedHandle &&
                     GripStrength(hand.playerHand.controlHand)>=.74f;
@@ -260,10 +262,13 @@ rep(p,
                     else lastGripModeTap=now;
                 }
                 gripModeDown=gripped;
-                ResetCasting();
-                return;
+                if(selectedStyle!=Style.Karate || gripped)
+                {
+                    ResetCasting();
+                    return;
+                }
             }
-            gripModeDown=false;""")
+            else gripModeDown=false;""")
 # New press checks selected mode first, preserves precision Strong on
 # back-facing palm while invisible/visible weak is selected.
 rep(p,
