@@ -1,9 +1,9 @@
-name: Compile SHRINE v0.8.44 Furnace Tap/Grip Draw and Wheel Fix
+name: Compile SHRINE v0.8.45r1 Audited Cleanup
 on:
   push:
-    branches: [shrine-v0844-furnace-tap-draw-wheel-preview]
+    branches: [shrine-v0845r1-source-cleanup-quest]
   pull_request:
-    branches: [shrine-v0843-book-slash-visibility]
+    branches: [shrine-v0844-furnace-tap-draw-wheel-preview]
   workflow_dispatch:
 permissions:
   contents: read
@@ -87,6 +87,10 @@ jobs:
         run: python3 Shrine/patch_v0843_book_visibility.py
       - name: Furnace tap + extended pillar + offhand grip draw, icon and native inventory fixes
         run: python3 Shrine/patch_v0844_furnace_and_preview.py
+      - name: Verify and apply exact v0.8.45r1 cleaned user-source patch
+        run: python3 Shrine/patch_v0845r1_clean_source.py
+      - name: Harden joint-force fallback to one native attempt per activation
+        run: python3 Shrine/patch_v0845r1_joint_once.py
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
@@ -166,6 +170,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0844-Furnace-Tap-Wheel-Strong-Preview-Quest-UNTESTED
+          name: SHRINE-v0845r1-Audited-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
