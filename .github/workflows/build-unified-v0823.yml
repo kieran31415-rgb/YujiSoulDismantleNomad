@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.58 Furnace Palm Trail NPC Hit Armed Poses
+name: Compile SHRINE v0.8.59 Furnace Palm Trail NPC Hit Armed Poses
 on:
   push:
-    branches: [shrine-v0858-scaled-combat-weak-barrage-corpse-furnace-gate]
+    branches: [shrine-v0859-permanent-incarnation-prototype]
   pull_request:
     branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
