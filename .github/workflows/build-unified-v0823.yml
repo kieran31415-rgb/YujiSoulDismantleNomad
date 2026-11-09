@@ -371,6 +371,12 @@ jobs:
           cat /tmp/shrine-sdk-probe.txt
           mkdir -p dist
           cp /tmp/shrine-sdk-probe.txt dist/SDK_ThunderRoad_1_3_2_Probe.txt
+      - name: Probe incarnation SDK API
+        run: python3 Shrine/scripts/probe_incarnation_api.py > dist/incarnation-sdk-api.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0859-incarnation-API-research
+          path: dist/incarnation-sdk-api.txt
       - name: Inspect wheel and Mana methods in actual 1.3.2 SDK
         run: python3 Shrine/scripts/probe_wheel_0846.py | tee dist/wheel_sdk_0846.txt
       - name: Compile Zandatsu reference project (not included in SHRINE package)
