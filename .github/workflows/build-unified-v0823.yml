@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.56 Fist Strength and Persistent Ground Jump
+name: Compile SHRINE v0.8.57 Furnace Palm Trail NPC Hit Armed Poses
 on:
   push:
-    branches: [shrine-v0856-strikes-ground-jump-airhop]
+    branches: [shrine-v0857-furnace-hit-palm-trail-armed-poses]
   pull_request:
     branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
@@ -235,14 +235,42 @@ jobs:
           grep -q 'Mathf.Lerp(5f,100f,T)' Shrine/src/src/Shared/ShrineIncarnationProgress.cs
           grep -q 'TryNativeJump' Shrine/src/src/Shared/ShrineFallenStats.cs
           test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 48
+      - name: Apply guarded v0.8.57 Furnace collision, palm effects and hand poses
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zlib,base64,hashlib
+          root=Path('Shrine/src/src')
+          checks={
+            'Shared/ShrineFurnaceArrow.cs':'3ccceefe7bec2862d3f7501ac8220babf1963b128d63a3b4fdce5fea67409e33',
+            'Shared/ShrineFurnaceSpell.cs':'44e6e401eccad1a59b1e1e070115d8a12756589fefc6547e5e195560edb3d840',
+            'Shared/ShrineFurnaceVisuals.cs':'85b519d693c810b7103da0e579c6b7cbb6ba2723374f062a803dfbc502b25052'
+          }
+          for name,want in checks.items():
+              got=hashlib.sha256((root/name).read_bytes()).hexdigest()
+              if got!=want:raise RuntimeError('Mismatched v0.8.56 source '+name)
+          assert not (root/'Shared/ShrineFurnaceArmedPose.cs').exists()
+          encoded=Path('Shrine/v0857_patch.zlib.base64').read_text().strip()
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='6bfd411d51312721de7fb0cde5bf4f5384e05050ba53a85c89e2f284d40d5388'
+          patch=zlib.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='bd0ceed67b98f2a54f4affdbec83317bb6bc6c0f1a40f00b3c85b6d898ad7e25'
+          Path('/tmp/shrine_v0857.patch').write_bytes(patch)
+          PY
+          patch --batch --forward -p0 < /tmp/shrine_v0857.patch
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 49
+          grep -q 'hand.palmCollider.bounds.center' Shrine/src/src/Shared/ShrineFurnaceSpell.cs
+          grep -q 'DrawOriginalHandTrail' Shrine/src/src/Shared/ShrineFurnaceVisuals.cs
+          grep -q 'ShrineFurnaceArmedPose' Shrine/src/src/Shared/ShrineFurnaceArmedPose.cs
+          grep -q 'Furnace arrow HIT' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
-          tar -cJf dist/v0856-current-source.tar.xz -C Shrine/src/src .
+          tar -cJf dist/v0857-current-source.tar.xz -C Shrine/src/src .
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0856-expanded-source-for-repairs
-          path: dist/v0856-current-source.tar.xz
+          name: SHRINE-v0857-expanded-source-for-repairs
+          path: dist/v0857-current-source.tar.xz
           if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
@@ -316,6 +344,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0856-Fist-Jump-AirHop-Quest-UNTESTED
+          name: SHRINE-v0857-Furnace-Palm-Trail-Hit-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
