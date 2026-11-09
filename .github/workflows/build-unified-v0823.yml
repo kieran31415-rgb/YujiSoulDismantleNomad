@@ -285,6 +285,20 @@ jobs:
           grep -q 'pose.Request(hand,true,true,false,mode==CastMode.Aiming)' Shrine/src/src/Dismantle/Combat/ShrineDismantleSpell.cs
           grep -q 'RequiredExtension=.64f' Shrine/src/src/Shared/ShrineFurnaceSpell.cs
           grep -q 'CountAttackers' Shrine/src/src/Shared/ShrineFurnaceEngagementGate.cs
+      - name: Apply verified 1.3.2 BrainData reference corrections
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          files=['Shrine/src/src/Shared/ShrineTechniqueDamage.cs','Shrine/src/src/Shared/ShrineFurnaceEngagementGate.cs']
+          for name in files:
+              p=Path(name)
+              s=p.read_text()
+              old='!target.brain ||' if 'TechniqueDamage' in name else '!enemy.brain ||'
+              new='target.brain==null ||' if 'TechniqueDamage' in name else 'enemy.brain==null ||'
+              assert s.count(old)==1,(name,s.count(old))
+              p.write_text(s.replace(old,new))
+          PY
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
