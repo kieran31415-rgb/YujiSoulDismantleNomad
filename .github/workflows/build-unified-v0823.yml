@@ -284,7 +284,7 @@ jobs:
           grep -q 'Mathf.Lerp(60f,250f,T)' Shrine/src/src/Shared/ShrineTechniqueDamage.cs
           grep -q 'pose.Request(hand,true,true,false,mode==CastMode.Aiming)' Shrine/src/src/Dismantle/Combat/ShrineDismantleSpell.cs
           grep -q 'RequiredExtension=.64f' Shrine/src/src/Shared/ShrineFurnaceSpell.cs
-          ! grep -q 'finger' Shrine/src/src/Shared/ShrineFurnaceEngagementGate.cs
+          grep -q 'CountAttackers' Shrine/src/src/Shared/ShrineFurnaceEngagementGate.cs
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
