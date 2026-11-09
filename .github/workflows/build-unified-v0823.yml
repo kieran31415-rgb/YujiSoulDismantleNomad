@@ -297,7 +297,10 @@ jobs:
               old='!target.brain ||' if 'TechniqueDamage' in name else '!enemy.brain ||'
               new='target.brain==null ||' if 'TechniqueDamage' in name else 'enemy.brain==null ||'
               assert s.count(old)==1,(name,s.count(old))
-              p.write_text(s.replace(old,new))
+              instance_old='!target.brain.instance' if 'TechniqueDamage' in name else '!enemy.brain.instance'
+              instance_new='target.brain.instance==null' if 'TechniqueDamage' in name else 'enemy.brain.instance==null'
+              assert s.count(instance_old)==1,(name,s.count(instance_old))
+              p.write_text(s.replace(old,new).replace(instance_old,instance_new))
           PY
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
