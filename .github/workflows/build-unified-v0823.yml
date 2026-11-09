@@ -375,6 +375,20 @@ jobs:
           grep -q 'ArmExtraction' Shrine/src/src/Shared/ShrineSoulTransferSpell.cs
           grep -q 'BakeMesh' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
           grep -q 'if(!weak)CleaveHitBus.Strong' Shrine/src/src/Shared/ShrineTechniqueDamage.cs
+      - name: Apply C# compiler-verified corrective patch
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import bz2,base64,hashlib
+          enc=Path('Shrine/v0862_compile_fix.b64').read_text().strip()
+          assert len(enc)==1300
+          assert hashlib.sha256(enc.encode()).hexdigest()=='c25e972d7ad279440d4b03411fa1d07dd695458cb28773d34794afcd1481bdfe'
+          patch=bz2.decompress(base64.b64decode(enc))
+          assert hashlib.sha256(patch).hexdigest()=='a2c6fad64ee95b6066f27b153f19d849bd74d2651f5008a8f640ffac176d6ccf'
+          Path('/tmp/v0862-compile-fix.patch').write_bytes(patch)
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0862-compile-fix.patch)
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
