@@ -302,6 +302,20 @@ jobs:
               assert s.count(instance_old)==1,(name,s.count(instance_old))
               p.write_text(s.replace(old,new).replace(instance_old,instance_new))
           PY
+      - name: Preserve queued corpse mesh cuts when target is already dead
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('Shrine/src/src/Shared/ShrineTechniqueDamage.cs')
+          s=p.read_text()
+          old='if(!npc || !npc.gameObject.activeInHierarchy || npc.isKilled)\\n                {jobs.RemoveAt(i);continue;}'
+          new='if(!npc || !npc.gameObject.activeInHierarchy || (npc.isKilled && j.finish))\\n                {jobs.RemoveAt(i);continue;}'
+          old=old.replace('\\n','\n')
+          new=new.replace('\\n','\n')
+          assert s.count(old)==1, 'Corpse retry old code changed unexpectedly'
+          p.write_text(s.replace(old,new))
+          PY
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
