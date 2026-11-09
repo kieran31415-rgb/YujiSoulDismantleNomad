@@ -10,9 +10,9 @@ for t in p.net.mdtables.TypeDef.rows:
 
 print('SELECTED API METHOD SIGNATURES')
 for t in p.net.mdtables.TypeDef.rows:
-    if str(t.TypeName) not in ['ItemData','CreatureData','Creature','Player','Equipment','PlayerSaveData','Catalog']:continue
+    if str(t.TypeName) not in ['ItemData','CreatureData','Creature','Player','Equipment','PlayerSaveData','Catalog','ItemContent']:continue
     for entry in t.MethodList:
         m=entry.row
-        if str(m.Name) not in ['SpawnAsync','Teleport','GetCurrentWardrobesData','SetEthnicGroupFromId','SetEthnicGroup','GetEthnicGroupFromId','EquipWardrobe','UnequipAllWardrobes','GetData','SaveAsync']:continue
+        if str(m.Name) not in ['SpawnAsync','Teleport','GetCurrentWardrobesData','SetEthnicGroupFromId','SetEthnicGroup','GetEthnicGroupFromId','EquipWardrobe','UnequipAllWardrobes','GetData','SaveAsync','GetWornContents','InstanceContent','.ctor','GetCurrentWardrobesData']:continue
         args=[str(x.row.Name) for x in m.ParamList]
         print(str(t.TypeName)+'.'+str(m.Name),args,m.Signature.value.hex())
