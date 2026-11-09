@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.60 Furnace Palm Trail NPC Hit Armed Poses
+name: Compile SHRINE v0.8.61 Furnace Palm Trail NPC Hit Armed Poses
 on:
   push:
-    branches: [shrine-v0860-karate-furnace-skin-quest-stability]
+    branches: [shrine-v0861-furnace-palm-finger-soul-blackout-quest-fix]
   pull_request:
     branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
@@ -337,14 +337,33 @@ jobs:
           grep -q 'TryKarateGazeCandidates' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
           grep -q 'Sustained Manikin skin change' Shrine/src/src/Shared/ShrineFallenMarkings.cs
           grep -q 'Furnace ignition finished' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
+      - name: Fix Quest incarnation blackout pink shaders and Furnace palm/trail
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import bz2,base64,hashlib
+          encoded=Path('Shrine/v0861_shader_palm_trail_patch.b64').read_text().strip()
+          assert len(encoded)==5012
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='d774bad3f6a7d3a453e18b97ea4f137d24132f205d2dd3a1ffee5f5db4ff28ec'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='a29ccb2765d7de2d0fb032eee5a8804cde2d86eabded753bdf436854e231df34'
+          Path('/tmp/v0861-fix.patch').write_bytes(patch)
+          print('Validated and unpacked v0.8.61 Quest shader and palm patch',len(patch))
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0861-fix.patch)
+          grep -q 'FindQuestVisualShader' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
+          grep -q 'DestroyBlackout(veil)' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
+          grep -q 'ClosestPoint(middle+outward' Shrine/src/src/Shared/ShrineFurnaceSpell.cs
+          grep -q 'widthMultiplier=.5f' Shrine/src/src/Shared/ShrineFurnaceVisuals.cs
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
-          tar -cJf dist/v0860-current-source.tar.xz -C Shrine/src/src .
+          tar -cJf dist/v0861-current-source.tar.xz -C Shrine/src/src .
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0860-expanded-source-for-repairs
-          path: dist/v0860-current-source.tar.xz
+          name: SHRINE-v0861-expanded-source-for-repairs
+          path: dist/v0861-current-source.tar.xz
           if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
@@ -424,6 +443,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0860-Quest-Fixes-UNTESTED
+          name: SHRINE-v0861-Palm-Finger-Soul-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
