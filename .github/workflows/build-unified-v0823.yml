@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.58 Furnace Palm Trail NPC Hit Armed Poses
+name: Compile SHRINE v0.8.59 Furnace Palm Trail NPC Hit Armed Poses
 on:
   push:
-    branches: [shrine-v0858-scaled-combat-weak-barrage-corpse-furnace-gate]
+    branches: [shrine-v0859-permanent-incarnation-prototype]
   pull_request:
     branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
@@ -316,14 +316,16 @@ jobs:
           assert s.count(old)==1, 'Corpse retry old code changed unexpectedly'
           p.write_text(s.replace(old,new))
           PY
+      - name: Apply permanent incarnation module and one-time save isolation
+        run: python3 Shrine/scripts/apply_incarnation_v0859.py
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
-          tar -cJf dist/v0858-current-source.tar.xz -C Shrine/src/src .
+          tar -cJf dist/v0859-current-source.tar.xz -C Shrine/src/src .
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0858-expanded-source-for-repairs
-          path: dist/v0858-current-source.tar.xz
+          name: SHRINE-v0859-expanded-source-for-repairs
+          path: dist/v0859-current-source.tar.xz
           if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
@@ -371,6 +373,12 @@ jobs:
           cat /tmp/shrine-sdk-probe.txt
           mkdir -p dist
           cp /tmp/shrine-sdk-probe.txt dist/SDK_ThunderRoad_1_3_2_Probe.txt
+      - name: Probe incarnation SDK API
+        run: python3 Shrine/scripts/probe_incarnation_api.py > dist/incarnation-sdk-api.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0859-incarnation-API-research
+          path: dist/incarnation-sdk-api.txt
       - name: Inspect wheel and Mana methods in actual 1.3.2 SDK
         run: python3 Shrine/scripts/probe_wheel_0846.py | tee dist/wheel_sdk_0846.txt
       - name: Compile Zandatsu reference project (not included in SHRINE package)
@@ -384,7 +392,7 @@ jobs:
           compiled=list(Path('Shrine/src/bin/Release').rglob('ShrineNomad.dll'))
           if len(compiled)!=1: raise RuntimeError('Expected one ShrineNomad.dll, got '+str(compiled))
           data=compiled[0].read_bytes()
-          for symbol in [b'ShrineFallenMarkings',b'ShrineDismantleSpell',b'CleaveV1Cosmetics',b'ShrineAbilityGate']:
+          for symbol in [b'ShrineFallenMarkings',b'ShrineDismantleSpell',b'CleaveV1Cosmetics',b'ShrineAbilityGate',b'ShrinePermanentIncarnation']:
               if symbol not in data: raise RuntimeError('Compiled DLL missing '+repr(symbol))
           print('VERIFIED integrated combat and Fallen marking types in ONE assembly',len(data),'bytes')
           Path('dist').mkdir(exist_ok=True)
@@ -397,6 +405,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0858-Scaled-Combat-Corpse-Furnace-Gate-Quest-UNTESTED
+          name: SHRINE-v0859-Permanent-Incarnation-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
