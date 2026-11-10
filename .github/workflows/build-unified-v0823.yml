@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.74 Furnace Palm Trail NPC Hit Armed Poses
+name: Compile SHRINE v0.8.75 Furnace Palm Trail NPC Hit Armed Poses
 on:
   push:
-    branches: [shrine-v0874-combat-spells-tuning]
+    branches: [shrine-v0875-furnace-r2-sustained-heatwave]
   pull_request:
     branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
@@ -699,6 +699,12 @@ jobs:
         with:
           name: SHRINE-v0874-Fire-SDK-Probe
           path: dist/SDK_FIRE_0874.txt
+      - name: Probe effect instance lifecycle and Fire spell hand signatures
+        run: python3 Shrine/scripts/probe_effects_0875.py > dist/SDK_EFFECTS_0875.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0875-SDK-Effect-Methods
+          path: dist/SDK_EFFECTS_0875.txt
       - name: Compile Zandatsu reference project (not included in SHRINE package)
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo -v minimal
       - name: Compile exact unified SHRINE assembly
