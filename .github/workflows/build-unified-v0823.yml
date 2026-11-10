@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.72 Furnace Palm Trail NPC Hit Armed Poses
+name: Compile SHRINE v0.8.73 Furnace Palm Trail NPC Hit Armed Poses
 on:
   push:
-    branches: [shrine-v0872-safe-perf-cleanup]
+    branches: [shrine-v0873-ranged-contact-furnace-r1]
   pull_request:
     branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
@@ -582,14 +582,34 @@ jobs:
           grep -q 'class ShrineCachedReflection' Shrine/src/src/Shared/ShrineCachedReflection.cs
           grep -q 'Creature.allActive' Shrine/src/src/Dismantle/Combat/ShrineNativeTargeting.cs
           grep -q 'SHRINE_VERBOSE_CONTACT_LOGS' Shrine/src/src/Shared/ShrinePhysicalContact.cs
+      - name: Apply checksum-verified v0.8.73 real-surface contacts and Furnace R1 visuals
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib,bz2,base64
+          from pathlib import Path
+          encoded=Path('Shrine/v0873_surface_contact_furnace_r1_patch.b64').read_text().strip()
+          assert len(encoded)==21632,len(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='d2a0ac0a002ea36d829ad13480afe7a2de0c729d757c259bd8a4e566995b107e'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='1afbaeb0b358e3c9f93f4f55370e803f631a3228c8828cddaa7f56309abef87d'
+          Path('/tmp/v0873.patch').write_bytes(patch)
+          print('Verified v0.8.73 source patch',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0873.patch)
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 67
+          grep -q 'The broad-phase ray may intersect' Shrine/src/src/Shared/ShrineColliderGeometry.cs
+          grep -q 'class ShrineFurnaceGeometry' Shrine/src/src/Shared/ShrineFurnaceGeometry.cs
+          grep -q 'Trail(at,now,.55f,.050f,false)' Shrine/src/src/Shared/ShrineFurnaceVisuals.cs
+          grep -q 'width=isKarate?.042f:.0195f;' Shrine/src/src/Dismantle/Combat/ShrineDismantleFlightVisual.cs
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
-          tar -cJf dist/v0872-current-source.tar.xz -C Shrine/src/src .
+          tar -cJf dist/v0873-current-source.tar.xz -C Shrine/src/src .
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0872-expanded-source-for-repairs
-          path: dist/v0872-current-source.tar.xz
+          name: SHRINE-v0873-expanded-source-for-repairs
+          path: dist/v0873-current-source.tar.xz
           if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
@@ -675,6 +695,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0872-Safe-Performance-Cleanup-Quest-UNTESTED
+          name: SHRINE-v0873-Surface-Contact-Furnace-R1-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
