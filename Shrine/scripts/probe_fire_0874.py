@@ -1,6 +1,6 @@
 import dnfile
 p=dnfile.dnPE('Zandatsu/references/ThunderRoad.dll')
-need=('fire','heatwave','inferno','detonat','explos','staff','lightning','projectile','spellcast','effectdata','effectinstance','skilldata')
+need=('fire','heatwave','inferno','detonat','explos','staff','lightning','projectile','spellcast','effectdata','effectinstance','skilldata','effectmodule','catalog')
 for t in p.net.mdtables.TypeDef:
  n=str(t.TypeName);ns=str(t.TypeNamespace)
  if not ('ThunderRoad' in ns): continue
