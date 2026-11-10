@@ -473,6 +473,15 @@ jobs:
           (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0866.patch)
           grep -q 'Physical rip CONFIRMED' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
           grep -q 'held=pulling.grabbedHandle' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
+          python3 - <<'PY'
+          from pathlib import Path
+          source=Path('Shrine/src/src/Shared/ShrinePermanentIncarnation.cs')
+          text=source.read_text()
+          before='!pulling.playerHand.controlHand ||'
+          assert text.count(before)==1
+          source.write_text(text.replace(before,'pulling.playerHand.controlHand==null ||'))
+          print('Corrected PlayerControl.Hand null test for 1.3.2 compiler')
+          PY
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
