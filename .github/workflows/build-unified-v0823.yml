@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.70 Furnace Palm Trail NPC Hit Armed Poses
+name: Compile SHRINE v0.8.71 Furnace Palm Trail NPC Hit Armed Poses
 on:
   push:
-    branches: [shrine-v0870-razor-dismantle-cleave-vfx]
+    branches: [shrine-v0871-selective-native-physics-and-vessel-merge]
   pull_request:
     branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
@@ -542,14 +542,35 @@ jobs:
           grep -q 'float fade = (1f - t) \* (1f - t)' Shrine/src/src/Cleave/Effects/CleaveShrineSlashAnimation.cs
           grep -q 'width=isKarate?.028f:.013f' Shrine/src/src/Dismantle/Combat/ShrineDismantleFlightVisual.cs
           grep -q 'ShrineCollisionResolver.Trace' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
+      - name: Apply verified v0.8.71 selective native-physics and incarnation merge
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,bz2,hashlib
+          encoded=Path('Shrine/v0871_merged_source_patch.b64').read_text().strip()
+          assert len(encoded)==12644, len(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='a61eef105816e602a702db39bdf65a47788ad39a4c1df3f82a9430c4e9c2a867'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='425f689c6969083bc39ac296c5c1f9fa268bd27eda643bfe62bf5083d8f3fbd7'
+          Path('/tmp/v0871-merged.patch').write_bytes(patch)
+          print('v0.8.71 selective merge',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0871-merged.patch)
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 63
+          grep -q 'ShrineDistantPhysicsWake.TryNativePart' Shrine/src/src/Shared/ShrineCollisionResolver.cs
+          grep -q 'ShrineDistantPhysicsWake.EnsureActive' Shrine/src/src/Shared/ShrineCollisionResolver.cs
+          grep -q 'SHRINE Razor Silver Edge' Shrine/src/src/Cleave/Effects/CleaveSlashVisuals.cs
+          grep -q 'width=isKarate?.028f:.013f' Shrine/src/src/Dismantle/Combat/ShrineDismantleFlightVisual.cs
+          grep -q 'SHRINE' Shrine/src/src/Shared/ShrineSpellScaling.cs
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
-          tar -cJf dist/v0870-current-source.tar.xz -C Shrine/src/src .
+          tar -cJf dist/v0871-current-source.tar.xz -C Shrine/src/src .
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0870-expanded-source-for-repairs
-          path: dist/v0870-current-source.tar.xz
+          name: SHRINE-v0871-expanded-source-for-repairs
+          path: dist/v0871-current-source.tar.xz
           if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
@@ -635,6 +656,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0870-Razor-VFX-Quest-UNTESTED
+          name: SHRINE-v0871-Merged-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
