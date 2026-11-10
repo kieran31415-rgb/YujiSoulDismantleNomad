@@ -1,7 +1,7 @@
 name: Compile SHRINE v0.8.73 Furnace Palm Trail NPC Hit Armed Poses
 on:
   push:
-    branches: [shrine-v0873-ranged-contact-furnace-r1]
+    branches: [shrine-v0874-combat-spells-tuning]
   pull_request:
     branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
@@ -671,6 +671,14 @@ jobs:
           path: dist/SDK_0862_status.txt
       - name: Inspect wheel and Mana methods in actual 1.3.2 SDK
         run: python3 Shrine/scripts/probe_wheel_0846.py | tee dist/wheel_sdk_0846.txt
+      - name: Probe Fire / Lightning native SDK types and effects
+        run: |
+          python3 Shrine/scripts/probe_fire_0874.py > dist/SDK_FIRE_0874.txt
+          grep -A 2 -E 'TYPE ThunderRoad.*(Fire|Heatwave|Inferno|Lightning|Detonat|Staff)' dist/SDK_FIRE_0874.txt | head -90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0874-Fire-SDK-Probe
+          path: dist/SDK_FIRE_0874.txt
       - name: Compile Zandatsu reference project (not included in SHRINE package)
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo -v minimal
       - name: Compile exact unified SHRINE assembly
