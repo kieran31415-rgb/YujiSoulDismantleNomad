@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.67 Furnace Palm Trail NPC Hit Armed Poses
+name: Compile SHRINE v0.8.69 Furnace Palm Trail NPC Hit Armed Poses
 on:
   push:
-    branches: [shrine-v0867-incarnation-wheel-finger-nonweapon]
+    branches: [shrine-v0869-unified-collision-resolver]
   pull_request:
     branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
@@ -501,14 +501,36 @@ jobs:
           grep -q 'RemoveFallenToggle' Shrine/src/src/Shared/ShrineAbilityGate.cs
           grep -q 'Cursed finger weapon collision disabled' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
           grep -q 'Register("SpellShrineSoulTransfer",soulTransfer' Shrine/src/src/Shared/ShrineSpellIcons.cs
+      - name: Apply checked v0.8.68 base and v0.8.69 unified collision rewrite
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,base64,bz2
+          encoded=Path('Shrine/v0869_unified_collision_patch.b64').read_text().strip()
+          assert len(encoded)==41972,(len(encoded),'patch truncated')
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='eee93c606ec7412a616a9296050d16343058e1b14d79ef56c79c350fdcb5a9fd'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='845f328e9ea24f065ad68ac5becdd0475d3f5a26e8c7e3604171639b33749d12'
+          Path('/tmp/v0869-unified.patch').write_bytes(patch)
+          print('Source-verified v0.8.68 baseline plus v0.8.69 resolver:',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0869-unified.patch)
+          test -s Shrine/src/src/Shared/ShrineCollisionResolver.cs
+          test -s Shrine/src/src/Dismantle/Combat/ShrineNativeTargeting.cs
+          test ! -e Shrine/src/src/Dismantle/Combat/ShrineWeakRangeTargets.cs
+          ! grep -q 'Physics.RaycastAll' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
+          ! grep -q 'SphereCastNonAlloc' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
+          grep -q 'ShrineCollisionResolver.Trace' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
+          grep -q 'ShrineCollisionResolver.Trace' Shrine/src/src/Dismantle/Combat/ShrineDismantleSpell.cs
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
-          tar -cJf dist/v0867-current-source.tar.xz -C Shrine/src/src .
+          tar -cJf dist/v0869-current-source.tar.xz -C Shrine/src/src .
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0867-expanded-source-for-repairs
-          path: dist/v0867-current-source.tar.xz
+          name: SHRINE-v0869-expanded-source-for-repairs
+          path: dist/v0869-current-source.tar.xz
           if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
@@ -594,6 +616,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0867-Permanent-Fallen-Wheel-Safe-Finger-UNTESTED
+          name: SHRINE-v0869-Unified-Ranged-Collision-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
