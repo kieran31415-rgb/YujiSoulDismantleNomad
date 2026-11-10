@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.69 Furnace Palm Trail NPC Hit Armed Poses
+name: Compile SHRINE v0.8.70 Furnace Palm Trail NPC Hit Armed Poses
 on:
   push:
-    branches: [shrine-v0869-unified-collision-resolver]
+    branches: [shrine-v0870-razor-dismantle-cleave-vfx]
   pull_request:
     branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
@@ -523,14 +523,33 @@ jobs:
           ! grep -q 'SphereCastNonAlloc' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
           grep -q 'ShrineCollisionResolver.Trace' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
           grep -q 'ShrineCollisionResolver.Trace' Shrine/src/src/Dismantle/Combat/ShrineDismantleSpell.cs
+      - name: Apply SHA-verified v0.8.70 precise Dismantle and Cleave visual refactor
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,base64,bz2
+          encoded=Path('Shrine/v0870_razor_vfx_source_patch.b64').read_text().strip()
+          assert len(encoded)==7700, 'v0.8.70 patch incomplete'
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='e7a024374e1fdffde1f976bff59808e8d00cce5e64a68e5d0a2af0069e9fcfd6'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='6f694c3111d38c3cf77cb032d001cb3044c30e1dc4849fbab507e2859a2626fa'
+          Path('/tmp/v0870-visual.patch').write_bytes(patch)
+          print('Checked exact visual-only source patch',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0870-visual.patch)
+          grep -q 'SHRINE Razor Silver Edge' Shrine/src/src/Cleave/Effects/CleaveSlashVisuals.cs
+          grep -q 'float fade = (1f - t) \* (1f - t)' Shrine/src/src/Cleave/Effects/CleaveShrineSlashAnimation.cs
+          grep -q 'width=isKarate?.028f:.013f' Shrine/src/src/Dismantle/Combat/ShrineDismantleFlightVisual.cs
+          grep -q 'ShrineCollisionResolver.Trace' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
-          tar -cJf dist/v0869-current-source.tar.xz -C Shrine/src/src .
+          tar -cJf dist/v0870-current-source.tar.xz -C Shrine/src/src .
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0869-expanded-source-for-repairs
-          path: dist/v0869-current-source.tar.xz
+          name: SHRINE-v0870-expanded-source-for-repairs
+          path: dist/v0870-current-source.tar.xz
           if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
@@ -616,6 +635,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0869-Unified-Ranged-Collision-Quest-UNTESTED
+          name: SHRINE-v0870-Razor-VFX-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
