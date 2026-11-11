@@ -1,0 +1,773 @@
+name: Compile SHRINE v0.8.77 Domain + Cleave Trigger Cooldown
+on:
+  push:
+    branches: [shrine-v0877-domain-cleave-trigger-build]
+  pull_request:
+    branches: [shrine-v0854-gaze-karate-furnace-fist-air]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Expand exact v0.8.9-based modern project (not older Shrine/source_payload.b64)
+        shell: bash
+        run: |
+          test -s Shrine/source_v0823_xz.b64
+          base64 -d Shrine/source_v0823_xz.b64 | tar -xJf -
+          test -s Shrine/src/Shrine.csproj
+          test -s Shrine/src/src/Shared/ShrineFallenMarkings.cs
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+          src=Path('Shrine/src/src')
+          expected={
+            'Shared/ShrineAbilityGate.cs':'2118bfd31e070f67b34dc4d6effe06ce590f11d7074ea2d5ad72b87aff974380',
+            'Shared/ShrineFallenMarkings.cs':'b5517f91399e4ebfd224008b24c5a2cf01809fc10877ea45454fd7452d8f1d2c',
+            'Shared/ShrineRuntime.cs':'fb35f0804e049355ae749a8502ad9acd1bfe9875a170918d07c663c24d724a46',
+            'Dismantle/Combat/ShrineDismantleSpell.cs':'25e4f168cd2bc2504ca7b43fdb3084c5d32cc9233cf0fd7504b47dd001e884c4',
+            'Cleave/Effects/CleaveV1Cosmetics.cs':'cdda0edb021eb779c51396ea9998928719b1459dbb44b6ecf9c55532669f6ad1'
+          }
+          for name,want in expected.items():
+              path=src/name
+              actual=hashlib.sha256(path.read_bytes()).hexdigest()
+              if actual!=want: raise SystemExit('Source hash mismatch '+name+' '+actual)
+          print('VERIFIED exact modern game source + new integrated Fallen markings')
+          PY
+      - name: Apply guarded v0.8.24 marking cleanup
+        run: python3 Shrine/patch_markings_v0824.py
+      - name: Apply guarded v0.8.26 runtime corrections
+        run: python3 Shrine/patch_v0826_regressions.py
+      - name: Restrict Strong Dismantle to fast controller-hand swings
+        run: python3 Shrine/patch_v0827_hand_only.py
+      - name: Add Fallen 20-finger player physics and movement modifiers
+        run: python3 Shrine/patch_v0828_fallen_stats.py
+      - name: Bind live Fallen movement and physical punch knockback
+        run: python3 Shrine/patch_v0829_live_stats.py
+      - name: Integrate one-shot Fallen audio and fading markings
+        run: python3 Shrine/patch_v0830_audio_fade.py
+      - name: Add domain expansion and moving weak/strong Dismantle improvements
+        run: python3 Shrine/patch_v0831_domain_dismantle.py
+      - name: Fix Strong, domain rendering, and markings from Quest log
+        run: python3 Shrine/patch_v0832_quest_fixes.py
+      - name: Make Weak slashes truly invisible and improve single-line skin tattoos
+        run: python3 Shrine/patch_v0833_physical_invisible_weak.py
+      - name: Generate full-circumference bands on the real skinned leg mesh
+        run: python3 Shrine/patch_v0834_authentic_slashes_bands.py
+      - name: Broaden Weak, repair Strong and freeze spell wheel icons
+        run: python3 Shrine/patch_v0835_weak_strong_icons.py
+      - name: Strong 50-percent-max health native deep wound and lethal-only Zandatsu
+        run: python3 Shrine/patch_v0836_strong_bleeding_half_health.py
+      - name: Increase invisible Weak density with staggered collision checks; triple wound length, halve leg bands
+        run: python3 Shrine/patch_v0837_dense_weak_and_wound.py
+      - name: Delete domain and remove frozen wheel, make Strong easier
+        run: python3 Shrine/patch_v0838_remove_domain_fix_wheel.py
+      - name: Register two-handed Furnace and fire arrow
+        run: python3 Shrine/patch_v0838_add_furnace.py
+      - name: Fix weak travel, Fallen grip physics, tattoos after clothing changes and wheel null errors
+        run: python3 Shrine/patch_v0839_weak_grip_clothes_icons.py
+      - name: Lock actual Strong Dismantle preview and add grip 20pct / swing 60pct cuts
+        run: python3 Shrine/patch_v0839_strong_latched_grip.py
+      - name: Grant Furnace through SpellContent instead of SkillContent
+        run: python3 Shrine/patch_v0839_furnace_grant.py
+      - name: Harden grip during NPC grabs and skin rebuild after outfit swaps
+        run: python3 Shrine/patch_v0839_harden.py
+      - name: Implement native Incarnation jumping, healing, strike physics, fall protection
+        run: python3 Shrine/patch_v0840_incarnation_physics.py
+      - name: Integrate user's revised Furnace Fuga reference effects
+        run: python3 Shrine/patch_v0841_furnace_visual_upgrade.py
+      - name: Add airborne Weak and motion-driven karate mesh slicing
+        run: python3 Shrine/patch_v0842_visible_weak_karate.py
+      - name: Route Weak and Karate slash appearance through in-game Mod Book
+        run: python3 Shrine/patch_v0843_book_visibility.py
+      - name: Furnace tap + extended pillar + offhand grip draw, icon and native inventory fixes
+        run: python3 Shrine/patch_v0844_furnace_and_preview.py
+      - name: Verify and apply exact v0.8.45r1 cleaned user-source patch
+        run: python3 Shrine/patch_v0845r1_clean_source.py
+      - name: Harden joint-force fallback to one native attempt per activation
+        run: python3 Shrine/patch_v0845r1_joint_once.py
+      - name: Correct Furnace LIVE container and rebuild absent native wheel orb
+        run: python3 Shrine/patch_v0846_furnace.py
+      - name: Restore Strong wrist-rotating target-locked aim plane
+        run: python3 Shrine/patch_v0846_preview.py
+      - name: Make grip karate slashes launch only after a deliberate swing
+        run: python3 Shrine/patch_v0846_karate.py
+      - name: Restore live Strong, focused long-range Weak and vanilla Fallen striking
+        run: python3 Shrine/patch_v0847_recover_weak_preview_strike.py
+      - name: Fix Furnace dynamic wheel eligibility, Weak cut roll and long-range hit volume
+        run: python3 Shrine/patch_v0848_focus_furnace.py
+      - name: Apply v0.8.49 guarded Furnace and Weak recovery
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,zlib
+          data=zlib.decompress(base64.b64decode(Path('Shrine/patch_v0849_recovery_zlib.b64').read_text()))
+          exec(compile(data,'Shrine/patch_v0849_recovery.py','exec'))
+          PY
+      - name: Apply guarded v0.8.50 mid-sweep Karate and physical Furnace bow
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,zlib
+          data=zlib.decompress(base64.b64decode(Path('Shrine/patch_v0850_karate_furnace.zb64').read_text()))
+          exec(compile(data,'Shrine/patch_v0850_karate_furnace.py','exec'))
+          PY
+      - name: Apply v0.8.51 guarded attack, Furnace and distant damage fixes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,zlib
+          payload=Path("Shrine/patch_v0851_quest_fixes.zb64").read_text()
+          script=zlib.decompress(base64.b64decode(payload))
+          exec(compile(script,"Shrine/patch_v0851_quest_fixes.py","exec"))
+          PY
+      - name: Apply v0.8.53 genuine hand trajectory and live finger slider
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64, zlib, hashlib
+          checks = {
+            'Dismantle/Combat/ShrineDismantleProjectile.cs':'540b3edd791eb135b03ffb8614a8da6998ab38ff7da852ad0dca91d41855ce60',
+            'Dismantle/Combat/ShrineDismantleSpell.cs':'134ed1117e5eee955fba16847fe149a573b7fb0f31320a223b91fbccbc39192e',
+            'Shared/ShrineAbilityGate.cs':'67b26b62ac39236d649b1dc5929a457b79ee6faba98f23850720af49757c672c',
+            'Shared/ShrineFallenStats.cs':'c5602879344bf111b66b09448be4454d7fab251922aa8f6ebabad2d1403f7b10',
+            'Shared/ShrineIncarnationAirJumps.cs':'920560b47851d454e758240983545a7a5a4021915c3ba7074f9028a242f3c4b6',
+            'Shared/ShrineIncarnationProgress.cs':'d215bf7f1ac668985d14ed5ed288f0e7acdec174f929f46d10c506ecd76822a3'
+          }
+          root=Path('Shrine/src/src')
+          for key,want in checks.items():
+              actual=hashlib.sha256((root/key).read_bytes()).hexdigest()
+              if actual!=want:raise RuntimeError('0.8.53 refusing to patch mismatched source '+key+' '+actual)
+          if (root/'Shared/ShrineFingerSettings.cs').exists():
+              raise RuntimeError('Finger slider unexpectedly exists before patch')
+          raw=zlib.decompress(base64.b64decode(
+              Path('Shrine/patch_v0853_trajectory_stats.zb64').read_text()))
+          Path('/tmp/shrine-v0853.patch').write_bytes(raw)
+          print('Verified 0.8.51 baseline and decoded v0.8.53 source patch',len(raw))
+          PY
+          patch --batch --forward -p0 < /tmp/shrine-v0853.patch
+          test -s Shrine/src/src/Shared/ShrineFingerSettings.cs
+      - name: Apply guarded v0.8.54 gaze Karate, alternate Furnace and 3x Fallen
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import bz2,base64,hashlib
+          root=Path('Shrine/src/src')
+          checks={
+            'Dismantle/Combat/ShrineDismantleProjectile.cs':'5942eb55e83f6e71109a5339f1f4faaf7d2f25e12fab6fe16b8f970e1fc6aa61',
+            'Dismantle/Combat/ShrineDismantleSpell.cs':'2fb17537b3f754d4f27af151d71c8a363c77101d1f31a0bab5c46e28c853ab19',
+            'Shared/ShrineFallenPunchImpulse.cs':'4d5f25ea3a4ce20f4fbd9774827fbcb8be358d371eb1e236e6f0431fba53bba0',
+            'Shared/ShrineFallenStats.cs':'5a3daf1a93da9d674646b5642e3ebb6f8457d0f79177809b3e1c0ee24182f8d0',
+            'Shared/ShrineFurnaceSpell.cs':'9dd83eca36a136510c25af6484750ced1e6ef28b6792f05e86abefd7f8a9557e',
+            'Shared/ShrineFurnaceVisuals.cs':'36ff082ed6d25d2118a4f23b824ada9b55aa8997a9d7831692fc5e66d20fa769',
+            'Shared/ShrineIncarnationProgress.cs':'f6d179dea7c3463c0d9c2dd9c016943dd79a2011a4a7cb62f10d182862f20393'
+          }
+          for name,want in checks.items():
+              got=hashlib.sha256((root/name).read_bytes()).hexdigest()
+              if got!=want:raise RuntimeError('Refusing unsafe 0.8.54 patch '+name+' '+got)
+          payload=''.join(Path('Shrine/v0854_patch_part%d.txt'%i).read_text().strip()
+                          for i in range(4))
+          expected='2f2ebb32cf177e7475459fc1cacf176407c9e61459acc21794c4f088b7f24c46'
+          if hashlib.sha256(payload.encode()).hexdigest()!=expected:
+              raise RuntimeError('v0.8.54 patch payload differs from audited source')
+          patch=bz2.decompress(base64.b64decode(payload))
+          if hashlib.sha256(patch).hexdigest()!='5afaf43f7de9a25e6c4e65ae48882b82f0785169367aaf864823d437ce636100':
+              raise RuntimeError('Patch content checksum mismatch')
+          Path('/tmp/v0854-source.patch').write_bytes(patch)
+          print('Verified 0.8.53 source baseline and 0.8.54 patch')
+          PY
+          patch --batch --forward -p0 < /tmp/v0854-source.patch
+          ! grep -q 'TryKarateTrajectorySweep' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
+          grep -q 'TryKarateGazeImpact' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
+          grep -q 'ModOptionSlider' Shrine/src/src/Shared/ShrineFingerSettings.cs
+      - name: Apply verified v0.8.55 Furnace and Karate repair to exact v0.8.54 source
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zlib,base64,hashlib
+          encoded=Path("Shrine/v0855_patch.zlib.base64").read_text().strip()
+          patch=zlib.decompress(base64.b64decode(encoded))
+          want="cb50e72b1219be2b3d30510f7f613e40f0016a8aec841889a49e30ca25df1580"
+          assert hashlib.sha256(patch).hexdigest()==want, "SHRINE 0.8.55 patch checksum mismatch"
+          Path("/tmp/shrine-v0855.patch").write_bytes(patch)
+          print("Verified v0.8.55 surgical patch",len(patch))
+          PY
+          patch --batch --forward -p1 < /tmp/shrine-v0855.patch
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 48
+          grep -q 'Furnace arrow blocked by' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
+          grep -q 'outside the body' Shrine/src/src/Dismantle/Combat/ShrineDismantleSpell.cs
+      - name: Apply verified v0.8.56 5-100x strikes, half air hops, persistent jump
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zlib,base64,hashlib
+          root=Path("Shrine/src/src/Shared")
+          expected={
+            "ShrineIncarnationAirJumps.cs":"69cf01a4626aba2c2e20b3640cc392c8ffd1bc957a27f52a97e37ad02abe6b96",
+            "ShrineIncarnationProgress.cs":"bb80cf96cdd57eb59fb9e12aa76d7a9991cf427807b4aaef9297fe36f0d9560b",
+            "ShrineFallenPunchImpulse.cs":"028f1b7c2ec3456bd3016e3414e01f9dd97c80d76910f5da41d66a13501cc763",
+            "ShrineFallenStats.cs":"b78a830aded151c4d8fc5f4b00fcce98493eb7688dccdcc866749e7ac0ff4ae5"
+          }
+          for name,want in expected.items():
+              actual=hashlib.sha256((root/name).read_bytes()).hexdigest()
+              if actual!=want:raise RuntimeError("Refusing mismatched source "+name+" "+actual)
+          encoded=Path("Shrine/v0856_patch.zlib.base64").read_text().strip()
+          if hashlib.sha256(encoded.encode()).hexdigest()!="8c6e0f71bf4b55f41e93e345e8b8f80892869b69170e4fbbd36448002b770a7e":
+              raise RuntimeError("v0.8.56 payload checksum mismatch")
+          patch=zlib.decompress(base64.b64decode(encoded))
+          if hashlib.sha256(patch).hexdigest()!="4ce39d275972120696eeede8e78198170109cc370050c1dbabf95e4e98f89817":
+              raise RuntimeError("v0.8.56 decompressed patch checksum mismatch")
+          Path("/tmp/v0856.patch").write_bytes(patch)
+          PY
+          patch --batch --forward -p0 < /tmp/v0856.patch
+          grep -q 'Mathf.Lerp(5f,100f,T)' Shrine/src/src/Shared/ShrineIncarnationProgress.cs
+          grep -q 'TryNativeJump' Shrine/src/src/Shared/ShrineFallenStats.cs
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 48
+      - name: Apply guarded v0.8.57 Furnace collision, palm effects and hand poses
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zlib,base64,hashlib
+          root=Path('Shrine/src/src')
+          checks={
+            'Shared/ShrineFurnaceArrow.cs':'3ccceefe7bec2862d3f7501ac8220babf1963b128d63a3b4fdce5fea67409e33',
+            'Shared/ShrineFurnaceSpell.cs':'44e6e401eccad1a59b1e1e070115d8a12756589fefc6547e5e195560edb3d840',
+            'Shared/ShrineFurnaceVisuals.cs':'85b519d693c810b7103da0e579c6b7cbb6ba2723374f062a803dfbc502b25052'
+          }
+          for name,want in checks.items():
+              got=hashlib.sha256((root/name).read_bytes()).hexdigest()
+              if got!=want:raise RuntimeError('Mismatched v0.8.56 source '+name)
+          assert not (root/'Shared/ShrineFurnaceArmedPose.cs').exists()
+          encoded=Path('Shrine/v0857_patch.zlib.base64').read_text().strip()
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='6bfd411d51312721de7fb0cde5bf4f5384e05050ba53a85c89e2f284d40d5388'
+          patch=zlib.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='bd0ceed67b98f2a54f4affdbec83317bb6bc6c0f1a40f00b3c85b6d898ad7e25'
+          Path('/tmp/shrine_v0857.patch').write_bytes(patch)
+          PY
+          patch --batch --forward -p0 < /tmp/shrine_v0857.patch
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 49
+          grep -q 'hand.palmCollider.bounds.center' Shrine/src/src/Shared/ShrineFurnaceSpell.cs
+          grep -q 'DrawOriginalHandTrail' Shrine/src/src/Shared/ShrineFurnaceVisuals.cs
+          grep -q 'ShrineFurnaceArmedPose' Shrine/src/src/Shared/ShrineFurnaceArmedPose.cs
+          grep -q 'Furnace arrow HIT' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
+      - name: Apply checksum-verified v0.8.58 combat rewrite
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,bz2,hashlib
+          parts=[Path('Shrine/v0858_patch_part%d.txt'%i).read_text().strip() for i in range(1,7)]
+          payload=''.join(parts)
+          assert len(payload)==13408, len(payload)
+          assert hashlib.sha256(payload.encode()).hexdigest()=='d4460e5508103e90d6efbddf2319f1a579fa1064e182b493fa4e4d6bf80cb86c', 'Encoded patch checksum mismatch'
+          patch=bz2.decompress(base64.b64decode(payload))
+          assert hashlib.sha256(patch).hexdigest()=='6a2f7a486719da9353753e0c7d72f3b9404d8dbe517c354d3d0621aa3b9c8b1f', 'Patch checksum mismatch'
+          Path('/tmp/shrine-v0858.patch').write_bytes(patch)
+          print('Verified SHRINE v0.8.58 patch',len(patch),'bytes')
+          PY
+          patch --batch --forward -p1 < /tmp/shrine-v0858.patch
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 51
+          grep -q 'Mathf.Lerp(2f,10f,T)' Shrine/src/src/Shared/ShrineTechniqueDamage.cs
+          grep -q 'Mathf.Lerp(60f,250f,T)' Shrine/src/src/Shared/ShrineTechniqueDamage.cs
+          grep -q 'pose.Request(hand,true,true,false,mode==CastMode.Aiming)' Shrine/src/src/Dismantle/Combat/ShrineDismantleSpell.cs
+          grep -q 'RequiredExtension=.64f' Shrine/src/src/Shared/ShrineFurnaceSpell.cs
+          grep -q 'CountAttackers' Shrine/src/src/Shared/ShrineFurnaceEngagementGate.cs
+      - name: Apply verified 1.3.2 BrainData reference corrections
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          files=['Shrine/src/src/Shared/ShrineTechniqueDamage.cs','Shrine/src/src/Shared/ShrineFurnaceEngagementGate.cs']
+          for name in files:
+              p=Path(name)
+              s=p.read_text()
+              old='!target.brain ||' if 'TechniqueDamage' in name else '!enemy.brain ||'
+              new='target.brain==null ||' if 'TechniqueDamage' in name else 'enemy.brain==null ||'
+              assert s.count(old)==1,(name,s.count(old))
+              instance_old='!target.brain.instance' if 'TechniqueDamage' in name else '!enemy.brain.instance'
+              instance_new='target.brain.instance==null' if 'TechniqueDamage' in name else 'enemy.brain.instance==null'
+              assert s.count(instance_old)==1,(name,s.count(instance_old))
+              p.write_text(s.replace(old,new).replace(instance_old,instance_new))
+          PY
+      - name: Preserve queued corpse mesh cuts when target is already dead
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('Shrine/src/src/Shared/ShrineTechniqueDamage.cs')
+          s=p.read_text()
+          old='if(!npc || !npc.gameObject.activeInHierarchy || npc.isKilled)\\n                {jobs.RemoveAt(i);continue;}'
+          new='if(!npc || !npc.gameObject.activeInHierarchy || (npc.isKilled && j.finish))\\n                {jobs.RemoveAt(i);continue;}'
+          old=old.replace('\\n','\n')
+          new=new.replace('\\n','\n')
+          assert s.count(old)==1, 'Corpse retry old code changed unexpectedly'
+          p.write_text(s.replace(old,new))
+          PY
+      - name: Apply permanent incarnation module and one-time save isolation
+        run: python3 Shrine/scripts/apply_incarnation_v0859.py
+      - name: Apply verified v0.8.60 Quest bug and performance fixes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,base64,bz2
+          payload=''.join(Path('Shrine/v0860_patch_part%d.txt'%n).read_text().strip() for n in (1,2))
+          assert len(payload)==5172, len(payload)
+          assert hashlib.sha256(payload.encode()).hexdigest()=='baf07e6235407cdd34be5633f19f0f5b6f8847f09b412221fff5ed42390d5240'
+          patch=bz2.decompress(base64.b64decode(payload))
+          assert hashlib.sha256(patch).hexdigest()=='9b734ad225e5ac0d80948b1285ee15e1791feac56ce69cebaffece224178f350'
+          Path('/tmp/v0860-quest-fixes.patch').write_bytes(patch)
+          print('Verified and decoded Quest bugfix patch',len(patch))
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0860-quest-fixes.patch)
+          grep -q '2.5f\*fingers' Shrine/src/src/Shared/ShrineIncarnationProgress.cs
+          grep -q 'TryKarateGazeCandidates' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
+          grep -q 'Sustained Manikin skin change' Shrine/src/src/Shared/ShrineFallenMarkings.cs
+          grep -q 'Furnace ignition finished' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
+      - name: Fix Quest incarnation blackout pink shaders and Furnace palm/trail
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import bz2,base64,hashlib
+          encoded=Path('Shrine/v0861_shader_palm_trail_patch.b64').read_text().strip()
+          assert len(encoded)==5012
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='d774bad3f6a7d3a453e18b97ea4f137d24132f205d2dd3a1ffee5f5db4ff28ec'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='a29ccb2765d7de2d0fb032eee5a8804cde2d86eabded753bdf436854e231df34'
+          Path('/tmp/v0861-fix.patch').write_bytes(patch)
+          print('Validated and unpacked v0.8.61 Quest shader and palm patch',len(patch))
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0861-fix.patch)
+          grep -q 'FindQuestVisualShader' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
+          grep -q 'DestroyBlackout(veil)' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
+          grep -q 'ClosestPoint(middle+outward' Shrine/src/src/Shared/ShrineFurnaceSpell.cs
+          grep -q 'widthMultiplier=.5f' Shrine/src/src/Shared/ShrineFurnaceVisuals.cs
+      - name: Apply SHA256-verified 0.8.62 native-burning and soul ritual source
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,base64,bz2
+          enc=Path('Shrine/v0862_source_patch.b64').read_text().strip()
+          assert len(enc)==21460,len(enc)
+          assert hashlib.sha256(enc.encode()).hexdigest()=='83fd67feeccc6690537be0522d72a265d3f02f46c41bb7964a02ba6ef83bcde6'
+          patch=bz2.decompress(base64.b64decode(enc))
+          assert hashlib.sha256(patch).hexdigest()=='cd2e96d31ce5a10911ffbab0389c77d56087813f147f5d51fd5e9b627e4552c3'
+          Path('/tmp/v0862.patch').write_bytes(patch)
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0862.patch)
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 54
+          grep -q 'StatusManager.Instance' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
+          grep -q 'ArmExtraction' Shrine/src/src/Shared/ShrineSoulTransferSpell.cs
+          grep -q 'BakeMesh' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
+          grep -q 'if(!weak)CleaveHitBus.Strong' Shrine/src/src/Shared/ShrineTechniqueDamage.cs
+      - name: Apply C# compiler-verified corrective patch
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import bz2,base64,hashlib
+          enc=Path('Shrine/v0862_compile_fix.b64').read_text().strip()
+          assert len(enc)==1300
+          assert hashlib.sha256(enc.encode()).hexdigest()=='c25e972d7ad279440d4b03411fa1d07dd695458cb28773d34794afcd1481bdfe'
+          patch=bz2.decompress(base64.b64decode(enc))
+          assert hashlib.sha256(patch).hexdigest()=='a2c6fad64ee95b6066f27b153f19d849bd74d2651f5008a8f640ffac176d6ccf'
+          Path('/tmp/v0862-compile-fix.patch').write_bytes(patch)
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0862-compile-fix.patch)
+      - name: Apply checksum-verified v0.8.63 Quest motion and Soul fixes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64,bz2,hashlib
+          from pathlib import Path
+          encoded=Path('Shrine/v0863_quest_patch.b64').read_text().strip()
+          assert len(encoded)==16416
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='d1e29a590ac53f0116afb5262ca46ec035d4142bab466a274ee66de5bfb8f5dd'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='663e24c6febc33002703c07b6b82376e4dfeeb7c242a943902061d8f46fc0f80'
+          Path('/tmp/v0863_source.patch').write_bytes(patch)
+          print('verified source patch',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0863_source.patch)
+          test -f Shrine/src/src/Shared/ShrineFallenKickImpulse.cs
+          grep -q 'FurnaceAimedDirection' Shrine/src/src/Shared/ShrineFurnaceSpell.cs
+          grep -q 'Corrected genuine GROUND takeoff' Shrine/src/src/Shared/ShrineIncarnationAirJumps.cs
+          grep -q 'ChargeFinger' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
+      - name: Correct v0.8.63 native deep-wound try scope
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('Shrine/src/src/Shared/ShrineTechniqueDamage.cs')
+          old='9f,2.5f,false); // Deep native flesh reveal even for Weak (NOT dismemberment). }'
+          new='9f,2.5f,false); } // Deep native flesh reveal even for Weak (NOT dismemberment).'
+          s=p.read_text()
+          assert s.count(old)==1
+          p.write_text(s.replace(old,new))
+          PY
+      - name: Apply v0.8.64 source fixes for distant physical ragdolls and realistic fist impulses
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,bz2,hashlib
+          enc=Path('Shrine/v0864_ranged_patch.b64').read_text().strip()
+          assert len(enc)==6692
+          assert hashlib.sha256(enc.encode()).hexdigest()=='73477837156f3256842100550603bf593d537733e0852568e59270ebf3d780ed'
+          payload=bz2.decompress(base64.b64decode(enc))
+          assert hashlib.sha256(payload).hexdigest()=='ba1c4f7d2077db6dca93aa1b80e68759894239320fa86ef85e471ebb75e5e912'
+          Path('/tmp/v0864_ranged.patch').write_bytes(payload)
+          print('Verified v0.8.64 source patch bytes=',len(payload))
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p0 < /tmp/v0864_ranged.patch)
+          grep -q 'TryAimPoint' Shrine/src/src/Dismantle/Combat/ShrineWeakRangeTargets.cs
+          grep -q 'Karate DISTANT native ragdoll hit' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
+          grep -q 'float output=5.2f' Shrine/src/src/Shared/ShrineFallenPunchImpulse.cs
+      - name: Apply v0.8.65 verified ranged, wardrobe and true XR blackout fixes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,base64,bz2
+          encoded=Path('Shrine/v0865_source_patch.b64').read_text().strip()
+          assert len(encoded)==12804,len(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='aeb3eefd41141a03805f43bfc7a438544d3ff86017cf9d41113a63c8890541ca'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='50134025b58a0f3ca19517a15016c33fecdf7f0ee05bf66b0585f877472b84e3'
+          Path('/tmp/v0865.patch').write_bytes(patch)
+          print('Validated v0.8.65 source patch, bytes:',len(patch))
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0865.patch)
+          grep -q 'SHRINE Native XR Blackout' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
+          grep -q '110f' Shrine/src/src/Dismantle/Combat/ShrineDismantleSpell.cs
+          grep -q 'Furnace physical BOW aim' Shrine/src/src/Shared/ShrineFurnaceSpell.cs
+          grep -q 'Entire native index chain hidden' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
+      - name: Apply checksum-verified v0.8.66 physical finger rip and hand-grip correction
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,base64,bz2
+          encoded=Path('Shrine/v0866_physical_rip_patch.b64').read_text().strip()
+          assert len(encoded)==4124,len(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='9a438561989abde4ac9b7ca0564a22fb7b0315d7967fdcc0627f9c206a326e3a'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='76ca4b38a45868f91dce092d214dd2a645f772af7a0883f4992386a0db784966'
+          Path('/tmp/v0866.patch').write_bytes(patch)
+          print('Verified physical rip patch',len(patch))
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0866.patch)
+          grep -q 'Physical rip CONFIRMED' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
+          grep -q 'held=pulling.grabbedHandle' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
+          python3 - <<'PY'
+          from pathlib import Path
+          source=Path('Shrine/src/src/Shared/ShrinePermanentIncarnation.cs')
+          text=source.read_text()
+          before='!pulling.playerHand.controlHand ||'
+          assert text.count(before)==1
+          source.write_text(text.replace(before,'pulling.playerHand.controlHand==null ||'))
+          print('Corrected PlayerControl.Hand null test for 1.3.2 compiler')
+          PY
+      - name: Apply checksum-verified v0.8.67 permanent Fallen and harmless finger
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64,bz2,hashlib
+          from pathlib import Path
+          encoded=Path('Shrine/v0867_source_patch.b64').read_text().strip()
+          assert len(encoded)==5256,len(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='024f09950428140bd6fc385cb5312a1f07310621476180f2208dda9c3d3d5d1f'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='9fe2d77f596bbe5e0b0b3f453d8f5742de0fab65e15e1a2507332904c45c3a6e'
+          Path('/tmp/v0867.patch').write_bytes(patch)
+          print('Verified 0.8.67 source patch',len(patch))
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0867.patch)
+          grep -q 'EnforcePermanentIncarnation' Shrine/src/src/Shared/ShrineRuntime.cs
+          grep -q 'RemoveFallenToggle' Shrine/src/src/Shared/ShrineAbilityGate.cs
+          grep -q 'Cursed finger weapon collision disabled' Shrine/src/src/Shared/ShrinePermanentIncarnation.cs
+          grep -q 'Register("SpellShrineSoulTransfer",soulTransfer' Shrine/src/src/Shared/ShrineSpellIcons.cs
+      - name: Apply checked v0.8.68 base and v0.8.69 unified collision rewrite
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,base64,bz2
+          encoded=Path('Shrine/v0869_unified_collision_patch.b64').read_text().strip()
+          assert len(encoded)==41972,(len(encoded),'patch truncated')
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='eee93c606ec7412a616a9296050d16343058e1b14d79ef56c79c350fdcb5a9fd'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='845f328e9ea24f065ad68ac5becdd0475d3f5a26e8c7e3604171639b33749d12'
+          Path('/tmp/v0869-unified.patch').write_bytes(patch)
+          print('Source-verified v0.8.68 baseline plus v0.8.69 resolver:',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0869-unified.patch)
+          test -s Shrine/src/src/Shared/ShrineCollisionResolver.cs
+          test -s Shrine/src/src/Dismantle/Combat/ShrineNativeTargeting.cs
+          test ! -e Shrine/src/src/Dismantle/Combat/ShrineWeakRangeTargets.cs
+          ! grep -q 'Physics.RaycastAll' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
+          ! grep -q 'SphereCastNonAlloc' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
+          grep -q 'ShrineCollisionResolver.Trace' Shrine/src/src/Shared/ShrineFurnaceArrow.cs
+          grep -q 'ShrineCollisionResolver.Trace' Shrine/src/src/Dismantle/Combat/ShrineDismantleSpell.cs
+      - name: Apply SHA-verified v0.8.70 precise Dismantle and Cleave visual refactor
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,base64,bz2
+          encoded=Path('Shrine/v0870_razor_vfx_source_patch.b64').read_text().strip()
+          assert len(encoded)==7700, 'v0.8.70 patch incomplete'
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='e7a024374e1fdffde1f976bff59808e8d00cce5e64a68e5d0a2af0069e9fcfd6'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='6f694c3111d38c3cf77cb032d001cb3044c30e1dc4849fbab507e2859a2626fa'
+          Path('/tmp/v0870-visual.patch').write_bytes(patch)
+          print('Checked exact visual-only source patch',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0870-visual.patch)
+          grep -q 'SHRINE Razor Silver Edge' Shrine/src/src/Cleave/Effects/CleaveSlashVisuals.cs
+          grep -q 'float fade = (1f - t) \* (1f - t)' Shrine/src/src/Cleave/Effects/CleaveShrineSlashAnimation.cs
+          grep -q 'width=isKarate?.028f:.013f' Shrine/src/src/Dismantle/Combat/ShrineDismantleFlightVisual.cs
+          grep -q 'ShrineCollisionResolver.Trace' Shrine/src/src/Dismantle/Combat/ShrineDismantleProjectile.cs
+      - name: Apply verified v0.8.71 selective native-physics and incarnation merge
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,bz2,hashlib
+          encoded=Path('Shrine/v0871_merged_source_patch.b64').read_text().strip()
+          assert len(encoded)==12644, len(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='a61eef105816e602a702db39bdf65a47788ad39a4c1df3f82a9430c4e9c2a867'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='425f689c6969083bc39ac296c5c1f9fa268bd27eda643bfe62bf5083d8f3fbd7'
+          Path('/tmp/v0871-merged.patch').write_bytes(patch)
+          print('v0.8.71 selective merge',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0871-merged.patch)
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 63
+          grep -q 'ShrineDistantPhysicsWake.TryNativePart' Shrine/src/src/Shared/ShrineCollisionResolver.cs
+          grep -q 'ShrineDistantPhysicsWake.EnsureActive' Shrine/src/src/Shared/ShrineCollisionResolver.cs
+          grep -q 'SHRINE Razor Silver Edge' Shrine/src/src/Cleave/Effects/CleaveSlashVisuals.cs
+          grep -q 'width=isKarate?.028f:.013f' Shrine/src/src/Dismantle/Combat/ShrineDismantleFlightVisual.cs
+          grep -q 'internal sealed class ShrineSpellScaling' Shrine/src/src/Shared/ShrineSpellScaling.cs
+      - name: Apply SHA-verified v0.8.72 safe cleanup and allocation reduction
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,bz2,hashlib
+          encoded=Path('Shrine/v0872_safe_perf_patch.b64').read_text().strip()
+          assert len(encoded)==5336,len(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='835102edb485f1509bb24a2c35d3a451970c5d4d5f7e3a846f49f2d7d7ab3df4'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='c629bb259070a55b1f7f322b3e3cda0f24ad95feb2b15aabf4cfcbfd1373667e'
+          Path('/tmp/v0872-safe.patch').write_bytes(patch)
+          print('Verified safe cleanup patch',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0872-safe.patch)
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 64
+          grep -q 'class ShrineCachedReflection' Shrine/src/src/Shared/ShrineCachedReflection.cs
+          grep -q 'Creature.allActive' Shrine/src/src/Dismantle/Combat/ShrineNativeTargeting.cs
+          grep -q 'SHRINE_VERBOSE_CONTACT_LOGS' Shrine/src/src/Shared/ShrinePhysicalContact.cs
+      - name: Apply checksum-verified v0.8.73 real-surface contacts and Furnace R1 visuals
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib,bz2,base64
+          from pathlib import Path
+          encoded=Path('Shrine/v0873_surface_contact_furnace_r1_patch.b64').read_text().strip()
+          assert len(encoded)==21632,len(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='d2a0ac0a002ea36d829ad13480afe7a2de0c729d757c259bd8a4e566995b107e'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='1afbaeb0b358e3c9f93f4f55370e803f631a3228c8828cddaa7f56309abef87d'
+          Path('/tmp/v0873.patch').write_bytes(patch)
+          print('Verified v0.8.73 source patch',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0873.patch)
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 67
+          grep -q 'The broad-phase ray may intersect' Shrine/src/src/Shared/ShrineColliderGeometry.cs
+          grep -q 'class ShrineFurnaceGeometry' Shrine/src/src/Shared/ShrineFurnaceGeometry.cs
+          grep -q 'Trail(at,now,.55f,.050f,false)' Shrine/src/src/Shared/ShrineFurnaceVisuals.cs
+          grep -q 'width=isKarate?.042f:.0195f;' Shrine/src/src/Dismantle/Combat/ShrineDismantleFlightVisual.cs
+      - name: Apply SHA-verified v0.8.74 combat and native fire changes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,base64,bz2
+          encoded=Path('Shrine/v0874_combat_fire_patch.b64').read_text().strip()
+          assert len(encoded)==10448,len(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='0c576faabcb3e24f216ea7b86e4dc2a2ed483273ef68f0d733aa07bd04dc9898'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='36419cb541c3f193cbfeb54db56c8b7ae159441834a7bb14bd7f2fcbd2330870'
+          Path('/tmp/v0874.patch').write_bytes(patch)
+          print('Checksum-verified v0.8.74 patch',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0874.patch)
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 68
+          grep -q 'class ShrineNativeFireTuning' Shrine/src/src/Shared/ShrineNativeFireTuning.cs
+          grep -q 'float extraDamage=Mathf.Min(1200f' Shrine/src/src/Shared/ShrinePhysicalContact.cs
+          grep -q 'StrongLife = 0.37f' Shrine/src/src/Cleave/Effects/CleaveSlashVisuals.cs
+          grep -q 'Mathf.Lerp(2f,20f,T)' Shrine/src/src/Shared/ShrineTechniqueDamage.cs
+      - name: Apply SHA-verified v0.8.75 Furnace R2 and held native Inferno
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,base64,bz2
+          encoded=Path('Shrine/v0875_r2_sustain_patch.b64').read_text().strip()
+          assert len(encoded)==16484,len(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='70208763787e9cc4da988b5ec0f6406e989834b18bd8d584038b64b2478e16cd'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='a9f69924c9be096e3985ab348243f7d4688cffce3110ad27c4c37107a83618ae'
+          Path('/tmp/v0875.patch').write_bytes(patch)
+          print('Verified Furnace R2+held flame source',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0875.patch)
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 70
+          grep -q 'class ShrineFurnaceFlow' Shrine/src/src/Shared/ShrineFurnaceFlow.cs
+          grep -q 'class ShrineHeatwaveHold' Shrine/src/src/Shared/ShrineHeatwaveHold.cs
+          grep -q 'Trail(at,now,.55f,.105f,false)' Shrine/src/src/Shared/ShrineFurnaceVisuals.cs
+      - name: Apply SHA-verified v0.8.77 Malevolent Shrine domain and held-trigger Cleave
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,hashlib,lzma
+          encoded=''.join(Path('Shrine/v0877_domain_cleave_patch.xz.b64').read_text().split())
+          assert len(encoded)==26572, len(encoded)
+          packed=base64.b64decode(encoded)
+          assert hashlib.sha256(packed).hexdigest()=='d2acdc5bca317d1e38841edde57a72fe9bc71bdc702ba77a75c53e7f664745ad'
+          diff=lzma.decompress(packed)
+          assert hashlib.sha256(diff).hexdigest()=='e95c01fc18ac15c34769092f364f6d30894b2c072f9b9127fad51c665f64911b'
+          Path('/tmp/v0877.patch').write_bytes(diff)
+          print('Verified exact v0.8.77 full domain + Cleave source diff',len(diff),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0877.patch)
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 79
+          grep -q 'class ShrineDomainController' Shrine/src/src/Domain/ShrineDomainController.cs
+          grep -q 'minFullCutInterval = 0.8f' Shrine/src/src/Cleave/Combat/CleaveSpell.cs
+          grep -q 'if (!triggerHeld)' Shrine/src/src/Cleave/Combat/CleaveSpell.cs
+      - name: Snapshot expanded unified source for deterministic repairs
+        run: |
+          mkdir -p dist
+          tar -cJf dist/v0877-current-source.tar.xz -C Shrine/src/src .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0877-expanded-source-for-repairs
+          path: dist/v0875-current-source.tar.xz
+          if-no-files-found: error
+      - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
+        run: |
+          git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
+          git -C Zandatsu checkout 294b4d158a22f36901ed555f0175828dcd168239
+          python3 Cleave/scripts/patch_zandatsu.py
+      - name: Download user-supplied 1.3.2 compile-time reference assemblies
+        run: |
+          python3 -m pip install --quiet gdown
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import gdown
+          archive='pc-reference-package.zip'
+          if not gdown.download(id='1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x',output=archive,quiet=False):
+              raise RuntimeError('User-supplied reference archive unavailable')
+          required=['ThunderRoad.dll','ThunderRoad.Manikin.dll',
+                    'Unity.Addressables.dll','Unity.ResourceManager.dll',
+                    'UnityEngine.dll','UnityEngine.AssetBundleModule.dll',
+                    'UnityEngine.CoreModule.dll','UnityEngine.ImageConversionModule.dll',
+                    'UnityEngine.InputLegacyModule.dll','UnityEngine.PhysicsModule.dll']
+          optional=['UnityEngine.AudioModule.dll']
+          target=Path('Zandatsu/references');target.mkdir(parents=True,exist_ok=True)
+          with ZipFile(archive) as z:
+              for name in required+optional:
+                  matches=[x for x in z.namelist() if x.replace('\\','/').endswith('/references/'+name)]
+                  if len(matches)==1:
+                      (target/name).write_bytes(z.read(matches[0]))
+                      print('reference',name)
+                  elif name in required:
+                      raise RuntimeError('Missing reference '+name)
+          PY
+      - name: Inspect referenced Quest inventory and grip entry points
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          data=Path('Zandatsu/references/ThunderRoad.dll').read_bytes()
+          for keyword in ['TryAddSpell','AddSpell','AddToContainer','SpellContent','PlayerDefault','gripAxis','grabAxis','grabPressed','GripPressed','TryRemoveSpell']:
+              print('SDK symbol',keyword,'present=',keyword.encode() in data)
+          PY
+      - name: Audit actual game SDK regeneration, jumping, and physics API
+        run: |
+          python3 -m pip install --quiet dnfile
+          python3 Shrine/scripts/probe_thunderroad_api.py > /tmp/shrine-sdk-probe.txt
+          cat /tmp/shrine-sdk-probe.txt
+          mkdir -p dist
+          cp /tmp/shrine-sdk-probe.txt dist/SDK_ThunderRoad_1_3_2_Probe.txt
+      - name: Probe incarnation SDK API
+        run: python3 Shrine/scripts/probe_incarnation_api.py > dist/incarnation-sdk-api.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0859-incarnation-API-research
+          path: dist/incarnation-sdk-api.txt
+      - name: Probe native burning, player-hands and equipment signatures
+        run: python3 Shrine/scripts/probe_0862_status.py > dist/SDK_0862_status.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0863-native-status-API
+          path: dist/SDK_0862_status.txt
+      - name: Inspect wheel and Mana methods in actual 1.3.2 SDK
+        run: python3 Shrine/scripts/probe_wheel_0846.py | tee dist/wheel_sdk_0846.txt
+      - name: Probe Fire / Lightning native SDK types and effects
+        run: |
+          python3 Shrine/scripts/probe_fire_0874.py > dist/SDK_FIRE_0874.txt
+          grep -A 2 -E 'TYPE ThunderRoad.*(Fire|Heatwave|Inferno|Lightning|Detonat|Staff)' dist/SDK_FIRE_0874.txt | head -90
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0874-Fire-SDK-Probe
+          path: dist/SDK_FIRE_0874.txt
+      - name: Probe effect instance lifecycle and Fire spell hand signatures
+        run: python3 Shrine/scripts/probe_effects_0875.py > dist/SDK_EFFECTS_0875.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0875-SDK-Effect-Methods
+          path: dist/SDK_EFFECTS_0875.txt
+      - name: Compile Zandatsu reference project (not included in SHRINE package)
+        run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo -v minimal
+      - name: Compile exact unified SHRINE assembly
+        run: dotnet build Shrine/src/Shrine.csproj -c Release --nologo -v minimal
+      - name: Validate single SHRINE runtime DLL
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          compiled=list(Path('Shrine/src/bin/Release').rglob('ShrineNomad.dll'))
+          if len(compiled)!=1: raise RuntimeError('Expected one ShrineNomad.dll, got '+str(compiled))
+          data=compiled[0].read_bytes()
+          for symbol in [b'ShrineFallenMarkings',b'ShrineDismantleSpell',b'CleaveV1Cosmetics',b'ShrineAbilityGate',b'ShrinePermanentIncarnation',b'ShrineDomainController',b'ShrineDomainModel']:
+              if symbol not in data: raise RuntimeError('Compiled DLL missing '+repr(symbol))
+          print('VERIFIED integrated combat and Fallen marking types in ONE assembly',len(data),'bytes')
+          Path('dist').mkdir(exist_ok=True)
+          (Path('dist')/'ShrineNomad.dll').write_bytes(data)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-1-3-2-SDK-physics-probe
+          path: dist/SDK_ThunderRoad_1_3_2_Probe.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0877-Domain-Cleave-HeldTrigger-Quest-UNTESTED
+          path: dist/ShrineNomad.dll
+          if-no-files-found: error
