@@ -31,6 +31,8 @@ jobs:
           assert 'c.Damage(amount)' in (folder/'RikaCombat.cs').read_text()
           print('RESTORED corrected two-source Rika project',digest)
           PY
+      - name: Convert controls to ThunderRoad native API
+        run: python3 RikaBuild/patch_native_input.py
       - name: Download user's earlier supplied 1.3.2 game references
         run: |
           python3 - <<'PY'
@@ -42,7 +44,7 @@ jobs:
               raise RuntimeError('User-supplied game references not available')
           wanted=('ThunderRoad.dll','UnityEngine.dll','UnityEngine.CoreModule.dll',
                   'UnityEngine.PhysicsModule.dll','UnityEngine.ImageConversionModule.dll',
-                  'UnityEngine.XRModule.dll')
+                  )
           folder=Path('Editable_Source/references');folder.mkdir(parents=True,exist_ok=True)
           with ZipFile(archive) as z:
               for name in wanted:
