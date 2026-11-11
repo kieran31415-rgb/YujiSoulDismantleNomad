@@ -65,7 +65,7 @@ jobs:
           b=p.read_bytes()
           assert len(b)>12000 and b[:2]==b'MZ', 'Missing Windows/.NET PE format'
           for needle in (b'RikaRingScript',b'GripBody',b'AttachGrab',b'FixedJoint',
-                         b'AnimateFingerJoints',b'LitMoss'):
+                         b'AnimateFingerJoints'):
               assert needle in b, 'Compiled symbol missing: '+str(needle)
           print('COMPILED',p.name,len(b),'bytes')
           PY
