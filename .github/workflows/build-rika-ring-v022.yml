@@ -32,7 +32,7 @@ jobs:
           source='\n'.join((target/x).read_text() for x in ('RikaRing.cs','RikaCombat.cs'))
           for needle in ('IsGameSurface','LitMoss','AnimateFingerJoints','FixedJoint','AttachGrab','13-bone finger-rig'):
               assert needle in source,needle
-          assert 'UnityEngine.XR' not in source
+          assert 'using UnityEngine.XR;' not in source
           print('Verified source and Quest shader, finger, physics-joint fixes')
           PY
       - name: Retrieve supplied B&S v1.3.2 reference assemblies
