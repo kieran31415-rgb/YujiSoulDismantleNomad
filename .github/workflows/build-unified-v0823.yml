@@ -1,7 +1,7 @@
-name: Compile SHRINE v0.8.74 Furnace Palm Trail NPC Hit Armed Poses
+name: Compile SHRINE v0.8.75 Furnace Palm Trail NPC Hit Armed Poses
 on:
   push:
-    branches: [shrine-v0874-combat-spells-tuning]
+    branches: [shrine-v0875-furnace-r2-sustained-heatwave]
   pull_request:
     branches: [shrine-v0854-gaze-karate-furnace-fist-air]
   workflow_dispatch:
@@ -622,14 +622,33 @@ jobs:
           grep -q 'float extraDamage=Mathf.Min(1200f' Shrine/src/src/Shared/ShrinePhysicalContact.cs
           grep -q 'StrongLife = 0.37f' Shrine/src/src/Cleave/Effects/CleaveSlashVisuals.cs
           grep -q 'Mathf.Lerp(2f,20f,T)' Shrine/src/src/Shared/ShrineTechniqueDamage.cs
+      - name: Apply SHA-verified v0.8.75 Furnace R2 and held native Inferno
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,base64,bz2
+          encoded=Path('Shrine/v0875_r2_sustain_patch.b64').read_text().strip()
+          assert len(encoded)==16484,len(encoded)
+          assert hashlib.sha256(encoded.encode()).hexdigest()=='70208763787e9cc4da988b5ec0f6406e989834b18bd8d584038b64b2478e16cd'
+          patch=bz2.decompress(base64.b64decode(encoded))
+          assert hashlib.sha256(patch).hexdigest()=='a9f69924c9be096e3985ab348243f7d4688cffce3110ad27c4c37107a83618ae'
+          Path('/tmp/v0875.patch').write_bytes(patch)
+          print('Verified Furnace R2+held flame source',len(patch),'bytes')
+          PY
+          (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0875.patch)
+          test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 70
+          grep -q 'class ShrineFurnaceFlow' Shrine/src/src/Shared/ShrineFurnaceFlow.cs
+          grep -q 'class ShrineHeatwaveHold' Shrine/src/src/Shared/ShrineHeatwaveHold.cs
+          grep -q 'Trail(at,now,.55f,.105f,false)' Shrine/src/src/Shared/ShrineFurnaceVisuals.cs
       - name: Snapshot expanded unified source for deterministic repairs
         run: |
           mkdir -p dist
-          tar -cJf dist/v0874-current-source.tar.xz -C Shrine/src/src .
+          tar -cJf dist/v0875-current-source.tar.xz -C Shrine/src/src .
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0874-expanded-source-for-repairs
-          path: dist/v0874-current-source.tar.xz
+          name: SHRINE-v0875-expanded-source-for-repairs
+          path: dist/v0875-current-source.tar.xz
           if-no-files-found: error
       - name: Retrieve creator Zandatsu source at pinned Cleave bridge revision
         run: |
@@ -699,6 +718,12 @@ jobs:
         with:
           name: SHRINE-v0874-Fire-SDK-Probe
           path: dist/SDK_FIRE_0874.txt
+      - name: Probe effect instance lifecycle and Fire spell hand signatures
+        run: python3 Shrine/scripts/probe_effects_0875.py > dist/SDK_EFFECTS_0875.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0875-SDK-Effect-Methods
+          path: dist/SDK_EFFECTS_0875.txt
       - name: Compile Zandatsu reference project (not included in SHRINE package)
         run: dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo -v minimal
       - name: Compile exact unified SHRINE assembly
@@ -723,6 +748,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0874-Combat-Native-Fire-Quest-UNTESTED
+          name: SHRINE-v0875-Furnace-R2-Sustained-Fire-Quest-UNTESTED
           path: dist/ShrineNomad.dll
           if-no-files-found: error
