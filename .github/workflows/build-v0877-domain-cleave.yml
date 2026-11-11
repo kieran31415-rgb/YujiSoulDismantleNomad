@@ -657,6 +657,8 @@ jobs:
           print('Verified exact v0.8.77 full domain + Cleave source diff',len(diff),'bytes')
           PY
           (cd Shrine/src/src && patch --batch --forward -p1 < /tmp/v0877.patch)
+          # v0.8.76 omitted its ThunderRoad namespace for RagdollHand.
+          sed -i '/^using System.Collections.Generic;$/a using ThunderRoad;' Shrine/src/src/Domain/ShrineDomainShared.cs
           test $(find Shrine/src/src -name '*.cs' | wc -l) -eq 79
           grep -q 'class ShrineDomainController' Shrine/src/src/Domain/ShrineDomainController.cs
           grep -q 'minFullCutInterval = 0.8f' Shrine/src/src/Cleave/Combat/CleaveSpell.cs
