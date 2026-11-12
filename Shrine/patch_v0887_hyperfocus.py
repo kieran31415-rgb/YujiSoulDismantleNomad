@@ -10,7 +10,7 @@ def change(name,old,new):
     path.write_text(raw.replace(old,new))
 prog="Shared/ShrineIncarnationProgress.cs"
 change(prog,
-    'internal static float AirHopHeightScale { get { return 2f; } } // vs actual v0.8.85 hop height',
+    'internal static float AirHopHeightScale { get { return 2f; } }',
     '''internal static float AirHopHeightScale { get { return Mathf.Lerp(2f,5f,T); } } // 1F 2x -> 20F 5x of original v0.8.85 height
         internal static float HyperfocusAirHopBonus { get { return 2f; } } // Hyperfocus doubles base Incarnation air-hop height
         internal static float HyperfocusAirAcceleration { get { return 1.5f; } } // relative to Incarnation
