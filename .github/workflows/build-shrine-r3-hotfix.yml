@@ -4,7 +4,7 @@ on:
     branches: [shrine-v0888-r3-hotfix-add-on]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   compile:
     runs-on: ubuntu-latest
@@ -60,11 +60,22 @@ jobs:
               'SHA256='+hashlib.sha256((dist/'ShrineR3Hotfix.dll').read_bytes()).hexdigest()+'\n')
           print('HOTFIX COMPILED',candidate.stat().st_size,'bytes; Harmony',deps[0])
           PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SHRINE-v0888-R3-COMPILED-HOTFIX-AND-SOURCE-QUEST-UNTESTED
-          path: |
-            dist/
-            Shrine/HotfixR3/ShrineR3Hotfix.cs
-            Shrine/HotfixR3/ShrineR3Hotfix.csproj
-          if-no-files-found: error
+      - name: Commit compiled hotfix to isolated source branch
+        shell: bash
+        run: |
+          mkdir -p Shrine/HotfixR3/build_output
+          cp dist/ShrineR3Hotfix.dll Shrine/HotfixR3/build_output/
+          cp dist/0Harmony.dll Shrine/HotfixR3/build_output/
+          cp dist/BUILD_REPORT.txt Shrine/HotfixR3/build_output/
+          python3 - <<'PY'
+          from pathlib import Path
+          for n in ('ShrineR3Hotfix.dll','0Harmony.dll'):
+              p=Path('Shrine/HotfixR3/build_output')/n
+              assert p.stat().st_size>1000,p
+              print('PUBLISHED',p,p.stat().st_size)
+          PY
+          git config user.name "SHRINE CI"
+          git config user.email "ci@users.noreply.github.com"
+          git add Shrine/HotfixR3/build_output
+          git commit -m "CI: compiled R3 hotfix and Harmony dependency" || true
+          git push origin HEAD:shrine-v0888-r3-hotfix-add-on
