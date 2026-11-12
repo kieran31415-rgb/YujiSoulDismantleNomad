@@ -1,0 +1,70 @@
+name: Build SHRINE v0.8.88 R3 compatibility hotfix
+on:
+  push:
+    branches: [shrine-v0888-r3-hotfix-add-on]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Restore supplied Nomad SDK references
+        shell: bash
+        run: |
+          python3 -m pip install --quiet gdown
+          python3 - <<'PY'
+          import gdown
+          from zipfile import ZipFile
+          from pathlib import Path
+          output='game-reference-package.zip'
+          if not gdown.download(id='1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x',output=output,quiet=False):
+              raise RuntimeError("Original user-supplied ThunderRoad 1.3.2 references unavailable")
+          required=('ThunderRoad.dll','UnityEngine.CoreModule.dll','UnityEngine.dll')
+          target=Path('Shrine/HotfixR3/references')
+          target.mkdir(parents=True,exist_ok=True)
+          with ZipFile(output) as z:
+              for filename in required:
+                  matches=[n for n in z.namelist() if n.replace('\\','/').endswith('/references/'+filename)]
+                  assert len(matches)==1,(filename,matches)
+                  (target/filename).write_bytes(z.read(matches[0]))
+                  print(filename,(target/filename).stat().st_size)
+          PY
+      - name: Compile independent R3 hotfix assembly
+        run: dotnet build Shrine/HotfixR3/ShrineR3Hotfix.csproj -c Release --nologo -v minimal
+      - name: Gather compiled assemblies, source and report
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,shutil
+          outputs=list(Path('Shrine/HotfixR3/bin/Release').rglob('ShrineR3Hotfix.dll'))
+          assert len(outputs)==1,outputs
+          candidate=outputs[0]
+          deps=list(Path('Shrine/HotfixR3/bin/Release').rglob('0Harmony.dll'))
+          if not deps:
+              deps=list(Path.home().joinpath('.nuget/packages/lib.harmony').rglob('0Harmony.dll'))
+          assert len(deps)>=1,"Harmony runtime library missing"
+          dist=Path('dist');dist.mkdir(exist_ok=True)
+          shutil.copyfile(candidate,dist/'ShrineR3Hotfix.dll')
+          shutil.copyfile(deps[0],dist/'0Harmony.dll')
+          (dist/'BUILD_REPORT.txt').write_text(
+              'Companion runtime hotfix for Shrine v0.8.88 R3 binary-only checkpoint.\n'
+              'Compiled against the user-supplied ThunderRoad 1.3.2 references.\n'
+              'R3 compiled ShrineNomad.dll is retained unchanged.\n'
+              'Quest runtime and Harmony availability not verified.\n'
+              'SHA256='+hashlib.sha256((dist/'ShrineR3Hotfix.dll').read_bytes()).hexdigest()+'\n')
+          print('HOTFIX COMPILED',candidate.stat().st_size,'bytes; Harmony',deps[0])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0888-R3-COMPILED-HOTFIX-AND-SOURCE-QUEST-UNTESTED
+          path: |
+            dist/
+            Shrine/HotfixR3/ShrineR3Hotfix.cs
+            Shrine/HotfixR3/ShrineR3Hotfix.csproj
+          if-no-files-found: error
