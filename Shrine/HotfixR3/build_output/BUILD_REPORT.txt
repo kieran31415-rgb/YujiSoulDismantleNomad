@@ -2,4 +2,4 @@ Companion runtime hotfix for Shrine v0.8.88 R3 binary-only checkpoint.
 Compiled against the user-supplied ThunderRoad 1.3.2 references.
 R3 compiled ShrineNomad.dll is retained unchanged.
 Quest runtime and Harmony availability not verified.
-SHA256=4da29c301a2e779fdb50aeb52cd9e585d25eee4cdb58fd06695a1bc795596cd1
+SHA256=def8f9d64aeb852562dbd7a2d7ac11780b171c896c55bb5b413ffeefe5cef156
