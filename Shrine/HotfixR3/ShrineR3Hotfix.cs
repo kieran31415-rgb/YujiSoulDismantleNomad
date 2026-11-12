@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using ThunderRoad;
+using ThunderRoad.Skill.SpellPower;
 using UnityEngine;
 
 namespace ShrineR3Repair
@@ -30,7 +31,7 @@ namespace ShrineR3Repair
         private static bool hooksReady, hooksAttempted;
         private Creature liftCreature;
         private bool extraLift;
-        private float nextCheck, nextWarn;
+        private float nextCheck;
 
         public override void ScriptLoaded(ModManager.ModData data)
         {
@@ -284,7 +285,7 @@ namespace ShrineR3Repair
         {
             if(extraLift)RemoveExtraLift(liftCreature);
             extraLift=false;liftCreature=null;
-            try{Hooks.UnpatchSelf();}catch(Exception){}
+            // Harmony hooks are process-scoped; retained until game shutdown.
             hooksReady=false;hooksAttempted=false;
             base.ScriptUnload();
         }
