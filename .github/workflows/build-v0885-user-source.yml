@@ -1,0 +1,119 @@
+name: Build SHRINE v0.8.85 from exact user-uploaded sources
+on:
+  push:
+    branches: [shrine-v0885-user-source-build]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Extract and verify exact uploaded v0.8.85
+        shell: bash
+        run: |
+          python3 -m pip install --quiet brotli gdown
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,brotli,tarfile,hashlib,io
+          encoded=Path('Shrine/SHRINE_v0885_user_source.br.b64').read_text()
+          blob=base64.b64decode(encoded)
+          actual=hashlib.sha256(blob).hexdigest()
+          expected='fa5bc7c7c47f9df4004f96a0d731841083cc7e1cea731e273421eb14edeaad02'
+          assert actual==expected, f"v0.8.85 source checksum mismatch {actual}"
+          dest=Path('SHRINE_v0885_USER_SOURCE');dest.mkdir(exist_ok=True)
+          with tarfile.open(fileobj=io.BytesIO(brotli.decompress(blob))) as tar:
+              members=tar.getmembers()
+              assert all(not m.name.startswith('/') and '..' not in Path(m.name).parts for m in members)
+              tar.extractall(dest,filter='data')
+          src=list((dest/'src').rglob('*.cs'))
+          assert len(src)==84, f"Expected 84 C# files, got {len(src)}"
+          assert (dest/'Shrine.csproj').is_file()
+          print("Verified uploaded source:",actual,"C# files",len(src))
+          PY
+      - name: Retrieve and patch pinned Zandatsu build source
+        shell: bash
+        run: |
+          git clone https://github.com/StainlssHalo0/Zandatsu-Blade-and-Sorcery.git Zandatsu
+          git -C Zandatsu checkout 294b4d158a22f36901ed555f0175828dcd168239
+          python3 SHRINE_v0885_USER_SOURCE/patch_zandatsu.py
+      - name: Restore user-provided Blade and Sorcery reference assemblies
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          import gdown
+          filename='game-reference-package.zip'
+          if not gdown.download(id='1fqwSzhteK9QjWmnAjzK_4CM8bkoEI-6x',output=filename,quiet=False):
+              raise RuntimeError('Previously supplied SDK reference archive unavailable')
+          required=('ThunderRoad.dll','ThunderRoad.Manikin.dll','Unity.Addressables.dll',
+                    'Unity.ResourceManager.dll','UnityEngine.dll','UnityEngine.AssetBundleModule.dll',
+                    'UnityEngine.CoreModule.dll','UnityEngine.ImageConversionModule.dll',
+                    'UnityEngine.InputLegacyModule.dll','UnityEngine.PhysicsModule.dll')
+          optional=('UnityEngine.AudioModule.dll',)
+          targets=[Path('Zandatsu/references'),Path('SHRINE_v0885_USER_SOURCE/references')]
+          for t in targets:t.mkdir(exist_ok=True,parents=True)
+          with ZipFile(filename) as z:
+              names=z.namelist()
+              for name in required+optional:
+                  matches=[p for p in names if p.replace('\\','/').endswith('/references/'+name)]
+                  if len(matches)!=1:
+                      if name in required:raise RuntimeError(f"Missing or duplicated {name}: {matches}")
+                      continue
+                  binary=z.read(matches[0])
+                  for target in targets:(target/name).write_bytes(binary)
+                  print('Prepared',name,len(binary),'bytes')
+          PY
+      - name: Build Zandatsu compile reference for Cleave bridge
+        shell: bash
+        run: |
+          dotnet build Zandatsu/Zandatsu.csproj -c Release --nologo -v minimal
+          python3 - <<'PY'
+          from pathlib import Path
+          files=list(Path('Zandatsu/bin/Release').rglob('Zandatsu.dll'))
+          assert len(files)==1, f"Expected one Zandatsu.dll, found {files}"
+          target=Path('SHRINE_v0885_USER_SOURCE/references/Zandatsu.dll')
+          target.write_bytes(files[0].read_bytes())
+          print('Zandatsu compile-time reference:',target,target.stat().st_size)
+          PY
+      - name: Execute independent maths regression tests
+        shell: bash
+        run: |
+          dotnet run --project SHRINE_v0885_USER_SOURCE/tests/RepairTests.csproj -c Release --nologo
+          dotnet run --project SHRINE_v0885_USER_SOURCE/tests/HyperfocusTests.csproj -c Release --nologo
+      - name: Compile full original SHRINE v0.8.85 source
+        shell: bash
+        run: dotnet build SHRINE_v0885_USER_SOURCE/Shrine.csproj -c Release --nologo -v minimal
+      - name: Verify assembled DLL and record results
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          matches=list(Path('SHRINE_v0885_USER_SOURCE/bin/Release').rglob('ShrineNomad.dll'))
+          assert len(matches)==1,f"Incorrect DLL count: {matches}"
+          dll=matches[0]
+          data=dll.read_bytes()
+          assert data[:2]==b'MZ' and len(data)>70000,f"Invalid DLL: {dll}"
+          for symbol in (b'ShrineDomainController',b'ShrineDomainExplosion',
+                         b'ShrineDomainFlames',b'ShrineDomainSlashField',
+                         b'ShrinePermanentIncarnation',b'ShrineDismantleSpell',
+                         b'CleaveSpell'):
+              assert symbol in data, f"Missing compiled symbol {symbol!r}"
+          dist=Path('dist');dist.mkdir(exist_ok=True)
+          (dist/'ShrineNomad.dll').write_bytes(data)
+          (dist/'BUILD_REPORT.txt').write_text('SHRINE v0.8.85 compiled against provided 1.3.2 SDK refs. SHA256: '+hashlib.sha256(data).hexdigest()+'\\nRequires existing SHRINE mod assets/JSON and separate Quest-compatible Zandatsu. Not Quest-tested.\\n')
+          print('COMPILED',len(data),'bytes SHA256',hashlib.sha256(data).hexdigest())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-v0885-COMPILED-DLL-QUEST-UNTESTED
+          path: |
+            dist/ShrineNomad.dll
+            dist/BUILD_REPORT.txt
+          if-no-files-found: error
