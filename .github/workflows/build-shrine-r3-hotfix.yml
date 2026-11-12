@@ -68,6 +68,16 @@ jobs:
           cp dist/0Harmony.dll Shrine/HotfixR3/build_output/
           cp dist/BUILD_REPORT.txt Shrine/HotfixR3/build_output/
           python3 - <<'PY'
+          from zipfile import ZipFile, ZIP_DEFLATED
+          from pathlib import Path
+          folder=Path('Shrine/HotfixR3/build_output')
+          with ZipFile(folder/'SHRINE_v0888_R3_HOTFIX_ASSEMBLIES.zip','w',ZIP_DEFLATED,compresslevel=9) as z:
+              z.write(folder/'ShrineR3Hotfix.dll','ShrineCombatTest/ShrineR3Hotfix.dll')
+              z.write(folder/'0Harmony.dll','ShrineCombatTest/0Harmony.dll')
+              z.writestr('INSTALL.txt','Extract these two DLLs into the EXISTING ShrineCombatTest directory of SHRINE v0.8.88 R3. Do not replace ShrineNomad.dll. This is a Quest-untested runtime compatibility hotfix.\n')
+          print('ZIP', (folder/'SHRINE_v0888_R3_HOTFIX_ASSEMBLIES.zip').stat().st_size)
+          PY
+          python3 - <<'PY'
           from pathlib import Path
           for n in ('ShrineR3Hotfix.dll','0Harmony.dll'):
               p=Path('Shrine/HotfixR3/build_output')/n
