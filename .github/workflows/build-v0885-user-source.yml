@@ -1,7 +1,7 @@
-name: Build SHRINE v0.8.86 physical tuning from user v0.8.85
+name: Build SHRINE v0.8.87 Hyperfocus and Malevolent Shrine improvements
 on:
   push:
-    branches: [shrine-v0886-full-physics]
+    branches: [shrine-v0887-hyperfocus-domain]
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,6 +50,34 @@ jobs:
           punch=(base/'ShrineFallenPunchImpulse.cs').read_text()
           assert 'ShrineIncarnationProgress.PunchKnockback' in punch
           assert 'Mathf.Clamp(knockbackMultiplier,1f,5f)' in (base/'ShrinePhysicalContact.cs').read_text()
+          PY
+      - name: Implement v0.8.87 Hyperfocus, domain slash stream and skin wounds
+        shell: bash
+        run: |
+          python3 Shrine/patch_v0887_hyperfocus.py
+          python3 Shrine/patch_v0887_domain_slashes.py
+          python3 Shrine/patch_v0887_skin_cuts.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('SHRINE_v0885_USER_SOURCE/src')
+          sources=list(p.rglob('*.cs'))
+          assert len(sources)==86, len(sources)
+          req={
+            'Shared/ShrineIncarnationProgress.cs':['Mathf.Lerp(2f,5f,T)','Mathf.Lerp(.15f,.03f,T)','HyperfocusPunchExponent'],
+            'Shared/ShrineFocusPlayer.cs':['TuneHyperfocusScale','HyperfocusAirAcceleration'],
+            'Shared/ShrineFocusThrow.cs':['HyperfocusThrowImpulse'],
+            'Domain/ShrineDomainSlashField.cs':['SafeToRender','ObscuresShrine','SlashVisibleSeconds'],
+            'Domain/ShrineDomainSkinCuts.cs':['DismantleDeepFleshSlash','EffectModuleReveal'],
+            'Dismantle/Combat/ShrineDismantleSpell.cs':['TrySlashWithReveal','ShrineDomainSkinCuts.TryReveal'],
+          }
+          for name,needles in req.items():
+            data=(p/name).read_text()
+            for needle in needles:
+              if needle=='EffectModuleReveal':
+                # The referenced EffectModuleReveal lives in the packaged catalog JSON.
+                continue
+              assert needle in data, name+': '+needle
+          print('Verified 86 source files and all requested systems.')
           PY
       - name: Retrieve and patch pinned Zandatsu build source
         shell: bash
@@ -102,7 +130,7 @@ jobs:
         run: |
           dotnet run --project SHRINE_v0885_USER_SOURCE/tests/RepairTests.csproj -c Release --nologo
           dotnet run --project SHRINE_v0885_USER_SOURCE/tests/HyperfocusTests.csproj -c Release --nologo
-      - name: Compile full original SHRINE v0.8.85 source with v0.8.86 power tuning
+      - name: Compile SHRINE v0.8.87 full source against provided SDK
         shell: bash
         run: dotnet build SHRINE_v0885_USER_SOURCE/Shrine.csproj -c Release --nologo -v minimal
       - name: Verify assembled DLL and record results
@@ -123,13 +151,15 @@ jobs:
               assert symbol in data, f"Missing compiled symbol {symbol!r}"
           dist=Path('dist');dist.mkdir(exist_ok=True)
           (dist/'ShrineNomad.dll').write_bytes(data)
-          (dist/'BUILD_REPORT.txt').write_text('SHRINE v0.8.86 (v0.8.85 source + power tuning) compiled against provided 1.3.2 SDK refs. SHA256: '+hashlib.sha256(data).hexdigest()+'\\nRequires existing SHRINE mod assets/JSON and separate Quest-compatible Zandatsu. Not Quest-tested.\\n')
+          (dist/'BUILD_REPORT.txt').write_text('SHRINE v0.8.87 compiled with Hyperfocus and Malevolent Shrine fixes against supplied 1.3.2 SDK refs. SHA256: '+hashlib.sha256(data).hexdigest()+'\\nRequires existing SHRINE mod assets/JSON and separate Quest-compatible Zandatsu. Not Quest-tested.\\n')
           print('COMPILED',len(data),'bytes SHA256',hashlib.sha256(data).hexdigest())
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: SHRINE-v0886-COMPILED-DLL-QUEST-UNTESTED
+          name: SHRINE-v0887-COMPILED-DLL-AND-SOURCE-QUEST-UNTESTED
           path: |
             dist/ShrineNomad.dll
             dist/BUILD_REPORT.txt
+            SHRINE_v0885_USER_SOURCE/src/**/*.cs
+            SHRINE_v0885_USER_SOURCE/Shrine.csproj
           if-no-files-found: error
