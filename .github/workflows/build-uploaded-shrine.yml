@@ -1,0 +1,66 @@
+name: Build uploaded SHRINE source
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [cleave-zandatsu-build]
+    paths:
+      - 'SHRINE_v0888_R9_EDITABLE_SOURCE-1.zip'
+      - '.github/workflows/build-uploaded-shrine.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Extract uploaded editable source
+        run: |
+          mkdir -p source
+          unzip -q SHRINE_v0888_R9_EDITABLE_SOURCE-1.zip -d source
+          echo "Archive contents:"
+          find source -maxdepth 3 -type f | sort | head -300
+          echo "Project files:"
+          find source -type f \( -name '*.sln' -o -name '*.csproj' \) -print
+
+      - name: Compile all .NET projects
+        shell: bash
+        run: |
+          mapfile -t projects < <(find source -type f -name '*.csproj' | sort)
+          if [ ${#projects[@]} -eq 0 ]; then
+            echo "::error::No .csproj files found in uploaded source archive"
+            exit 1
+          fi
+          mkdir -p build-logs
+          for project in "${projects[@]}"; do
+            echo "::group::Building $project"
+            log="build-logs/$(basename "$(dirname "$project")")-build.log"
+            if dotnet build "$project" -c Release --nologo 2>&1 | tee "$log"; then
+              echo "BUILD_OK $project"
+            else
+              echo "BUILD_FAILED $project"
+              exit 1
+            fi
+            echo "::endgroup::"
+          done
+
+      - name: Package extracted source and compiled outputs
+        if: success()
+        run: |
+          zip -qr SHRINE_v0888_R9_BUILT_SOURCE.zip source
+          ls -lh SHRINE_v0888_R9_BUILT_SOURCE.zip
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SHRINE-v0888-R9-build-output
+          path: |
+            SHRINE_v0888_R9_BUILT_SOURCE.zip
+            build-logs/
+          if-no-files-found: warn
