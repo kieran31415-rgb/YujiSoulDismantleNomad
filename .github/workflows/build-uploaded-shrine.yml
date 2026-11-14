@@ -26,8 +26,6 @@ jobs:
           unzip -q SHRINE_v0888_R9_EDITABLE_SOURCE-1.zip -d source
           echo "Project files:"
           find source -type f \( -name '*.sln' -o -name '*.csproj' \) -print
-          echo "Mod package contents:"
-          find source/ShrineCombatTest -maxdepth 2 -type f | sort | head -250
 
       - name: Compile all .NET projects
         shell: bash
@@ -53,14 +51,15 @@ jobs:
       - name: Assemble compiled mod and editable source packages
         run: |
           cp source/EditableSource/bin/Release/net472/ShrineNomad.dll source/ShrineCombatTest/ShrineNomad.dll
+          cp source/EditableSource/bin/Release/net472/ShrineNomad.dll SHRINE_v0888_R9_ShrineNomad.dll
           (cd source && zip -qr ../SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip ShrineCombatTest)
           zip -qr SHRINE_v0888_R9_BUILT_SOURCE.zip source
-          ls -lh SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip SHRINE_v0888_R9_BUILT_SOURCE.zip
+          ls -lh SHRINE_v0888_R9_ShrineNomad.dll SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip SHRINE_v0888_R9_BUILT_SOURCE.zip
 
       - name: Commit downloadable build packages to working branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip SHRINE_v0888_R9_BUILT_SOURCE.zip
-          git commit -m "Add compiled SHRINE v0.8.88 R9 packages"
+          git add SHRINE_v0888_R9_ShrineNomad.dll SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip SHRINE_v0888_R9_BUILT_SOURCE.zip
+          git commit -m "Add compiled SHRINE v0.8.88 R9 DLL and packages"
           git push origin HEAD:cleave-zandatsu-build
