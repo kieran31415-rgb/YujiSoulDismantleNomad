@@ -64,10 +64,16 @@ jobs:
           git commit -m "Add compiled SHRINE v0.8.88 R9 DLL and packages"
           git push origin HEAD:cleave-zandatsu-build
 
-      - name: Upload Quest test package as downloadable artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: SHRINE_v0888_R9_QUEST_TEST_PACKAGE
-          path: SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip
-          if-no-files-found: error
-          retention-days: 30
+      - name: Publish Quest test ZIP as a GitHub Release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="shrine-v0.8.88-r9-quest-test"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip --clobber
+          else
+            gh release create "$tag" SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip \
+              --target cleave-zandatsu-build \
+              --title "SHRINE v0.8.88 R9 Quest Test" \
+              --notes "Compiled Quest-installable SHRINE test package from the cleave-zandatsu-build branch."
+          fi
