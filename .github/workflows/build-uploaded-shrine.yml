@@ -34,6 +34,10 @@ jobs:
           nl -ba source/EditableSource/src/Shared/ShrineSpiderweb.cs | sed -n '1,145p'
           echo "=== Slow-time type definitions and references ==="
           grep -R -n -E 'SpellPowerSlowTime|class SpellPower|SlowTime' source/EditableSource --include='*.cs' --include='*.csproj' || true
+          echo "=== ShrineFocusPlayer imports and declarations ==="
+          sed -n '1,32p' source/EditableSource/src/Shared/ShrineFocusPlayer.cs
+          echo "=== All import lines in shared files ==="
+          grep -H -n '^using ' source/EditableSource/src/Shared/*.cs || true
           echo "=== Project references ==="
           sed -n '1,220p' source/EditableSource/Shrine.csproj
 
