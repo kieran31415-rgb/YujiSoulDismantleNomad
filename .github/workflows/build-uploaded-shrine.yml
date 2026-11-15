@@ -28,18 +28,13 @@ jobs:
           find source -type f \( -name '*.sln' -o -name '*.csproj' \) -print
           test -d source/ShrineCombatTest || { echo "::error::ShrineCombatTest package folder missing"; exit 1; }
 
-      - name: Diagnose unresolved slow-time type
+      - name: Fix missing slow-time namespace import
         run: |
-          echo "=== ShrineSpiderweb.cs ==="
-          nl -ba source/EditableSource/src/Shared/ShrineSpiderweb.cs | sed -n '1,145p'
-          echo "=== Slow-time type definitions and references ==="
-          grep -R -n -E 'SpellPowerSlowTime|class SpellPower|SlowTime' source/EditableSource --include='*.cs' --include='*.csproj' || true
-          echo "=== ShrineFocusPlayer imports and declarations ==="
-          sed -n '1,32p' source/EditableSource/src/Shared/ShrineFocusPlayer.cs
-          echo "=== All import lines in shared files ==="
-          grep -H -n '^using ' source/EditableSource/src/Shared/*.cs || true
-          echo "=== Project references ==="
-          sed -n '1,220p' source/EditableSource/Shrine.csproj
+          file="source/EditableSource/src/Shared/ShrineSpiderweb.cs"
+          if ! grep -q '^using ThunderRoad.Skill.SpellPower;' "$file"; then
+            sed -i '/^using ThunderRoad;$/a using ThunderRoad.Skill.SpellPower;' "$file"
+          fi
+          grep -n '^using ThunderRoad.Skill.SpellPower;' "$file"
 
       - name: Compile all .NET projects
         shell: bash
