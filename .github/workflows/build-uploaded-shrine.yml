@@ -5,7 +5,7 @@ on:
   push:
     branches: [cleave-zandatsu-build]
     paths:
-      - 'SHRINE_v0888_R9_EDITABLE_SOURCE-1.zip'
+      - 'SHRINE_v0888_R11_EDITABLE_SOURCE.zip'
       - '.github/workflows/build-uploaded-shrine.yml'
 
 permissions:
@@ -23,9 +23,10 @@ jobs:
       - name: Extract uploaded editable source
         run: |
           mkdir -p source
-          unzip -q SHRINE_v0888_R9_EDITABLE_SOURCE-1.zip -d source
+          unzip -q SHRINE_v0888_R11_EDITABLE_SOURCE.zip -d source
           echo "Project files:"
           find source -type f \( -name '*.sln' -o -name '*.csproj' \) -print
+          test -d source/ShrineCombatTest || { echo "::error::ShrineCombatTest package folder missing"; exit 1; }
 
       - name: Compile all .NET projects
         shell: bash
@@ -50,30 +51,32 @@ jobs:
 
       - name: Assemble compiled mod and editable source packages
         run: |
-          cp source/EditableSource/bin/Release/net472/ShrineNomad.dll source/ShrineCombatTest/ShrineNomad.dll
-          cp source/EditableSource/bin/Release/net472/ShrineNomad.dll SHRINE_v0888_R9_ShrineNomad.dll
-          (cd source && zip -qr ../SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip ShrineCombatTest)
-          zip -qr SHRINE_v0888_R9_BUILT_SOURCE.zip source
-          ls -lh SHRINE_v0888_R9_ShrineNomad.dll SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip SHRINE_v0888_R9_BUILT_SOURCE.zip
+          dll="$(find source -type f -path '*/bin/Release/net472/ShrineNomad.dll' | head -n 1)"
+          test -n "$dll" || { echo "::error::Compiled ShrineNomad.dll not found"; exit 1; }
+          cp "$dll" source/ShrineCombatTest/ShrineNomad.dll
+          cp "$dll" SHRINE_v0888_R11_ShrineNomad.dll
+          (cd source && zip -qr ../SHRINE_v0888_R11_QUEST_TEST_PACKAGE.zip ShrineCombatTest)
+          zip -qr SHRINE_v0888_R11_BUILT_SOURCE.zip source
+          ls -lh SHRINE_v0888_R11_ShrineNomad.dll SHRINE_v0888_R11_QUEST_TEST_PACKAGE.zip SHRINE_v0888_R11_BUILT_SOURCE.zip
 
       - name: Commit downloadable build packages to working branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add SHRINE_v0888_R9_ShrineNomad.dll SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip SHRINE_v0888_R9_BUILT_SOURCE.zip
-          git commit -m "Add compiled SHRINE v0.8.88 R9 DLL and packages"
+          git add SHRINE_v0888_R11_ShrineNomad.dll SHRINE_v0888_R11_QUEST_TEST_PACKAGE.zip SHRINE_v0888_R11_BUILT_SOURCE.zip
+          git commit -m "Add compiled SHRINE v0.8.88 R11 DLL and packages"
           git push origin HEAD:cleave-zandatsu-build
 
       - name: Publish Quest test ZIP as a GitHub Release asset
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="shrine-v0.8.88-r9-quest-test"
+          tag="shrine-v0.8.88-r11-quest-test"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip --clobber
+            gh release upload "$tag" SHRINE_v0888_R11_QUEST_TEST_PACKAGE.zip --clobber
           else
-            gh release create "$tag" SHRINE_v0888_R9_QUEST_TEST_PACKAGE.zip \
+            gh release create "$tag" SHRINE_v0888_R11_QUEST_TEST_PACKAGE.zip \
               --target cleave-zandatsu-build \
-              --title "SHRINE v0.8.88 R9 Quest Test" \
-              --notes "Compiled Quest-installable SHRINE test package from the cleave-zandatsu-build branch."
+              --title "SHRINE v0.8.88 R11 Quest Test" \
+              --notes "Compiled Quest-installable SHRINE test package from the R11 editable source."
           fi
