@@ -25,7 +25,7 @@ jobs:
           mkdir -p source
           unzip -q SHRINE_v0888_R9_EDITABLE_SOURCE-1.zip -d source
           echo "Project files:"
-          find source -type f \\( -name '*.sln' -o -name '*.csproj' \\) -print
+          find source -type f \( -name '*.sln' -o -name '*.csproj' \) -print
 
       - name: Compile all .NET projects
         shell: bash
