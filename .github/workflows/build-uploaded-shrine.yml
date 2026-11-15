@@ -57,14 +57,43 @@ jobs:
             echo "::endgroup::"
           done
 
-      - name: Assemble compiled mod and editable source packages
+      - name: Assemble and validate the Quest mod package
+        shell: bash
         run: |
-          dll="$(find source -type f -path '*/bin/Release/net472/ShrineNomad.dll' | head -n 1)"
+          set -euo pipefail
+          mod="source/ShrineCombatTest"
+          test -d "$mod" || { echo "::error::Expected mod directory missing: $mod"; exit 1; }
+          test -f "$mod/manifest.json" || {
+            echo "::error::The selected mod folder has no manifest.json. Refusing to publish a broken Quest ZIP."
+            echo "Available manifests:"
+            find source -type f -name manifest.json -print
+            exit 1
+          }
+
+          dll="$(find source -type f -path '*/bin/Release/net472/ShrineNomad.dll' | sort | head -n 1)"
           test -n "$dll" || { echo "::error::Compiled ShrineNomad.dll not found"; exit 1; }
-          cp "$dll" source/ShrineCombatTest/ShrineNomad.dll
+          cp "$dll" "$mod/ShrineNomad.dll"
           cp "$dll" SHRINE_v0888_R14_ShrineNomad.dll
+
+          rm -f SHRINE_v0888_R14_QUEST_TEST_PACKAGE.zip SHRINE_v0888_R14_BUILT_SOURCE.zip
           (cd source && zip -qr ../SHRINE_v0888_R14_QUEST_TEST_PACKAGE.zip ShrineCombatTest)
           zip -qr SHRINE_v0888_R14_BUILT_SOURCE.zip source
+
+          echo "Manifest being shipped:"
+          cat "$mod/manifest.json"
+          echo "Quest ZIP contents:"
+          unzip -Z1 SHRINE_v0888_R14_QUEST_TEST_PACKAGE.zip | tee package-file-list.txt
+          unzip -tq SHRINE_v0888_R14_QUEST_TEST_PACKAGE.zip
+          grep -qx 'ShrineCombatTest/manifest.json' package-file-list.txt
+          grep -qx 'ShrineCombatTest/ShrineNomad.dll' package-file-list.txt
+          if grep -Eq '(^|/)(COPY_INTO_EXISTING|EditableSource|Editable_Source|Validation|r[0-9]+)(/|$)' package-file-list.txt; then
+            echo "::error::Source/build-only folders leaked into Quest ZIP"
+            exit 1
+          fi
+          packaged_dll="$(unzip -p SHRINE_v0888_R14_QUEST_TEST_PACKAGE.zip ShrineCombatTest/ShrineNomad.dll | sha256sum | cut -d' ' -f1)"
+          built_dll="$(sha256sum SHRINE_v0888_R14_ShrineNomad.dll | cut -d' ' -f1)"
+          test "$packaged_dll" = "$built_dll" || { echo "::error::Packaged DLL does not match compiled DLL"; exit 1; }
+          echo "Verified packaged DLL SHA256: $packaged_dll"
           ls -lh SHRINE_v0888_R14_ShrineNomad.dll SHRINE_v0888_R14_QUEST_TEST_PACKAGE.zip SHRINE_v0888_R14_BUILT_SOURCE.zip
 
       - name: Commit downloadable build packages to working branch
