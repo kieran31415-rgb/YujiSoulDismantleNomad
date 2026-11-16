@@ -1,0 +1,106 @@
+name: Build three standalone Nomad mods
+
+on:
+  push:
+    branches: [ cleave-zandatsu-build ]
+    paths:
+      - 'Dabura_LightAndDarkness_v021_Source.zip'
+      - 'TrueMeshDamage_v2_Source.zip'
+      - 'MythicalBeastAmber_v030_EDITABLE_SOURCE.zip'
+      - '.github/workflows/build-three-nomad-mods.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source archives
+        uses: actions/checkout@v4
+        with:
+          ref: cleave-zandatsu-build
+          fetch-depth: 0
+
+      - name: Compile and package all three mods
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $mods = @(
+            @{ Zip = 'Dabura_LightAndDarkness_v021_Source.zip'; Dll = 'DaburaLightAndDarkness.dll'; Output = 'Dabura-Light-And-Darkness-Nomad.zip'; Name = 'Dabura Light & Darkness' },
+            @{ Zip = 'TrueMeshDamage_v2_Source.zip'; Dll = 'TrueMeshDamage.dll'; Output = 'TrueMeshDamage-v2-Nomad.zip'; Name = 'TrueMeshDamage v2' },
+            @{ Zip = 'MythicalBeastAmber_v030_EDITABLE_SOURCE.zip'; Dll = 'MythicalBeastAmber.dll'; Output = 'MythicalBeastAmber-v030-Nomad.zip'; Name = 'Mythical Beast Amber v0.3.0' }
+          )
+          $buildRoot = Join-Path $env:RUNNER_TEMP 'three-mod-builds'
+          New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
+          foreach ($mod in $mods) {
+            Write-Host "===== BUILDING $($mod.Name) ====="
+            if (-not (Test-Path -LiteralPath $mod.Zip)) { throw "Missing source archive: $($mod.Zip)" }
+            $source = Join-Path $buildRoot ([IO.Path]::GetFileNameWithoutExtension($mod.Zip))
+            New-Item -ItemType Directory -Force -Path $source | Out-Null
+            Expand-Archive -LiteralPath $mod.Zip -DestinationPath $source -Force
+
+            $projects = @(Get-ChildItem -Path $source -Recurse -Filter '*.csproj' | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' })
+            if ($projects.Count -eq 0) { throw "No .csproj found in $($mod.Zip)" }
+            foreach ($project in $projects) {
+              dotnet build $project.FullName --configuration Release --verbosity minimal
+              if ($LASTEXITCODE -ne 0) { throw "Compilation failed for $($mod.Name): $($project.FullName)" }
+            }
+
+            $manifests = @(Get-ChildItem -Path $source -Recurse -Filter 'manifest.json' -File)
+            if ($manifests.Count -ne 1) { throw "Expected exactly one manifest.json for $($mod.Name), found $($manifests.Count)" }
+            $manifestPath = $manifests[0].FullName
+            $modDir = $manifests[0].Directory
+            $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+            if (-not $manifest) { throw "Invalid manifest.json for $($mod.Name)" }
+
+            $packageRoot = Join-Path $buildRoot ($mod.Name -replace '[^A-Za-z0-9_-]', '')
+            New-Item -ItemType Directory -Force -Path $packageRoot | Out-Null
+            $target = Join-Path $packageRoot $modDir.Name
+            Copy-Item -LiteralPath $modDir.FullName -Destination $target -Recurse -Force
+
+            $outputs = @(Get-ChildItem -Path $source -Recurse -Directory | Where-Object {
+              $_.FullName -match '\\bin\\Release\\' -and
+              (Get-ChildItem -LiteralPath $_.FullName -Filter '*.dll' -File | Measure-Object).Count -gt 0
+            })
+            if ($outputs.Count -eq 0) { throw "No Release DLL output found for $($mod.Name)" }
+            foreach ($output in $outputs) {
+              Get-ChildItem -LiteralPath $output.FullName -Filter '*.dll' -File | ForEach-Object {
+                Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $target $_.Name) -Force
+              }
+            }
+
+            $mainDll = Join-Path $target $mod.Dll
+            if (-not (Test-Path -LiteralPath $mainDll)) { throw "Expected compiled assembly missing for $($mod.Name): $($mod.Dll)" }
+            $zipPath = Join-Path $env:GITHUB_WORKSPACE $mod.Output
+            if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+            Compress-Archive -Path (Join-Path $packageRoot '*') -DestinationPath $zipPath -Force
+            if ((Get-Item -LiteralPath $zipPath).Length -lt 1000) { throw "Package unexpectedly small: $($mod.Output)" }
+            Write-Host "PACKAGED: $($mod.Output) ($((Get-Item -LiteralPath $zipPath).Length) bytes)"
+          }
+
+      - name: Upload all three installable packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: three-nomad-mod-packages
+          path: |
+            Dabura-Light-And-Darkness-Nomad.zip
+            TrueMeshDamage-v2-Nomad.zip
+            MythicalBeastAmber-v030-Nomad.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish packages to the build branch
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path builds | Out-Null
+          Copy-Item Dabura-Light-And-Darkness-Nomad.zip builds/ -Force
+          Copy-Item TrueMeshDamage-v2-Nomad.zip builds/ -Force
+          Copy-Item MythicalBeastAmber-v030-Nomad.zip builds/ -Force
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add builds/Dabura-Light-And-Darkness-Nomad.zip builds/TrueMeshDamage-v2-Nomad.zip builds/MythicalBeastAmber-v030-Nomad.zip
+          git commit -m "Publish three standalone Nomad mod builds"
+          git push origin HEAD:cleave-zandatsu-build
