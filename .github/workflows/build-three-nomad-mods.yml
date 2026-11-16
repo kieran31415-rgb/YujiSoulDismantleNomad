@@ -82,6 +82,7 @@ jobs:
 
       - name: Upload all three installable packages
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: three-nomad-mod-packages
           path: |
