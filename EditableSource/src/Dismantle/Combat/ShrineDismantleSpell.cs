@@ -273,8 +273,6 @@ namespace ShrineNomad
                     triggerDown=true;
                     ShrineVfx.Caster(hand);
                     mode=CastMode.Blocked;
-                    // Hand resting at your side + looking at an enemy under 120 HP: the cube execution.
-                    if(ShrineCubeExecution.TryExecute(hand))return;
                     Vector3 palm=hand.playerHand.transform.position;
                     Vector3 palmFace=hand.PalmDir;
                     if(palmFace.sqrMagnitude<.5f)return;

@@ -49,10 +49,6 @@ selecting on the spell wheel never casts.
 - It ends when you twist the hand palm-down or press the trigger again.
 - While the sign is held, that hand's spell wheel cannot open.
 
-**Cube execution : Dismantle selected + hand resting at your side + look at an enemy below 120 HP + tap Trigger**
-- A lattice of cuts flashes over them and they come apart, head to legs, into hundreds of even cubes that are flung
-  back and smeared along the ground behind them (no blood effects, so it stays smooth). Cubes fade after 25s.
-
 **Combined Shrine (option: BOOK > Mods > Shrine's Appearance > Combined Shrine) : double-tap Grip**
 - Cleave and Dismantle become one wheel entry ("Shrine"). Double-tap the Grip quickly (within 0.35s, Trigger released,
   nothing held) to switch that hand between Dismantle and Cleave. A ring flashes on the palm: black = Dismantle,

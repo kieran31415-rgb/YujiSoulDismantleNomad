@@ -63,8 +63,8 @@ Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `Y
 - `Shared/ShrineAbilityGate.cs`: per-frame ThunderScript; grants wheel skills, stat layer, markings, Combined
   Shrine swap tick, VFX driver. `RemoveSkill` only removes entries that are present (removing can unload a hand).
 - `Dismantle/Combat/ShrineDismantleSpell.cs`: all Dismantle input (barrage, strong flick, grip cut, Karate, hand
-  sign, claw sign, cube execution). `ShrineDismantleProjectile.cs` flight/hits. `ShrineHandSignSlash.cs` the big
-  level slash. `ShrineClawVolley.cs` claw volley + wheel lock. `ShrineCubeExecution.cs` cube execution.
+  sign, claw sign). `ShrineDismantleProjectile.cs` flight/hits. `ShrineHandSignSlash.cs` the big
+  level slash. `ShrineClawVolley.cs` claw volley + wheel lock.
   `ShrineDismantleHandPose.cs` finger poses.
 - `Cleave/Combat/CleaveSpell.cs`, `Cleave/Effects/*`: Cleave, slash flashes, scissor preview, Yuji scissor cut.
 - `Shared/ShrineSpiderweb.cs`: Spiderweb (Cleave trigger held on the floor) incl. the scissor variant.
@@ -87,9 +87,7 @@ Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `Y
   the trigger is released. The spell-wheel button (controller **alternateUsePressed**) fires 3 Weak Dismantles at
   the gaze, no cooldown. That hand's spell wheel is disabled while held (`SpellCaster.DisableSpellWheel`).
   Ends on palm twisted down (dot < -0.35) or a second trigger press.
-- **Cube execution:** Dismantle, hand at your side, look at an enemy under 120 HP, tap trigger. Body volume from
-  ragdoll colliders is voxelised into ~6.5cm cubes (cap 900), drawn as ONE simulated mesh (no rigidbodies, no
-  blood), released head to legs, flung away from the player and slid into a smear; creature killed + despawned.
+- Cube execution was removed in R38 at the user's request.
 - **Spiderweb:** hold 0.5s, then a 0.32s cut phase, then activation (debris, scars, slow motion). Regular: white
   lines turn black from the centre. Scissor/Yuji: dashed lines are marked during the hold, then thin scissors
   (same line weight as the enemy scissors: blade .0055m) cut along them; activation when they finish.
@@ -162,7 +160,10 @@ Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `Y
 
 ## 8. Open items
 
-- True Form (R38) is untested in game: placement/scale of the mouth and face growth, the lit shader it found
+- R38 test 1 (log Y4ZMKH): URP/Lit drew magenta on Quest -> pieces now clone the skin material; arm rig is not
+  parented under the ragdoll arm bone (only 2 bones found, stumps) -> arm bones also matched by ragdoll parts and
+  names; mouth was at the belt -> now 37% hips->neck, k=1.633*span; VFX renderers skipped.
+- True Form (R38) is otherwise untested in game: placement/scale of the mouth and face growth, the lit shader it found
   (log "lit shader:"), skin tone match, first-person hiding (copies layer + shadowCastingMode of the skin).
 
 - The user's message "the hand sign that forms while you're charging this," was cut off and never clarified.

@@ -282,19 +282,6 @@ namespace ShrineNomad
                     UnityEngine.Random.insideUnitSphere*1.5f,.12f,.008f,.3f,1.2f,1f,Spark,0f);
         }
 
-        // ---- Cube execution ---------------------------------------------------------------------------
-        /// <summary>Every tier: the dicing lattice flashing over a body (rows and columns of ink cuts).</summary>
-        internal static void DiceLattice(Vector3 bottom,Vector3 right,Vector3 facing,float height,float width,float step)
-        {
-            ShrineVfxDriver d=D;
-            Vector3 front=bottom+facing*.18f;
-            for(float y=0f;y<=height;y+=step)
-                d.AddLine(front+Vector3.up*y-right*width*.5f,front+Vector3.up*y+right*width*.5f,.012f,.3f,new Color(0f,0f,0f,.95f),true,y/height*.12f);
-            for(float x=-width*.5f;x<=width*.5f;x+=step)
-                d.AddLine(front+right*x,front+right*x+Vector3.up*height,.012f,.3f,new Color(0f,0f,0f,.95f),true,0f);
-            if(IsImpact)d.Flash(bottom+Vector3.up*height*.5f+facing*.2f,1.2f,.1f,new Color(1f,1f,1f,.8f));
-        }
-
         // ---- Spiderweb -------------------------------------------------------------------------------
         /// <summary>The web completing (turning black): a ground shockwave across the whole web.</summary>
         internal static void WebFire(Vector3 centre,float radius)

@@ -231,7 +231,8 @@ namespace ShrineNomad
             if(!head || !torso || !leftArm || !rightArm)throw new InvalidOperationException("missing ragdoll mesh bones");
 
             var all=new List<SkinnedMeshRenderer>(player.GetComponentsInChildren<SkinnedMeshRenderer>(true));
-            all.RemoveAll(r=>!r || !r.sharedMesh || r.name.StartsWith("SHRINE") || !r.gameObject.activeInHierarchy);
+            all.RemoveAll(r=>!r || !r.sharedMesh || r.name.StartsWith("SHRINE") || !r.gameObject.activeInHierarchy ||
+                r.name.IndexOf("vfx",StringComparison.OrdinalIgnoreCase)>=0);
             SkinnedMeshRenderer headSkin=Best(all,r=>ShrineFallenMarkings.IsBareSkin(r) && ShrineFallenMarkings.IsHead(r) && Index(r,head)>=0);
             SkinnedMeshRenderer torsoSkin=Best(all,r=>ShrineFallenMarkings.IsBareSkin(r) && !ShrineFallenMarkings.IsHead(r) &&
                 !ShrineFallenMarkings.IsSkinLegs(r) && Index(r,torso)>=0);
@@ -240,6 +241,20 @@ namespace ShrineNomad
             Frame torsoFrame;
             if(!MakeFrame(player,torsoSkin,Index(torsoSkin,head)>=0?head:torso,out torsoFrame))
                 throw new InvalidOperationException("torso frame failed");
+            // The mouth sits on the upper abdomen: 37% of the way from the hips to the neck, sized by that span
+            // (calibrated on the SDK male, where it matched the model). Eye height put it at the belt in game.
+            Transform hips=player.ragdoll.rootPart?player.ragdoll.rootPart.meshBone:null,neck=PartBone(player,RagdollPart.Type.Neck);
+            if(hips && neck)
+            {
+                Vector3 h=RestPosition(torsoSkin,torso,hips),n=RestPosition(torsoSkin,torso,neck);
+                float span=Vector3.Dot(n-h,torsoFrame.up);
+                if(span>1e-4f)
+                {
+                    torsoFrame.k=1.633f*span;
+                    float target=Vector3.Dot(h,torsoFrame.up)+.368f*span;
+                    torsoFrame.eye+=torsoFrame.up*(target-(Vector3.Dot(torsoFrame.eye,torsoFrame.up)+torsoFrame.k*MouthHeight));
+                }
+            }
             torsoBone=torso;torsoBind=torsoSkin.sharedMesh.bindposes[Index(torsoSkin,torso)];
             lowerLeft=(torsoFrame.up*-.16f+torsoFrame.right*.03f-torsoFrame.forward*.012f)*torsoFrame.k;
             lowerRight=(torsoFrame.up*-.16f-torsoFrame.right*.03f-torsoFrame.forward*.012f)*torsoFrame.k;
@@ -274,10 +289,11 @@ namespace ShrineNomad
 
             // Lower arms: every renderer that has arm triangles (skin, sleeves, gloves, bracers).
             var copies=new Dictionary<Transform,Transform>();
+            Func<Transform,bool> isLeft=ArmTest(player,true),isRight=ArmTest(player,false);
             foreach(SkinnedMeshRenderer r in all)
             {
-                CloneArms(r,leftArm,true,copies);
-                CloneArms(r,rightArm,false,copies);
+                CloneArms(r,isLeft,true,copies);
+                CloneArms(r,isRight,false,copies);
                 builtFrom.Add(r.GetInstanceID());
             }
             built=arms.Count>0 || pieces.Count>0;
@@ -296,6 +312,15 @@ namespace ShrineNomad
                 if(!top || top.IsChildOf(p.meshBone))top=p.meshBone;
             }
             return top;
+        }
+
+        /// <summary>Bind-pose position of a bone in r's mesh space (through the torso bone if r does not use it).</summary>
+        private static Vector3 RestPosition(SkinnedMeshRenderer r,Transform torso,Transform bone)
+        {
+            int i=Index(r,bone);
+            if(i>=0)return r.sharedMesh.bindposes[i].inverse.MultiplyPoint3x4(Vector3.zero);
+            int t=Index(r,torso);
+            return (torso.localToWorldMatrix*r.sharedMesh.bindposes[t]).inverse.MultiplyPoint3x4(bone.position);
         }
 
         internal static int Index(SkinnedMeshRenderer r,Transform bone)
@@ -419,40 +444,24 @@ namespace ShrineNomad
             pieces.Add(new Piece{renderer=smr,reference=reference});
         }
 
-        private static Shader litShader;private static bool litLooked;
+        private static bool litLooked;
         private static Material MakeMaterial(Texture2D image,SkinnedMeshRenderer reference,Color tint,float smooth)
         {
-            if(!litLooked)
+            // Always the player's own skin shader: URP/Lit is found by name on Quest but its variants are stripped,
+            // so it drew solid magenta (R38 test). The skin shader is guaranteed to render here.
+            Material skin=null;
+            foreach(Material s in reference.sharedMaterials)if(s && !ShrineFallenMarkings.IsClothingMaterial(s.name)){skin=s;break;}
+            if(!skin)skin=reference.sharedMaterial;
+            Material m=new Material(skin);
+            Shader sh=m.shader;
+            for(int p=0;p<sh.GetPropertyCount();p++)
             {
-                litLooked=true;
-                foreach(string s in new[]{"Universal Render Pipeline/Lit","Universal Render Pipeline/Simple Lit","Standard"})
-                { Shader c=Shader.Find(s); if(c && c.isSupported){litShader=c;break;} }
-                Debug.Log("[SHRINE TrueForm] lit shader: "+(litShader?litShader.name:"none, cloning the skin material"));
+                if(sh.GetPropertyType(p)!=ShaderPropertyType.Texture)continue;
+                string n=sh.GetPropertyName(p).ToLowerInvariant();
+                if(n.Contains("bump") || n.Contains("normal") || n.Contains("detail") || n.Contains("reveal") || n.Contains("blood"))
+                    m.SetTexture(sh.GetPropertyNameId(p),null);
             }
-            Material m;
-            if(litShader)
-            {
-                m=new Material(litShader);
-                if(m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",smooth);
-                if(m.HasProperty("_Glossiness"))m.SetFloat("_Glossiness",smooth);
-                if(m.HasProperty("_Metallic"))m.SetFloat("_Metallic",0f);
-            }
-            else
-            {
-                Material skin=null;
-                foreach(Material s in reference.sharedMaterials)if(s && !ShrineFallenMarkings.IsClothingMaterial(s.name)){skin=s;break;}
-                if(!skin)skin=reference.sharedMaterial;
-                m=new Material(skin);
-                // The skin's own normal/detail maps belong to the body UV layout, not these model pieces.
-                Shader sh=m.shader;
-                for(int p=0;p<sh.GetPropertyCount();p++)
-                {
-                    if(sh.GetPropertyType(p)!=ShaderPropertyType.Texture)continue;
-                    string n=sh.GetPropertyName(p).ToLowerInvariant();
-                    if(n.Contains("bump") || n.Contains("normal") || n.Contains("detail") || n.Contains("reveal") || n.Contains("blood"))
-                        m.SetTexture(sh.GetPropertyNameId(p),null);
-                }
-            }
+            if(!litLooked){litLooked=true;Debug.Log("[SHRINE TrueForm] piece shader (cloned skin): "+sh.name);}
             m.name="SHRINE TrueForm "+image.name;
             m.mainTexture=image;
             if(m.HasProperty("_BaseMap"))m.SetTexture("_BaseMap",image);
@@ -670,13 +679,46 @@ namespace ShrineNomad
         }
 
         // ------------------------------------------------------------------ lower arms
-        private void CloneArms(SkinnedMeshRenderer r,Transform upperArm,bool left,Dictionary<Transform,Transform> copies)
+        /// <summary>
+        /// Whether a skinning bone belongs to one arm (upper arm down to the fingertips, not the shoulder).
+        /// R38 test: the mesh rig is not parented under the ragdoll arm bone, so only the upper arm was found and
+        /// the lower arms were stumps. Uses the ragdoll parts, their hierarchy AND the bone names.
+        /// </summary>
+        private static Func<Transform,bool> ArmTest(Creature c,bool left)
+        {
+            var roots=new HashSet<Transform>();
+            foreach(RagdollPart p in c.ragdoll.parts)
+            {
+                if(!p)continue;
+                bool mine=left?(p.type==RagdollPart.Type.LeftArm || p.type==RagdollPart.Type.LeftHand)
+                               :(p.type==RagdollPart.Type.RightArm || p.type==RagdollPart.Type.RightHand);
+                if(!mine)continue;
+                if(p.meshBone)roots.Add(p.meshBone);
+                if(p.linkedMeshBones!=null)foreach(Transform t in p.linkedMeshBones)if(t)roots.Add(t);
+            }
+            string[] parts={"arm","hand","finger","thumb","index","middle","ring","pinky","little","wrist","elbow"};
+            return bone=>
+            {
+                if(!bone)return false;
+                if(roots.Contains(bone))return true;
+                foreach(Transform r in roots)if(bone.IsChildOf(r))return true;
+                string n=bone.name.ToLowerInvariant();
+                if(n.Contains("shoulder") || n.Contains("clavicle"))return false;
+                bool side=left?(n.StartsWith("left") || n.StartsWith("l_") || n.EndsWith("_l") || n.Contains("_l_") || n.EndsWith(".l"))
+                              :(n.StartsWith("right") || n.StartsWith("r_") || n.EndsWith("_r") || n.Contains("_r_") || n.EndsWith(".r"));
+                if(!side)return false;
+                foreach(string w in parts)if(n.Contains(w))return true;
+                return false;
+            };
+        }
+
+        private void CloneArms(SkinnedMeshRenderer r,Func<Transform,bool> isArm,bool left,Dictionary<Transform,Transform> copies)
         {
             Mesh mesh=r.sharedMesh;
             if(!mesh.isReadable)return;
             Transform[] rb=r.bones;if(rb==null || rb.Length==0)return;
             var arm=new bool[rb.Length];bool any=false;
-            for(int i=0;i<rb.Length;i++)if(rb[i] && (rb[i]==upperArm || rb[i].IsChildOf(upperArm))){arm[i]=true;any=true;}
+            for(int i=0;i<rb.Length;i++)if(isArm(rb[i])){arm[i]=true;any=true;}
             if(!any)return;
             BoneWeight[] w=mesh.boneWeights;
             if(w==null || w.Length!=mesh.vertexCount)return;
