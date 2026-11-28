@@ -263,7 +263,7 @@ namespace ShrineNomad
             builtTrueForm=TrueFormMarks;
             string assetDirectory = Path.Combine(root, "Assets", "FallenMarkings");
             string[] names = {
-                "front_original_approved_decals_v0824.png",
+                builtTrueForm ? "front_no_stomach_trueform.png" : "front_original_approved_decals_v0824.png",
                 "back_sukuna_reference_decals_v0824.png",
                 builtTrueForm ? "arms_single_thick_trueform.png" : "arms_original_double_bands_v0824.png",
                 "side_deltoid_circles_v0824.png",
