@@ -363,6 +363,8 @@ namespace ShrineNomad
                 {
                     AddPiece(dir,"face_growth",headSkin,faceFrame,face,Color.white,.35f);
                     AddPiece(dir,"face_eyes",headSkin,faceFrame,face,Color.white,.85f);
+                    try{AddHair(dir,headSkin,faceFrame);}
+                    catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] hair skipped: "+e.Message);}
                 }
                 else Debug.LogWarning("[SHRINE TrueForm] head mesh did not cover the face area; face growth skipped");
             }
@@ -586,6 +588,116 @@ namespace ShrineNomad
             owned.Add(go);
             pieces.Add(new Piece{renderer=smr,reference=reference,skinSlot=skinTris!=null?skinSlot:-1});
         }
+
+        // ------------------------------------------------------------------ Sukuna's hair
+        /// <summary>
+        /// Sukuna's spiky hair, modelled here on the player's own scalp: blades swept back over the head (lifted at
+        /// the front, lying flatter at the sides and back) on a thin hair-textured cap so no scalp shows between
+        /// them. Drawn with the game's own lit skin shader and a pink strand texture, skinned to the head.
+        /// The player's own hair renderers are hidden while it shows.
+        /// </summary>
+        private void AddHair(string dir,SkinnedMeshRenderer head,Frame f)
+        {
+            string texPath=Path.Combine(dir,"hair_sukuna.png");
+            if(!File.Exists(texPath))return;
+            Mesh hm=head.sharedMesh;Vector3[] v=hm.vertices;Vector3[] nrm=hm.normals;int[] tri=hm.triangles;
+            if(nrm==null || nrm.Length!=v.Length)return;
+            BoneWeight[] bw=hm.boneWeights;
+            var mx=new float[v.Length];var my=new float[v.Length];var mf=new float[v.Length];var ok=new bool[v.Length];
+            for(int i=0;i<v.Length;i++)
+            {
+                f.Model(v[i],out mx[i],out my[i],out mf[i]);
+                float t=Mathf.Clamp01((mf[i]-.02f)/-.12f);
+                float hairline=Mathf.Lerp(.07f,-.06f,t);   // 7cm above the eyes at the front, 6cm below at the back
+                ok[i]=my[i]>hairline && Vector3.Dot(nrm[i].normalized,f.up)>-.3f;
+            }
+            var pos=new List<Vector3>();var nor=new List<Vector3>();var uv=new List<Vector2>();var w=new List<BoneWeight>();var tris=new List<int>();
+            var rng=new System.Random(11);
+            float cell=.021f*f.k;var taken=new HashSet<long>();
+            Vector3 side3=Vector3.Cross(f.up,f.forward);
+            for(int i=0;i<v.Length;i++)
+            {
+                if(!ok[i])continue;
+                long key=((long)Mathf.FloorToInt(v[i].x/cell)*73856093L)^((long)Mathf.FloorToInt(v[i].y/cell)*19349663L)^((long)Mathf.FloorToInt(v[i].z/cell)*83492791L);
+                if(!taken.Add(key))continue;
+                Vector3 n=nrm[i].normalized;
+                float r0=(float)rng.NextDouble(),r2=(float)rng.NextDouble(),r3=(float)rng.NextDouble();
+                float front=Mathf.Clamp01((mf[i]+.02f)/.08f),side=Mathf.Clamp01((Mathf.Abs(mx[i])-.04f)/.05f),back=Mathf.Clamp01((-mf[i]-.05f)/.06f);
+                Vector3 sweep=f.up*(.5f+.6f*front)-f.forward*(1f-.2f*front)-f.up*1.2f*back;
+                Vector3 tang=(sweep-n*Vector3.Dot(sweep,n)).normalized;
+                float lift=.75f*front+.45f*(1f-front)*(1f-back)+.18f*back;
+                Vector3 d=(tang*(1f-.5f*lift)+n*lift+Vector3.Cross(n,tang)*((r0-.5f)*.45f)).normalized;
+                float L=(.05f+.035f*r2)*(1f-.35f*side)*(1f-.3f*back)*(1f+.3f*front)*f.k;
+                float width=(.020f+.010f*r3)*f.k;
+                Vector3 s1=Vector3.Cross(d,n).normalized,s2=Vector3.Cross(d,s1);
+                Vector3 b=v[i]-n*.006f*f.k;
+                Vector3 curve=(f.up*.6f-f.forward*.4f).normalized;
+                int start=pos.Count;
+                for(int ring=0;ring<2;ring++)
+                {
+                    float t=ring==0?0f:.5f,sc=ring==0?1f:.62f;
+                    Vector3 c=b+d*L*t+curve*L*.12f*t*t;
+                    for(int a=0;a<4;a++)
+                    {
+                        float ang=a*Mathf.PI*.5f;
+                        Vector3 off=s1*Mathf.Cos(ang)*width*sc+s2*Mathf.Sin(ang)*width*.32f*sc;
+                        pos.Add(c+off);nor.Add((off.normalized*.7f+n*.3f).normalized);uv.Add(new Vector2(a*.25f,t));w.Add(bw[i]);
+                    }
+                }
+                pos.Add(b+d*L+curve*L*.12f);nor.Add(d);uv.Add(new Vector2(.5f,1f));w.Add(bw[i]);
+                for(int a=0;a<4;a++)
+                {
+                    int a2=(a+1)%4;
+                    // Outward faces (front = cross(b-a,c-a) pointing away from the blade's axis; checked by hand).
+                    tris.Add(start+a);tris.Add(start+a2);tris.Add(start+4+a);
+                    tris.Add(start+a2);tris.Add(start+4+a2);tris.Add(start+4+a);
+                    tris.Add(start+4+a);tris.Add(start+4+a2);tris.Add(start+8);
+                }
+            }
+            // The hair-textured cap under the blades (3mm proud of the scalp).
+            var map=new Dictionary<int,int>();
+            for(int t=0;t+2<tri.Length;t+=3)
+            {
+                if(!ok[tri[t]] || !ok[tri[t+1]] || !ok[tri[t+2]])continue;
+                for(int q=0;q<3;q++)
+                {
+                    int vi=tri[t+q],m;
+                    if(!map.TryGetValue(vi,out m))
+                    {
+                        m=pos.Count;map[vi]=m;
+                        pos.Add(v[vi]+nrm[vi].normalized*.003f*f.k);nor.Add(nrm[vi].normalized);
+                        uv.Add(new Vector2(Mathf.Repeat(mx[vi]*7f,1f),.12f));w.Add(bw[vi]);
+                    }
+                    tris.Add(m);
+                }
+            }
+            if(pos.Count==0)return;
+            var mesh=new Mesh{name="SHRINE TrueForm Sukuna hair"};
+            if(pos.Count>65535)mesh.indexFormat=IndexFormat.UInt32;
+            mesh.SetVertices(pos);mesh.SetNormals(nor);mesh.SetUVs(0,uv);mesh.SetUVs(1,uv);
+            var white=new Color32[pos.Count];for(int i=0;i<white.Length;i++)white[i]=new Color32(255,255,255,255);mesh.colors32=white;
+            mesh.SetTriangles(tris,0);mesh.boneWeights=w.ToArray();mesh.bindposes=hm.bindposes;
+            mesh.RecalculateBounds();mesh.RecalculateTangents();owned.Add(mesh);
+            var image=new Texture2D(2,2,TextureFormat.RGBA32,true);
+            ImageConversion.LoadImage(image,File.ReadAllBytes(texPath),false);image.name="SHRINE Sukuna hair";owned.Add(image);
+            Material material=MakeMaterial(image,head,Color.white,.35f);owned.Add(material);
+            var go=new GameObject("SHRINE_TrueForm_hair");owned.Add(go);
+            go.transform.SetParent(head.transform.parent,false);
+            go.transform.localPosition=head.transform.localPosition;go.transform.localRotation=head.transform.localRotation;go.transform.localScale=head.transform.localScale;
+            go.layer=head.gameObject.layer;
+            var smr=go.AddComponent<SkinnedMeshRenderer>();
+            smr.sharedMesh=mesh;smr.sharedMaterial=material;smr.bones=head.bones;smr.rootBone=head.rootBone;
+            Bounds bb=head.localBounds;bb.Expand(.4f);smr.localBounds=bb;
+            smr.shadowCastingMode=head.shadowCastingMode;smr.enabled=false;
+            pieces.Add(new Piece{renderer=smr,reference=head});
+            // Hide the player's own hair while Sukuna's shows.
+            foreach(SkinnedMeshRenderer r in bound.GetComponentsInChildren<SkinnedMeshRenderer>(false))
+                if(r && !r.name.StartsWith("SHRINE") && r.enabled && (r.name.IndexOf("hair",StringComparison.OrdinalIgnoreCase)>=0 ||
+                   (r.sharedMesh && r.sharedMesh.name.IndexOf("hair",StringComparison.OrdinalIgnoreCase)>=0)))
+                {r.enabled=false;hiddenHair.Add(r);}
+            Debug.Log("[SHRINE TrueForm] Sukuna hair: "+pos.Count+" vertices; player hair hidden: "+hiddenHair.Count);
+        }
+        private readonly List<Renderer> hiddenHair=new List<Renderer>();
 
         private static bool litLooked;
         private static Material MakeMaterial(Texture2D image,SkinnedMeshRenderer reference,Color tint,float smooth)
@@ -1008,6 +1120,8 @@ namespace ShrineNomad
 
         private void Teardown()
         {
+            foreach(Renderer r in hiddenHair)if(r)r.enabled=true;
+            hiddenHair.Clear();
             ReleaseCasting();
             SetHoles(false);
             foreach(ArmClone a in arms)

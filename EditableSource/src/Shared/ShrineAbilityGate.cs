@@ -19,7 +19,7 @@ namespace ShrineNomad
             if(loadedGate==null)return;
             if(loadedGate.fallenStats!=null)loadedGate.fallenStats.Reset();
             if(loadedGate.markings!=null)loadedGate.markings.Reset();
-            loadedGate.trueForm.Reset();
+            loadedGate.trueForm.Reset();loadedGate.ApplyTrueFormHeight(null,false);
         }
         private const float ReconcileInterval = 1.0f;
         private const float IconRefreshInterval = 2.0f;
@@ -27,7 +27,48 @@ namespace ShrineNomad
         private Creature player;
         private ShrineFallenMarkings markings;
         private readonly ShrineTrueForm trueForm=new ShrineTrueForm();
-        // R38 test 5: Creature.SetHeight on the VR player wrecked the avatar - True Form no longer changes height.
+        // True Form height (seven feet). R38 test 5: Creature.SetHeight alone wrecked the VR avatar, because the
+        // player rig was never told. This now does exactly what the game's own SetPlayerHeight console command does
+        // (read from its IL): release the creature, set the calibration height, SetHeight, re-take the creature, and
+        // raise the tracking offset by the same amount. Undone the same way when True Form ends.
+        private const float SevenFeet=2.1336f;
+        private Creature heightOwner;private float heightBefore,calibrationBefore;
+        private static void PlayerHeight(Creature creature,float height)
+        {
+            Player player=Player.local;
+            float old=Player.characterData!=null?Player.characterData.calibration.height:creature.GetHeight();
+            player.ReleaseCreature();
+            if(Player.characterData!=null)Player.characterData.calibration.height=height;
+            creature.SetHeight(height);
+            player.SetCreature(creature,false);
+            ConsoleCommands.SetHeightOffset(Player.heightOffset+(height-old));
+        }
+        private void ApplyTrueFormHeight(Creature who,bool tall)
+        {
+            try
+            {
+                if(heightOwner && (!tall || heightOwner!=who))
+                {
+                    if(Player.local && Player.local.creature==heightOwner)
+                    {
+                        PlayerHeight(heightOwner,heightBefore);
+                        if(Player.characterData!=null)Player.characterData.calibration.height=calibrationBefore;
+                    }
+                    Debug.Log("[SHRINE TrueForm] height restored to "+heightBefore.ToString("F2")+"m");
+                    heightOwner=null;
+                }
+                else if(!heightOwner && !tall)return;
+                if(tall && who && !heightOwner && Player.local && Player.local.creature==who)
+                {
+                    heightBefore=who.GetHeight();
+                    calibrationBefore=Player.characterData!=null?Player.characterData.calibration.height:heightBefore;
+                    PlayerHeight(who,SevenFeet);
+                    heightOwner=who;
+                    Debug.Log("[SHRINE TrueForm] height "+heightBefore.ToString("F2")+"m -> "+who.GetHeight().ToString("F2")+"m (offset "+Player.heightOffset.ToString("F2")+")");
+                }
+            }
+            catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] height: "+e);heightOwner=null;}
+        }
         private ShrineFallenStats fallenStats;
         private string modRoot;
         private bool? appliedIncarnation;
@@ -48,7 +89,7 @@ namespace ShrineNomad
             ShrineIncarnationProgress.SetFingerCount(ShrineFingerSettings.FingerCount);
             if (markings != null) markings.Reset();
             if (fallenStats != null) fallenStats.Reset();
-            trueForm.Reset();
+            trueForm.Reset();ApplyTrueFormHeight(null,false);
             markings = new ShrineFallenMarkings();
             fallenStats = new ShrineFallenStats();
             modRoot = modData != null ? modData.fullPath : null;
@@ -93,7 +134,7 @@ namespace ShrineNomad
                 player = current;
                 ShrineRuntime.Reset(); // Incarnation never leaks between characters.
                 if (markings != null) markings.Reset();
-                trueForm.Reset();
+                trueForm.Reset();ApplyTrueFormHeight(null,false);
                 appliedIncarnation = null;
                 nextReconcile = 0f;
             }
@@ -129,6 +170,7 @@ namespace ShrineNomad
                 }
                 bool sukunaTrueForm = ShrineTrueForm.Wanted(active);
                 ShrineFallenMarkings.TrueFormMarks = sukunaTrueForm;
+                ApplyTrueFormHeight(player, sukunaTrueForm && ShrineFallenSettings.TrueFormHeight);
                 if (markings != null) markings.SetActive(player, modRoot, active);
                 try { trueForm.Tick(player, modRoot, sukunaTrueForm); }
                 catch (Exception exception) { Debug.LogWarning("[SHRINE TrueForm] tick: " + exception.Message); }
@@ -255,7 +297,7 @@ namespace ShrineNomad
             fallenStats = null;
             if (markings != null) markings.Reset();
             markings = null;
-            trueForm.Reset();
+            trueForm.Reset();ApplyTrueFormHeight(null,false);
             player = null;
             base.ScriptUnload();
         }

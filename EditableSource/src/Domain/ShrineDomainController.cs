@@ -312,7 +312,8 @@ namespace ShrineNomad
                 // the chamber, which opens out as the sphere fades (2.0-3.0s); then the vortex and shrine.
                 Camera cam=Camera.main;
                 Vector3 head=cam?cam.transform.position:user.transform.position+Vector3.up*1.6f;
-                intro.DrawEnclosure(e/2.0f,Mathf.Clamp01((e-2.0f)/1.0f),head,6f,FeetY(head),0);
+                float encR,encFloor;Enclosure(head,out encR,out encFloor);
+                intro.DrawEnclosure(e/2.0f,Mathf.Clamp01((e-2.0f)/1.0f),head,encR,encFloor,0);
                 if(!introEstablished)
                 {
                     if(e<2.0f)return;
@@ -385,6 +386,48 @@ namespace ShrineNomad
             {CarryTo(fin+Vector3.up*.06f,true);Physics.SyncTransforms();}
             Hold(false);
         }
+        /// <summary>
+        /// The closed domain's black sphere, fitted to where you stand. In the air nothing is inside its 6m, so it
+        /// seals cleanly; on the ground, bumps, slopes and steps rose through its flat underside and nearby walls
+        /// showed inside it (R38 test 6). So: the underside sits on the HIGHEST floor under the sphere (up to knee
+        /// height, so tables don't count), and the radius shrinks to stay inside nearby walls. Re-measured at most
+        /// every 0.25s.
+        /// </summary>
+        private float encAt=-1f,encRadius=6f,encFloorY;
+        private void Enclosure(Vector3 head,out float radius,out float floorY)
+        {
+            if(Time.unscaledTime-encAt<.25f && encAt>=0f){radius=encRadius;floorY=encFloorY;return;}
+            encAt=Time.unscaledTime;
+            float feet=FeetY(head),floor=feet;
+            float r=6f;
+            int mask=Physics.DefaultRaycastLayers;
+            // Walls: horizontal rays at chest and knee height.
+            for(int i=0;i<16;i++)
+            {
+                Vector3 dir=Quaternion.Euler(0f,i*22.5f,0f)*Vector3.forward;
+                foreach(float hgt in new[]{.5f,1.2f})
+                {
+                    RaycastHit hit;
+                    Vector3 from=new Vector3(head.x,feet+hgt,head.z);
+                    if(Physics.Raycast(from,dir,out hit,6.5f,mask,QueryTriggerInteraction.Ignore) && ShrineCollisionResolver.IsWorld(hit.collider))
+                        r=Mathf.Min(r,hit.distance-.25f);
+                }
+            }
+            r=Mathf.Clamp(r,2.2f,6f);
+            // Floor: highest ground under the sphere, but nothing above knee height.
+            for(int ring=0;ring<4;ring++)
+                for(int i=0;i<10;i++)
+                {
+                    float rr=r*(ring+1)/4f*.98f;
+                    Vector3 dir=Quaternion.Euler(0f,i*36f+ring*9f,0f)*Vector3.forward;
+                    Vector3 from=new Vector3(head.x,feet+.6f,head.z)+dir*rr;
+                    RaycastHit hit;
+                    if(Physics.Raycast(from,Vector3.down,out hit,3f,mask,QueryTriggerInteraction.Ignore) && ShrineCollisionResolver.IsWorld(hit.collider)
+                       && hit.point.y>floor && hit.point.y<feet+.45f)floor=hit.point.y;
+                }
+            encRadius=radius=r;encFloorY=floorY=floor;
+        }
+
         private static float FeetY(Vector3 head)
         {
             Locomotion loco=Player.local?Player.local.locomotion:null;
@@ -578,7 +621,8 @@ namespace ShrineNomad
             {
                 Camera cam=Camera.main;
                 Vector3 head=cam?cam.transform.position:centre+Vector3.up*1.6f;
-                intro.DrawEnclosure(Mathf.Clamp01((s-1.6f)/1.1f),0f,head,6f,FeetY(head),0);
+                float encR,encFloor;Enclosure(head,out encR,out encFloor);
+                intro.DrawEnclosure(Mathf.Clamp01((s-1.6f)/1.1f),0f,head,encR,encFloor,0);
             }
             if(!ShrineDomainConfig.Closed && s>=2.3f)
             {

@@ -166,6 +166,13 @@ Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `Y
   restored on release/teardown. Menu: circle behind the labels (clip frame first sibling, art second), labels switch
   to red/JJK font as the circle edge passes their position, art rises after the circle fills the page.
 
+- **R38 test-6:** height re-added the way the game's own `ConsoleCommands.SetPlayerHeight` does it (IL read with
+  tools/ilcalls.py): ReleaseCreature, calibration.height=h, SetHeight(h), SetCreature(c,false),
+  SetHeightOffset(heightOffset+(h-old)); undone the same way. Sukuna hair: `ShrineTrueForm.AddHair` builds swept
+  blades + a hair-textured cap on the head mesh's scalp (hairline 7cm above eyes front / 6cm below back), texture
+  Assets/TrueForm/hair_sukuna.png, cloned skin shader; player hair renderers hidden. Closed domain shell:
+  `Enclosure()` raycasts walls (shrinks radius) and the highest floor up to knee height (flat underside).
+
 ## 5. Hand poses (poser can only CURL fingers 0..1, not spread them)
 
 - Claw sign: thumb 0, index 0, middle 0 (index and middle fully extended), ring .24, little .34.
