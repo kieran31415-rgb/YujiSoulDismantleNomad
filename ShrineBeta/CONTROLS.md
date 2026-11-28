@@ -168,7 +168,8 @@ selecting on the spell wheel never casts.
 - A mouth opens on your belly: your own skin forms its lips, with the Sukuna model's teeth, tongue and mouth inside, and the
   face growth with its two eyes covers the right of your face; both are fitted to your body's own shape.
 - Arm and wrist markings become single, thicker bands; the forehead and stomach marks go.
-- You stand seven feet tall (BOOK > Incarnation > True Form Height, on by default); your own height comes back after.
+- Holding a weapon or object in an upper hand with a spell equipped: that side's LOWER hand casts it - trigger fires
+  from the lower palm. The spell wheel button still belongs to the held item, so spells can't be changed from there.
 - Turning The Fallen off (or dropping below 20 fingers) folds the lower arms back in and removes it all.
 
 **Hyperfocus (the game's own slow-motion spell) : as normal**
@@ -203,12 +204,12 @@ selecting on the spell wheel never casts.
 
 ## SETTINGS (BOOK > Mods > SHRINE Beta)
 
-The page has its own look: after a second a black domain spreads from the middle, the Malevolent Shrine artwork
-rises out of it, and the options slide up in blood red in the Jujutsu Kaisen font.
+The page has its own look: after a second a black domain spreads from the middle behind the options, turning each
+one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, the Malevolent Shrine rises out of it.
 
 - **The Fallen** — Stat Increase, Mark Visibility, Shrine Without The Fallen (Dismantle, Cleave and Furnace usable
   without The Fallen), Binding Vow: Furnace Trade Off.
-- **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form, True Form Height.
+- **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form.
 - **Shrine Appearance** — Yuji's Shrine, Combined Shrine.
 - **Visuals** — Visual Style (Simple / Impact / High VFX), Visible Dismantles, Dismantle Surface Cuts, Big Cleave
   Effect, Slash Colour, Hand Shockwave.

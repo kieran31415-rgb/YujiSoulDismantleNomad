@@ -10,9 +10,9 @@ namespace ShrineNomad
     /// <summary>
     /// Restyles ONLY this mod's page in BOOK &gt; Mods, as a domain expanding and the shrine appearing:
     ///  0.0-1.0s  the page opens exactly as normal;
-    ///  1.0-1.8s  a black circle grows from the middle until the page is black;
-    ///  1.8-2.9s  the Malevolent Shrine artwork forms out of the black and rises into place;
-    ///  2.6-3.8s  every label slides up into place in blood red, in the Jujutsu Kaisen font.
+    ///  1.0-2.4s  a black circle (behind the words, clipped to this page) grows from the middle to its corners;
+    ///            each label turns blood red, in the Jujutsu Kaisen font, as the circle's edge passes it;
+    ///  2.4-3.5s  with the page black, the Malevolent Shrine artwork rises out of it.
     /// After that the colour and font are held every frame (the game's UI kept turning labels white).
     /// Other mods' pages are never touched. UnityEngine.UI and TextMeshPro are not compile references, so their
     /// components are reached by reflection (RawImage, TMP_Text and TMP_FontAsset).
@@ -23,9 +23,9 @@ namespace ShrineNomad
         private static readonly Color Header=new Color(.95f,.06f,.04f,1f);
         private const string BackgroundName="SHRINE_MenuBackground",CircleName="SHRINE_MenuDomain",ClipName="SHRINE_MenuDomainClip";
         private static RectTransform clipFrame;
-        private const float Wait=1f,CircleEnd=1.8f,ArtEnd=2.9f,TextStart=2.6f,TextSlide=.55f,TextStagger=.035f;
+        private const float Wait=1f,CircleEnd=2.4f,ArtEnd=3.5f;
 
-        private sealed class Label { internal Component text; internal object font; internal Color color; internal Vector4 margin; internal bool header; internal int order; }
+        private sealed class Label { internal Component text; internal object font; internal Color color; internal Vector4 margin; internal bool header; internal int order; internal float changedAt=-1f; }
 
         private static bool hooked;
         private static string root;
@@ -152,51 +152,51 @@ namespace ShrineNomad
             Rect r=area.rect;
             if(Time.unscaledTime>=nextScan){nextScan=Time.unscaledTime+.5f;Scan();}
 
-            // 1. The domain: a black circle from the middle until the page is black, then it thins away.
-            float diag=Mathf.Sqrt(r.width*r.width+r.height*r.height)*1.15f;
+            // Behind everything: the domain (black circle, clipped to this page), then the shrine art, then the words.
+            if(clipFrame){clipFrame.SetAsFirstSibling();if(!clipFrame.gameObject.activeSelf)clipFrame.gameObject.SetActive(true);}
+            if(bgRect)bgRect.SetSiblingIndex(clipFrame?1:0);
+
+            // 1. The domain expands from the middle to the page's corners (never past the page: RectMask2D).
+            float full=Mathf.Sqrt(r.width*r.width+r.height*r.height)*.5f+4f;
             float grow=Mathf.Clamp01((t-Wait)/(CircleEnd-Wait));
-            float fade=Mathf.Clamp01((t-CircleEnd)/(ArtEnd-CircleEnd-.2f));
-            bool circleOn=fade<1f;
-            if(circleRect.gameObject.activeSelf!=circleOn)circleRect.gameObject.SetActive(circleOn);
-            if(circleOn)
+            float radius=full*(grow*grow*(3f-2f*grow));
+            if(!circleRect.gameObject.activeSelf)circleRect.gameObject.SetActive(true);
+            circleRect.sizeDelta=Vector2.one*Mathf.Max(1f,radius*2f);
+            pRawColor.SetValue(circleRaw,Color.black,null);
+
+            // 2. Each label turns blood red, in the Jujutsu Kaisen font, as the circle's edge passes it.
+            Vector2 centre=r.center;
+            foreach(Label l in ordered)
             {
-                if(clipFrame)clipFrame.SetAsLastSibling();
-                float e=grow*grow*(3f-2f*grow);
-                circleRect.sizeDelta=Vector2.one*Mathf.Max(1f,diag*e);
-                pRawColor.SetValue(circleRaw,new Color(0f,0f,0f,1f-fade*fade),null);
+                if(!l.text)continue;
+                if(l.changedAt<0f)
+                {
+                    Vector2 at=(Vector2)area.InverseTransformPoint(l.text.transform.position)-centre;
+                    if(at.magnitude>radius)continue;
+                    l.changedAt=t;
+                    if(jjkFont!=null)pFont.SetValue(l.text,jjkFont,null);
+                }
+                else if(jjkFont!=null && !ReferenceEquals(pFont.GetValue(l.text,null),jjkFont))pFont.SetValue(l.text,jjkFont,null);
+                float k=Mathf.Clamp01((t-l.changedAt)/.25f);
+                Color target=l.header?Header:Blood;
+                pColor.SetValue(l.text,Color.Lerp(l.color,target,k),null);
             }
 
-            // 2. The shrine forms out of the black and rises into place.
+            // 3. Once the domain fills the page, the shrine rises out of it.
             bool artOn=t>=CircleEnd;
             if(bgRect.gameObject.activeSelf!=artOn)bgRect.gameObject.SetActive(artOn);
             if(artOn)
             {
                 float a=Mathf.Clamp01((t-CircleEnd)/(ArtEnd-CircleEnd));float ease=1f-(1f-a)*(1f-a)*(1f-a);
-                float drop=(1f-ease)*r.height*.14f;
-                bgRect.SetAsFirstSibling();
+                float drop=(1f-ease)*r.height*.16f;
                 bgRect.offsetMin=new Vector2(0f,-drop);bgRect.offsetMax=new Vector2(0f,-drop);
-                float bright=Mathf.Lerp(.15f,1f,ease);
+                float bright=Mathf.Lerp(.2f,1f,ease);
                 pRawColor.SetValue(bgRaw,new Color(bright,bright,bright,ease),null);
                 if(r.width>1f && r.height>1f)
                 {
                     float aspect=r.width/r.height;
                     pRawUv.SetValue(bgRaw,aspect>=1f?new Rect(0f,(1f-1f/aspect)*.5f,1f,1f/aspect):new Rect((1f-aspect)*.5f,0f,aspect,1f),null);
                 }
-            }
-
-            // 3. The words: hidden while the page is black, then each slides up in turn, blood red, JJK font.
-            if(t<CircleEnd)return;   // still the ordinary page under the growing circle
-            for(int i=0;i<ordered.Count;i++)
-            {
-                Label l=ordered[i];
-                if(!l.text)continue;
-                if(jjkFont!=null && !ReferenceEquals(pFont.GetValue(l.text,null),jjkFont))pFont.SetValue(l.text,jjkFont,null);
-                float k=Mathf.Clamp01((t-TextStart-Mathf.Min(l.order,30)*TextStagger)/TextSlide);
-                float e=1f-(1f-k)*(1f-k);
-                Color c=l.header?Header:Blood;c.a=e;
-                pColor.SetValue(l.text,c,null);
-                Vector4 m=l.margin;m.y=l.margin.y-(1f-e)*28f;m.w=l.margin.w+(1f-e)*28f;   // pushed down, sliding up
-                pMargin.SetValue(l.text,m,null);
             }
         }
 
@@ -236,6 +236,7 @@ namespace ShrineNomad
             labels.Clear();ordered.Clear();
             if(bgRect)bgRect.gameObject.SetActive(false);
             if(circleRect)circleRect.gameObject.SetActive(false);
+            if(clipFrame)clipFrame.gameObject.SetActive(false);
         }
 
         private static bool LoadArt()

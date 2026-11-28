@@ -160,8 +160,11 @@ Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `Y
   one depth (grid at mouth centre), x/y/h x0.88; all stomach h<0 x0.5. Cavity = lip-patch tris with h<-2mm inside
   ellipse .13x.06. Sculpted-skin normals slerped by displacement (no ring). Stomach marks `front_sukuna_v0840.png`
   (65% long, 80% wide); True Form texture = chest marks only. Menu circle inside a RectMask2D clip frame.
-  True Form Height option: Creature.SetHeight(2.1336) while True Form shows, previous height restored
-  (gate.ApplyTrueFormHeight).
+  (A 7ft True Form via Creature.SetHeight was tried and REMOVED in test 5: it wrecked the VR avatar.)
+- **R38 test-5:** lower-hand casting (`ShrineTrueForm.LowerHandCasting`): upper hand grabbing + spell equipped ->
+  caster.magicSource moved to a proxy on the lower hand copy, ClearDisallowCasting each frame, trigger -> Fire/FireAxis;
+  restored on release/teardown. Menu: circle behind the labels (clip frame first sibling, art second), labels switch
+  to red/JJK font as the circle edge passes their position, art rises after the circle fills the page.
 
 ## 5. Hand poses (poser can only CURL fingers 0..1, not spread them)
 

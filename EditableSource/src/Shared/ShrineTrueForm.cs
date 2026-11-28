@@ -153,6 +153,70 @@ namespace ShrineNomad
         private readonly MaterialPropertyBlock block=new MaterialPropertyBlock();
         private bool holesApplied;
 
+        // ------------------------------------------------------------------ casting with the lower hands
+        /// <summary>
+        /// While an upper hand holds something (weapon, staff, object) and has a spell equipped, its lower hand
+        /// casts instead: the caster's magic source is moved to the lower palm and the trigger fires it. The spell
+        /// wheel stays with the upper hand (the held item keeps its own alternate use), so spells can't be changed
+        /// from the lower hand.
+        /// </summary>
+        private sealed class LowerCast
+        {
+            internal Transform hand,copy,proxy,originalSource;
+            internal SpellCaster caster;
+            internal bool redirected,firing;
+        }
+        private readonly LowerCast[] casting=new LowerCast[2];
+
+        private void LowerHandCasting(Creature player)
+        {
+            for(int side=0;side<2;side++)
+            {
+                LowerCast c=casting[side];
+                if(c==null)continue;
+                RagdollHand hand=player.GetHand(side==0?Side.Left:Side.Right);
+                SpellCaster caster=hand?hand.caster:null;
+                bool want=emerge>.9f && c.copy && c.hand && caster && hand.grabbedHandle && caster.spellInstance!=null &&
+                          hand.playerHand!=null && hand.playerHand.controlHand!=null;
+                if(!want){Release(c);continue;}
+                if(!c.redirected || c.caster!=caster)
+                {
+                    Release(c);
+                    if(!caster.magicSource)continue;
+                    if(!c.proxy){c.proxy=new GameObject("SHRINE_LowerPalm_"+(side==0?"L":"R")).transform;c.proxy.SetParent(c.copy,false);}
+                    // The palm point keeps the same place relative to the lower hand as the magic source has to the upper.
+                    c.proxy.localPosition=c.hand.InverseTransformPoint(caster.magicSource.position);
+                    c.proxy.localRotation=Quaternion.Inverse(c.hand.rotation)*caster.magicSource.rotation;
+                    c.caster=caster;c.originalSource=caster.magicSource;
+                    caster.magicSource=c.proxy;c.redirected=true;
+                    Debug.Log("[SHRINE TrueForm] "+(side==0?"left":"right")+" lower hand casts "+caster.spellInstance.id+" (upper hand holding "+hand.grabbedHandle.name+")");
+                }
+                // Grabbing blocks casting on that hand; the lower hand is free.
+                caster.ClearDisallowCasting();
+                float axis=hand.playerHand.controlHand.useAxis;
+                bool press=axis>=.5f;
+                if(press!=c.firing){caster.Fire(press);c.firing=press;}
+                if(press)caster.FireAxis(axis);
+            }
+        }
+
+        private static void Release(LowerCast c)
+        {
+            if(c==null || !c.redirected)return;
+            try
+            {
+                if(c.caster)
+                {
+                    if(c.firing)c.caster.Fire(false);
+                    if(c.caster.magicSource==c.proxy)c.caster.magicSource=c.originalSource;
+                }
+            }
+            catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] lower-hand cast release: "+e.Message);}
+            c.firing=false;c.redirected=false;c.caster=null;
+        }
+
+        private void ReleaseCasting(){for(int i=0;i<casting.Length;i++){Release(casting[i]);casting[i]=null;}}
+
         internal static bool Wanted(bool fallenActive)
         {
             return fallenActive && ShrineFallenSettings.TrueForm && Mathf.Clamp(ShrineFingerSettings.FingerCount,1,20)==20;
@@ -194,6 +258,7 @@ namespace ShrineNomad
                 // The skin ring carries the body's live skin values (ink, wounds) like the body itself.
                 if(live && p.skinSlot>=0 && Time.unscaledTime>=nextBlocks){p.reference.GetPropertyBlock(block,p.skinSlot);p.renderer.SetPropertyBlock(block,1);}
             }
+            LowerHandCasting(player);
             bool copyBlocks=Time.unscaledTime>=nextBlocks;
             if(copyBlocks)nextBlocks=Time.unscaledTime+.1f;
             foreach(ArmClone a in arms)
@@ -311,6 +376,13 @@ namespace ShrineNomad
                 CloneArms(r,isLeft,true,copies);
                 CloneArms(r,isRight,false,copies);
                 builtFrom.Add(r.GetInstanceID());
+            }
+            // The lower pair's hands (for casting while the upper hands are busy).
+            for(int side=0;side<2;side++)
+            {
+                Transform hand=PartBone(player,side==0?RagdollPart.Type.LeftHand:RagdollPart.Type.RightHand);
+                Transform copy;
+                casting[side]=new LowerCast{hand=hand,copy=hand && copies.TryGetValue(hand,out copy)?copy:null};
             }
             built=arms.Count>0 || pieces.Count>0;
             Debug.Log("[SHRINE TrueForm] built: lower-arm renderers="+arms.Count+" bones="+bones.Count+" pieces="+pieces.Count+
@@ -936,6 +1008,7 @@ namespace ShrineNomad
 
         private void Teardown()
         {
+            ReleaseCasting();
             SetHoles(false);
             foreach(ArmClone a in arms)
             {
