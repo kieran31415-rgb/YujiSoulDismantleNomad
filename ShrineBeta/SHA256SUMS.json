@@ -22,7 +22,7 @@
   "Assets/Shrine_Sukuna_Finger.mtl": "79aedd5f474606c879566ad7bf1219315541e13f82b2a1dcdfc1dcfdcd1e4d8b",
   "Assets/Shrine_Sukuna_Finger.obj": "f60b9388df636c1f68d6ddbdf0743c3a440a9dc88a15e27c94f87c04b5d7a4cc",
   "Assets/SukunaFinger_Color_Lookup.png": "3c9e8953a8b45dfbdb7e4eb0e336bf75c15cbfd0b0db630726167758b71a3c09",
-  "CONTROLS.md": "e84a9771e97b1919fe915020bbd35c93051b10d91819bba1de422ee26189d8a0",
+  "CONTROLS.md": "a2312c6d21d3a352987ccea38b2ebce4d27f75b5df1733231bda181ef43b9206",
   "Domain/shrine_domain.shdm": "87bfb205e9f93b8e22ce6d8780725a4816f71124b4db8a7a2d5434281f2c446d",
   "Domain/tex0.png": "1d6de888f4227ebab80b5f298e6ccdbae34b3a803c63b9869a53fd8cb4c3238d",
   "Domain/tex1.png": "3281ef6991030012a7482f5045929c606c179973460986fbbd1999421e754c5c",
@@ -52,7 +52,7 @@
   "Items/Item_Spell_Shrine_Incarnation.json": "ac35d4049a437850f7450030957e8b97649beef4829b023289de74f19a6b376c",
   "Items/Item_Spell_Shrine_SoulTransfer.json": "a75bde1b30e20db65133aeffce2a2ba472dc3aba9bc608b6cfb7684ac8297f06",
   "Items/Item_Spell_Shrine_TechniqueRestoration.json": "8ccf43786c510603fdc9b2ae6a541ae99ac713e47c8efada91904913c1bb2272",
-  "ShrineNomad.dll": "adb7dab8de810d5d98852b8dd17e791b1144d4292605cde3f13c82632cc28f17",
+  "ShrineNomad.dll": "21b49ff090c48296d141c6410b48e5653b4749b2c55de595ef6f68ad29b7f490",
   "Sounds/dismantle-launch.wav": "2b9dbbbac0ab737235869c073950f0869d1c19baf129daa9eddab98e95da7431",
   "Sounds/domain-expansion.wav": "6ec0893c92f8da373d2a45a56445786c3cb65b6a127e33fab076cf7d01f69666",
   "Sounds/fallen-awakening.wav": "744664d92ea858cc30f5dd8bd3868779bade06f37c22382063db76182c84c0b9",
@@ -75,5 +75,5 @@
   "Spells/Spell_Shrine_SoulTransfer.json": "c48fe2c157fa08602c2d374c5a4589f1d4dd8a998703c5a83697d68b37fbe8c4",
   "Spells/Spell_Shrine_TechniqueRestoration.json": "a59b08808cbb7df616be21cad51255b205c7d0604071573c8b349a7c172a4d7b",
   "Thumbnail.jpg": "dd77660538c7e1696bb9236c5cbb40393dfc59f6366462117598eb663561b335",
-  "manifest.json": "5fe4c9f2930866fc3540a99c9c1579e623485906b083ce1ea454017b657ea87a"
+  "manifest.json": "a5bcb4008b0f3c8b9ffa0a63350bcc5ac3d4233dd5c310bfaa121f9d000a9744"
 }
