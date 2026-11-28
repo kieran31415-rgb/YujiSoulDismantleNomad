@@ -89,10 +89,17 @@ namespace ShrineNomad
             // decal parent or freeze old band meshes in place.
             if (built && Time.unscaledTime>=nextSkinCheck)
             {
-                nextSkinCheck=Time.unscaledTime+2.0f;
+                nextSkinCheck=Time.unscaledTime+0.5f;
                 bool stale=false;
                 foreach(var pair in observedSkin)
-                    if(!pair.Key || ShrineTrueForm.Unwrap(pair.Key.sharedMesh)!=pair.Value){stale=true;break;}
+                {
+                    if(!pair.Key){stale=true;break;}
+                    // A garment that replaces this body part is NOT a skin change: the ink steps aside on its own
+                    // (ShrineSkinInk) and comes straight back when it is taken off. Only a different SKIN mesh
+                    // (e.g. a new body) needs a rebuild.
+                    Mesh now=ShrineTrueForm.Unwrap(pair.Key.sharedMesh);
+                    if(now!=pair.Value && now && IsBareSkin(pair.Key)){stale=true;break;}
+                }
                 if(!stale)
                 {
                     // Reuse the buffer instead of allocating a renderer array
@@ -109,7 +116,7 @@ namespace ShrineNomad
                 // Require a stable mismatch plus a long cooling period, while
                 // preserving the existing markings during brief Manikin swaps.
                 consecutiveStaleChecks=stale?consecutiveStaleChecks+1:0;
-                if(stale && consecutiveStaleChecks>=3 &&
+                if(stale && consecutiveStaleChecks>=2 &&
                     Time.unscaledTime>=nextRebuildAllowed)
                 {
                     Debug.Log("[SHRINE] Sustained Manikin skin change: rebuilding markings once");
@@ -118,7 +125,7 @@ namespace ShrineNomad
                     fadeAlpha=previousFade;
                     attempts=0;
                     retryAfter=Time.unscaledTime+1.2f;
-                    nextRebuildAllowed=Time.unscaledTime+12f;
+                    nextRebuildAllowed=Time.unscaledTime+2f;
                     consecutiveStaleChecks=0;
                 }
             }
@@ -263,10 +270,10 @@ namespace ShrineNomad
             builtTrueForm=TrueFormMarks;
             string assetDirectory = Path.Combine(root, "Assets", "FallenMarkings");
             string[] names = {
-                builtTrueForm ? "front_no_stomach_trueform.png" : "front_original_approved_decals_v0824.png",
+                builtTrueForm ? "front_no_stomach_trueform.png" : "front_sukuna_v0838.png",
                 "back_sukuna_reference_decals_v0824.png",
                 builtTrueForm ? "arms_single_thick_trueform.png" : "arms_original_double_bands_v0824.png",
-                "side_deltoid_circles_v0824.png",
+                "side_deltoid_circle_v0838.png",
                 "top_collar_connection_v0824.png",
                 builtTrueForm ? "face_no_forehead_trueform.png" : "SHRINE_Sukuna_Face_UV_1024_v0832.png",
                 "single_ring_ink_v0834.png",
@@ -359,6 +366,7 @@ namespace ShrineNomad
                 {
                     AddOverlay(source, Part.Thigh, zUp);
                     AddOverlay(source, Part.Ankle, zUp);
+                    AddOverlay(source, Part.Front, zUp);   // the abdomen strokes reach the waist
                 }
                 else
                     for (int part = 0; part < (int)Part.Head; ++part)
@@ -508,7 +516,8 @@ namespace ShrineNomad
             switch (part)
             {
                 case Part.Front:
-                    return c.z > 1.28f && c.z < 1.84f && Mathf.Abs(c.x) < .37f &&
+                    // Down to the waist (R38): the abdomen strokes run on below the old 1.28m cut-off.
+                    return c.z > 1.05f && c.z < 1.84f && Mathf.Abs(c.x) < .37f &&
                         (n.y < -.10f || (Mathf.Abs(n.y) <= .10f && c.y < .02f));
                 case Part.Back:
                     return c.z > 1.28f && c.z < 1.84f && Mathf.Abs(c.x) < .33f &&
@@ -516,8 +525,13 @@ namespace ShrineNomad
                 case Part.Arms:
                     return c.z > 1.13f && c.z < 1.64f && Mathf.Abs(c.x) > .34f;
                 case Part.Side:
-                    return c.z > 1.46f && c.z < 1.79f && Mathf.Abs(c.x) > .26f &&
-                        Mathf.Abs(c.x) < .58f && n.x * c.x > -.04f;
+                {
+                    // R38: the deltoid circle is projected along the shoulder's own outward normal (the arm slopes
+                    // down ~40 deg in the bind pose), not sideways - the old lateral projection stretched it.
+                    Vector3 centre=DeltoidCentre(c.x),normal=DeltoidNormal(c.x);
+                    return c.z > 1.46f && c.z < 1.78f && Mathf.Abs(c.x) > .2f &&
+                        Vector3.Dot(n,normal) > 0f && (c-centre).magnitude < .07f;
+                }
                 case Part.Top:
                     return c.z > 1.68f && c.z < 1.84f && Mathf.Abs(c.x) > .095f &&
                         Mathf.Abs(c.x) < .29f && n.z > .30f;
@@ -525,6 +539,10 @@ namespace ShrineNomad
                 default: return false;
             }
         }
+
+        // Canonical BasSDK coordinates (X lateral, Y depth with front = -Y, Z height), measured on the SDK male.
+        private static Vector3 DeltoidCentre(float x){return new Vector3(x>=0f?.30f:-.30f,.04f,1.632f);}
+        private static Vector3 DeltoidNormal(float x){return new Vector3(x>=0f?.70f:-.70f,0f,.71f);}
 
         /// <summary>Female face correction in UV units (positive = marks move up the face).</summary>
         internal const float FemaleFaceShift=.045f;
@@ -537,7 +555,12 @@ namespace ShrineNomad
                 case Part.Arms:
                     return new Vector2((p.x + .9f) / 1.8f, p.z / 2.10f);
                 case Part.Side:
-                    return new Vector2((p.y + .16f) / .34f, (p.z - 1.44f) / .36f);
+                {
+                    float sg=p.x>=0f?1f:-1f;
+                    Vector3 d=p-DeltoidCentre(p.x);
+                    Vector3 up=new Vector3(-sg*.71f,0f,.70f);   // in the plane of the circle, perpendicular to its normal
+                    return new Vector2(.5f+d.y/.16f,.5f+Vector3.Dot(d,up)/.16f);
+                }
                 case Part.Top:
                     return new Vector2((p.x + .42f) / .84f, (p.y + .19f) / .38f);
                 default: return originalUv;

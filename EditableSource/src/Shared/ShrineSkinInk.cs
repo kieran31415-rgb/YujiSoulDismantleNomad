@@ -18,6 +18,8 @@ namespace ShrineNomad
             internal Texture[] bases;
             internal RenderTexture[] targets;
             internal readonly List<Stamp> stamps=new List<Stamp>();
+            internal Mesh mesh;        // the skin mesh this ink was made for
+            internal bool dormant;     // the renderer is showing something else (a garment that replaces the body)
         }
         private readonly Dictionary<SkinnedMeshRenderer,Surface> surfaces=new Dictionary<SkinnedMeshRenderer,Surface>();
         private float lastAlpha=-1f,nextDraw,nextBind;
@@ -28,7 +30,7 @@ namespace ShrineNomad
             Surface surface;
             if(!surfaces.TryGetValue(renderer,out surface))
             {
-                surface=new Surface{renderer=renderer,originals=renderer.sharedMaterials};
+                surface=new Surface{renderer=renderer,originals=renderer.sharedMaterials,mesh=ShrineTrueForm.Unwrap(renderer.sharedMesh)};
                 surface.bases=new Texture[surface.originals.Length];
                 surface.targets=new RenderTexture[surface.originals.Length];
                 surface.properties=new string[surface.originals.Length];
@@ -215,6 +217,20 @@ namespace ShrineNomad
             foreach(Surface surface in surfaces.Values)
             {
                 if(!surface.renderer)continue;
+                // Clothing that REPLACES the body (Manikin swaps this renderer's mesh and material for the garment's):
+                // the ink must not follow onto the garment. Step aside until the skin mesh comes back, then rebind
+                // at once, so taking the garment off shows the markings with no gap.
+                if(ShrineTrueForm.Unwrap(surface.renderer.sharedMesh)!=surface.mesh)
+                {
+                    if(!surface.dormant)
+                    {
+                        surface.dormant=true;
+                        for(int i=0;i<surface.targets.Length;i++)if(surface.targets[i])surface.renderer.SetPropertyBlock(null,i);
+                        Debug.Log("[SHRINE] Markings step aside: "+surface.renderer.name+" now shows a garment");
+                    }
+                    continue;
+                }
+                if(surface.dormant){surface.dormant=false;Debug.Log("[SHRINE] Markings back on "+surface.renderer.name);}
                 Material[] current=surface.renderer.sharedMaterials;
                 for(int i=0;i<surface.targets.Length && i<current.Length;i++)
                 {
@@ -223,7 +239,8 @@ namespace ShrineNomad
                     // Manikin can reuse a renderer and replace only its material.
                     // Do not reapply a skin atlas to a newly equipped garment.
                     string materialName=current[i].name.ToLowerInvariant();
-                    if(materialName.Contains("cloth") || materialName.Contains("trouser") ||
+                    if(materialName.Contains("cloth") || materialName.Contains("trouser") || materialName.Contains("civilian") ||
+                       materialName.Contains("shirt") || materialName.Contains("tunic") || materialName.Contains("robe") ||
                        materialName.Contains("pant") || materialName.Contains("boot") ||
                        materialName.Contains("shoe") || materialName.Contains("armor") ||
                        materialName.Contains("armour") || materialName.Contains("leather"))

@@ -10,14 +10,16 @@ namespace ShrineNomad
     // standalone strip accidentally removed this step, leaving Dismantle blank.
     internal static class ShrineSpellIcons
     {
-        private static Sprite cleave, dismantle, fallen, furnace, soulTransfer, restoration;
+        private static Sprite combined, cleave, dismantle, fallen, furnace, soulTransfer, restoration;
+        private static Sprite lastDismantleIcon;
         private static bool loggedCleave, loggedDismantle, loggedFallen, loggedFurnace, loggedSoulTransfer, loggedRestoration;
-        private static bool errorCleave, errorDismantle, errorFallen, errorFurnace, errorSoulTransfer, errorRestoration;
+        private static bool errorCombined, errorCleave, errorDismantle, errorFallen, errorFurnace, errorSoulTransfer, errorRestoration;
         public static void Apply(string root)
         {
             if (string.IsNullOrEmpty(root)) return;
             if (!cleave) cleave = Load(root, "Cleave", ref errorCleave);
             if (!dismantle) dismantle = Load(root, "Dismantle", ref errorDismantle);
+            if (!combined) combined = Load(root, "Combined", ref errorCombined);
             if(!fallen) fallen=Load(root,"Fallen",ref errorFallen);
             if(!furnace) furnace=Load(root,"Furnace",ref errorFurnace);
             if(!soulTransfer) soulTransfer=Load(root,"SoulTransfer",ref errorSoulTransfer);
@@ -27,7 +29,10 @@ namespace ShrineNomad
             Register("SpellShrineTechniqueRestoration",restoration,ref loggedRestoration);
             Register("SpellShrineFurnace",furnace,ref loggedFurnace);
             Register("SpellCleaveNomad", cleave, ref loggedCleave);
-            Register("SpellShrineDismantle", dismantle, ref loggedDismantle);
+            // Combined Shrine: the Dismantle entry is "Shrine" and shows the two-knives icon.
+            Sprite shown = ShrineAppearanceSettings.CombinedTechnique && combined ? combined : dismantle;
+            if (shown != lastDismantleIcon) { loggedDismantle = false; lastDismantleIcon = shown; }
+            Register("SpellShrineDismantle", shown, ref loggedDismantle);
         }
 
         private static Sprite Load(string root, string name, ref bool errorLogged)

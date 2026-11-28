@@ -42,7 +42,7 @@ namespace ShrineNomad
         }
         private sealed class BoneCopy { internal Transform original, copy; internal bool left; }
         private sealed class Hole { internal SkinnedMeshRenderer renderer; internal Mesh original, holed; }
-        private sealed class Piece { internal SkinnedMeshRenderer renderer, reference; }
+        private sealed class Piece { internal SkinnedMeshRenderer renderer, reference; internal int skinSlot=-1; }
 
         private struct Frame
         {
@@ -58,41 +58,48 @@ namespace ShrineNomad
         {
             private readonly float x0,y0,cell;private readonly int nx,ny;
             private readonly float[] depth;private readonly int[] vertex;private readonly bool[] known;
+            private readonly Vector2[] uvs;   // the body skin's own texture coordinate at the front surface
             internal int Filled;
             internal SurfaceGrid(float xMin,float xMax,float yMin,float yMax,float cellSize)
             {
                 x0=xMin;y0=yMin;cell=cellSize;
                 nx=Mathf.Max(2,(int)((xMax-xMin)/cell)+1);ny=Mathf.Max(2,(int)((yMax-yMin)/cell)+1);
-                depth=new float[nx*ny];vertex=new int[nx*ny];known=new bool[nx*ny];
+                depth=new float[nx*ny];vertex=new int[nx*ny];known=new bool[nx*ny];uvs=new Vector2[nx*ny];
                 for(int i=0;i<depth.Length;i++){depth[i]=float.NegativeInfinity;vertex[i]=-1;}
             }
             internal bool Inside(float x,float y){return x>=x0 && y>=y0 && x<x0+(nx-1)*cell && y<y0+(ny-1)*cell;}
-            internal void Splat(float x,float y,float f,int v)
+            internal void Splat(float x,float y,float f,int v,Vector2 uv)
             {
                 if(!Inside(x,y))return;
                 int i=(int)((y-y0)/cell)*nx+(int)((x-x0)/cell);
-                if(f>depth[i]){depth[i]=f;vertex[i]=v;if(!known[i]){known[i]=true;Filled++;}}
+                if(f>depth[i]){depth[i]=f;vertex[i]=v;uvs[i]=uv;if(!known[i]){known[i]=true;Filled++;}}
+            }
+            internal Vector2 Uv(float x,float y)
+            {
+                float fx=Mathf.Clamp((x-x0)/cell,0f,nx-1.001f),fy=Mathf.Clamp((y-y0)/cell,0f,ny-1.001f);
+                int i=(int)fx,j=(int)fy;float tx=fx-i,ty=fy-j;
+                return Vector2.Lerp(Vector2.Lerp(uvs[j*nx+i],uvs[j*nx+i+1],tx),Vector2.Lerp(uvs[(j+1)*nx+i],uvs[(j+1)*nx+i+1],tx),ty);
             }
             internal void Finish()
             {
                 // Fill empty cells from their neighbours (diffusion), then blur ~1cm like the model's field.
-                var next=new float[depth.Length];var nextV=new int[depth.Length];var add=new List<int>(256);
+                var next=new float[depth.Length];var nextV=new int[depth.Length];var nextUv=new Vector2[depth.Length];var add=new List<int>(256);
                 for(int pass=0;pass<400;pass++)
                 {
                     add.Clear();
                     for(int y=0;y<ny;y++)for(int x=0;x<nx;x++)
                     {
                         int i=y*nx+x;if(known[i])continue;
-                        float sum=0f;int count=0,v=-1;
+                        float sum=0f;int count=0,v=-1;Vector2 uvSum=Vector2.zero;
                         for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++)
                         {
                             int xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=nx||yy>=ny)continue;
-                            int j=yy*nx+xx;if(!known[j])continue;sum+=depth[j];count++;if(v<0)v=vertex[j];
+                            int j=yy*nx+xx;if(!known[j])continue;sum+=depth[j];uvSum+=uvs[j];count++;if(v<0)v=vertex[j];
                         }
-                        if(count==0)continue;next[i]=sum/count;nextV[i]=v;add.Add(i);
+                        if(count==0)continue;next[i]=sum/count;nextV[i]=v;nextUv[i]=uvSum/count;add.Add(i);
                     }
                     if(add.Count==0)break;
-                    foreach(int i in add){depth[i]=next[i];vertex[i]=nextV[i];known[i]=true;}
+                    foreach(int i in add){depth[i]=next[i];vertex[i]=nextV[i];uvs[i]=nextUv[i];known[i]=true;}
                 }
                 for(int i=0;i<depth.Length;i++)if(!known[i])depth[i]=0f;
                 int r=Mathf.Max(1,Mathf.RoundToInt(.006f/cell));
@@ -183,6 +190,8 @@ namespace ShrineNomad
                 bool live=show && p.reference && p.reference.enabled && p.reference.gameObject.activeInHierarchy;
                 if(p.renderer.enabled!=live)p.renderer.enabled=live;
                 if(p.reference){p.renderer.shadowCastingMode=p.reference.shadowCastingMode;p.renderer.gameObject.layer=p.reference.gameObject.layer;}
+                // The skin ring carries the body's live skin values (ink, wounds) like the body itself.
+                if(live && p.skinSlot>=0 && Time.unscaledTime>=nextBlocks){p.reference.GetPropertyBlock(block,p.skinSlot);p.renderer.SetPropertyBlock(block,1);}
             }
             bool copyBlocks=Time.unscaledTime>=nextBlocks;
             if(copyBlocks)nextBlocks=Time.unscaledTime+.1f;
@@ -224,6 +233,7 @@ namespace ShrineNomad
         // ------------------------------------------------------------------ build
         private void Build(Creature player)
         {
+            var clock=System.Diagnostics.Stopwatch.StartNew();
             Teardown();
             if(!player.ragdoll || !player.centerEyes)throw new InvalidOperationException("player has no ragdoll/eyes yet");
             Transform head=PartBone(player,RagdollPart.Type.Head),torso=PartBone(player,RagdollPart.Type.Torso);
@@ -231,8 +241,7 @@ namespace ShrineNomad
             if(!head || !torso || !leftArm || !rightArm)throw new InvalidOperationException("missing ragdoll mesh bones");
 
             var all=new List<SkinnedMeshRenderer>(player.GetComponentsInChildren<SkinnedMeshRenderer>(true));
-            all.RemoveAll(r=>!r || !r.sharedMesh || r.name.StartsWith("SHRINE") || !r.gameObject.activeInHierarchy ||
-                r.name.IndexOf("vfx",StringComparison.OrdinalIgnoreCase)>=0);
+            all.RemoveAll(r=>!Usable(r));
             SkinnedMeshRenderer headSkin=Best(all,r=>ShrineFallenMarkings.IsBareSkin(r) && ShrineFallenMarkings.IsHead(r) && Index(r,head)>=0);
             SkinnedMeshRenderer torsoSkin=Best(all,r=>ShrineFallenMarkings.IsBareSkin(r) && !ShrineFallenMarkings.IsHead(r) &&
                 !ShrineFallenMarkings.IsSkinLegs(r) && Index(r,torso)>=0);
@@ -299,7 +308,7 @@ namespace ShrineNomad
             built=arms.Count>0 || pieces.Count>0;
             Debug.Log("[SHRINE TrueForm] built: lower-arm renderers="+arms.Count+" bones="+bones.Count+" pieces="+pieces.Count+
                 " belly holes="+holes.Count+" scale="+torsoFrame.k.ToString("F3")+" torso="+torsoSkin.name+" head="+(headSkin?headSkin.name:"none")+
-                " skinTone="+skinTone);
+                " skinTone="+skinTone+" in "+clock.ElapsedMilliseconds+"ms");
             SyncBones();
         }
 
@@ -370,6 +379,7 @@ namespace ShrineNomad
         {
             var grid=new SurfaceGrid(x0,x1,y0,y1,cell);
             Mesh mesh=r.sharedMesh;Vector3[] v=mesh.vertices;
+            Vector2[] tex=mesh.uv;bool hasUv=tex!=null && tex.Length==v.Length;
             var mx=new float[v.Length];var my=new float[v.Length];var mf=new float[v.Length];
             for(int i=0;i<v.Length;i++)f.Model(v[i],out mx[i],out my[i],out mf[i]);
             Material[] mats=r.sharedMaterials;
@@ -386,7 +396,8 @@ namespace ShrineNomad
                     {
                         float u=p/(float)n,w=q/(float)n,z=1f-u-w;
                         int near=z>=u&&z>=w?a:(u>=w?b:c);
-                        grid.Splat(mx[a]*z+mx[b]*u+mx[c]*w,my[a]*z+my[b]*u+my[c]*w,mf[a]*z+mf[b]*u+mf[c]*w,near);
+                        grid.Splat(mx[a]*z+mx[b]*u+mx[c]*w,my[a]*z+my[b]*u+my[c]*w,mf[a]*z+mf[b]*u+mf[c]*w,near,
+                            hasUv?tex[a]*z+tex[b]*u+tex[c]*w:Vector2.zero);
                     }
                 }
             }
@@ -419,10 +430,45 @@ namespace ShrineNomad
                 weights[i]=v>=0 && v<source.Length?source[v]:new BoneWeight{boneIndex0=0,weight0=1f};
                 colors[i]=new Color32(255,255,255,255);
             }
+            // The lip patch's outer ring is drawn with the body's OWN skin material and texture coordinates, so the
+            // mouth is moulded into the belly with no visible edge (R38 test 2 looked like a hole with a mouth in it).
+            int skinSlot=-1;int[] skinTris=null;
+            if(name=="stomach_lips")
+            {
+                Material[] mats=reference.sharedMaterials;
+                for(int m=0;m<mats.Length;m++)if(mats[m] && !ShrineFallenMarkings.IsClothingMaterial(mats[m].name)){skinSlot=m;break;}
+            }
+            if(skinSlot>=0)
+            {
+                var keep=new List<int>(tris.Length);var ring=new List<int>(tris.Length);
+                var remap=new Dictionary<int,int>();
+                var p2=new List<Vector3>(pos);var n2=new List<Vector3>(nrm);var u2=new List<Vector2>(uv);var w2=new List<BoneWeight>(weights);var c2=new List<Color32>(colors);
+                Func<int,float> rad=i=>{float ex=data[i*8]/PatchA,ey=(data[i*8+1]-MouthHeight)/PatchB;return Mathf.Sqrt(ex*ex+ey*ey);};
+                for(int t=0;t+2<tris.Length;t+=3)
+                {
+                    int ta=tris[t],tb=tris[t+1],tc=tris[t+2];
+                    if(Mathf.Min(rad(ta),Mathf.Min(rad(tb),rad(tc)))<.6f){keep.Add(ta);keep.Add(tb);keep.Add(tc);continue;}
+                    foreach(int i in new[]{ta,tb,tc})
+                    {
+                        int k;
+                        if(!remap.TryGetValue(i,out k))
+                        {
+                            k=p2.Count;remap[i]=k;
+                            p2.Add(pos[i]);n2.Add(nrm[i]);w2.Add(weights[i]);c2.Add(colors[i]);
+                            u2.Add(grid.Uv(data[i*8],data[i*8+1]));
+                        }
+                        ring.Add(k);
+                    }
+                }
+                pos=p2.ToArray();nrm=n2.ToArray();uv=u2.ToArray();weights=w2.ToArray();colors=c2.ToArray();
+                tris=keep.ToArray();skinTris=ring.ToArray();count=pos.Length;
+            }
             var mesh=new Mesh{name="SHRINE TrueForm "+name};
             if(count>65535)mesh.indexFormat=IndexFormat.UInt32;
             mesh.vertices=pos;mesh.normals=nrm;mesh.uv=uv;mesh.uv2=uv;mesh.colors32=colors;
-            mesh.triangles=tris;mesh.boneWeights=weights;mesh.bindposes=reference.sharedMesh.bindposes;
+            if(skinTris!=null){mesh.subMeshCount=2;mesh.SetTriangles(tris,0);mesh.SetTriangles(skinTris,1);}
+            else mesh.triangles=tris;
+            mesh.boneWeights=weights;mesh.bindposes=reference.sharedMesh.bindposes;
             mesh.RecalculateBounds();mesh.RecalculateTangents();
             owned.Add(mesh);
 
@@ -436,12 +482,14 @@ namespace ShrineNomad
             go.transform.localPosition=reference.transform.localPosition;go.transform.localRotation=reference.transform.localRotation;go.transform.localScale=reference.transform.localScale;
             go.layer=reference.gameObject.layer;
             var smr=go.AddComponent<SkinnedMeshRenderer>();
-            smr.sharedMesh=mesh;smr.sharedMaterial=material;
+            smr.sharedMesh=mesh;
+            if(skinTris!=null)smr.sharedMaterials=new[]{material,reference.sharedMaterials[skinSlot]};
+            else smr.sharedMaterial=material;
             smr.bones=reference.bones;smr.rootBone=reference.rootBone;
             Bounds b=reference.localBounds;b.Expand(.3f);smr.localBounds=b;
             smr.shadowCastingMode=reference.shadowCastingMode;smr.receiveShadows=true;smr.enabled=false;
             owned.Add(go);
-            pieces.Add(new Piece{renderer=smr,reference=reference});
+            pieces.Add(new Piece{renderer=smr,reference=reference,skinSlot=skinTris!=null?skinSlot:-1});
         }
 
         private static bool litLooked;
@@ -590,6 +638,9 @@ namespace ShrineNomad
                 }
             var subs=new List<int>[mesh.subMeshCount];
             for(int s=0;s<subs.Length;s++)subs[s]=new List<int>(mesh.GetTriangles(s));
+            // Only triangles the opening's edge passes through are subdivided: inside ones are dropped whole and
+            // outside ones kept whole, so the work stays small (R38 test 2: subdividing everything froze ~0.5s).
+            Func<Vector3,float> ell=m=>{float ex=m.x/HoleA,ey=(m.y-MouthHeight)/HoleB;return ex*ex+ey*ey;};
             Func<int,int,int,bool> near=(a,b,c)=>
             {
                 Vector3 A=h.model[a],B=h.model[b],C=h.model[c];
@@ -599,7 +650,14 @@ namespace ShrineNomad
                 Vector3 mid=(A+B+C)/3f;
                 if(Mathf.Max(A.z,Mathf.Max(B.z,C.z))<belly.Depth(mid.x,mid.y)-.06f)return false;
                 float e=Mathf.Max(Vector2.Distance(A,B),Mathf.Max(Vector2.Distance(B,C),Vector2.Distance(C,A)));
-                return e>.006f;
+                if(e<=.006f)return false;
+                bool inside=false,outside=false;
+                foreach(Vector3 q in new[]{A,B,C,mid,(A+B)*.5f,(B+C)*.5f,(C+A)*.5f})
+                {if(ell(q)<1f)inside=true;else outside=true;}
+                if(inside && outside)return true;
+                // A big triangle can hold the whole opening with every sample outside it.
+                if(!inside && minX<0f && maxX>0f && minY<MouthHeight && maxY>MouthHeight)return true;
+                return false;
             };
             var split=new HashSet<long>();
             Func<int,int,long> key=(a,b)=>a<b?((long)a<<32)|(uint)b:((long)b<<32)|(uint)a;
@@ -792,6 +850,15 @@ namespace ShrineNomad
             arms.Add(entry);
         }
 
+        /// <summary>The body renderers True Form copies. The build and the wardrobe check MUST use the same rule:
+        /// R38 test 2 rebuilt every second (a 0.7s freeze each time) because the VFX renderer was skipped by the
+        /// build but counted as "newly equipped" by the check.</summary>
+        private static bool Usable(SkinnedMeshRenderer r)
+        {
+            return r && r.sharedMesh && !r.name.StartsWith("SHRINE") && r.gameObject.activeInHierarchy &&
+                r.name.IndexOf("vfx",StringComparison.OrdinalIgnoreCase)<0;
+        }
+
         // ------------------------------------------------------------------ upkeep
         private bool Stale(Creature player)
         {
@@ -802,7 +869,7 @@ namespace ShrineNomad
             foreach(Piece p in pieces)if(!p.reference)return true;
             foreach(SkinnedMeshRenderer r in player.GetComponentsInChildren<SkinnedMeshRenderer>(false))
             {
-                if(!r || !r.sharedMesh || r.name.StartsWith("SHRINE"))continue;
+                if(!Usable(r))continue;
                 if(!builtFrom.Contains(r.GetInstanceID()))return true;   // newly equipped garment
             }
             return false;

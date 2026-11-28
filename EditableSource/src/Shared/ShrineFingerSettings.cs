@@ -49,8 +49,13 @@ namespace ShrineNomad {
   }
 
   [ModOptionCategory(ShrineFingerSettings.Category,ShrineFingerSettings.CategoryOrder)]
-  [ModOption("Shrine Without The Fallen","Off (default): Dismantle, Cleave and Furnace are only on the spell wheel while The Fallen is on. On: they are always available, Fallen or not (they hit harder with The Fallen on). The domain always needs The Fallen.")]
+  [ModOption("Sukuna's Eyes","On (default): like Yuji, you always carry the closed lines of Sukuna's second pair of eyes under your own. Turning The Fallen on opens them; turning it off closes them. Off: no extra eyes.")]
   [ModOptionOrder(3)]
+  public static bool SukunaEyes=true;
+
+  [ModOptionCategory(ShrineFingerSettings.Category,ShrineFingerSettings.CategoryOrder)]
+  [ModOption("Shrine Without The Fallen","Off (default): Dismantle, Cleave and Furnace are only on the spell wheel while The Fallen is on. On: they are always available, Fallen or not (they hit harder with The Fallen on). The domain always needs The Fallen.")]
+  [ModOptionOrder(4)]
   public static bool ShrineWithoutFallen=false;
   internal static bool DismantleNeedsFallen { get { return !ShrineWithoutFallen; } }
   internal static bool CleaveNeedsFallen { get { return !ShrineWithoutFallen; } }

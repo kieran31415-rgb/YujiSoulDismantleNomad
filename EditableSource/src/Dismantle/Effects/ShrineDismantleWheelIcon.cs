@@ -14,6 +14,7 @@ namespace ShrineNomad
     public sealed class ShrineDismantleWheelIcon : ThunderScript
     {
         private Texture2D texture;
+        private Texture2D combinedTexture;   // the two-knives icon while Combined Shrine is on
         private Material material;
         private Material secondMaterial;
         private Mesh mesh;
@@ -44,6 +45,13 @@ namespace ShrineNomad
                     root = Path.Combine(Application.persistentDataPath,
                         "Mods", "ShrineBeta");
                 LoadIcon(Path.Combine(root,"Icons","SHRINE_Dismantle_512.png"));
+                string combined=Path.Combine(root,"Icons","SHRINE_Combined_512.png");
+                if(File.Exists(combined))
+                {
+                    combinedTexture=new Texture2D(2,2,TextureFormat.RGBA32,false);
+                    if(combinedTexture.LoadImage(File.ReadAllBytes(combined))){combinedTexture.filterMode=FilterMode.Bilinear;combinedTexture.wrapMode=TextureWrapMode.Clamp;}
+                    else combinedTexture=null;
+                }
             }
             catch (Exception error)
             {
@@ -108,6 +116,10 @@ namespace ShrineNomad
                 return;
             }
             if (!overlay || !texture) return;
+            // Combined Shrine: Dismantle's orb is the "Shrine" entry, drawn with the two-knives icon.
+            Texture wanted=ShrineAppearanceSettings.CombinedTechnique && combinedTexture ? (Texture)combinedTexture : texture;
+            if(material && material.mainTexture!=wanted)material.mainTexture=wanted;
+            if(secondMaterial && secondMaterial.mainTexture!=wanted)secondMaterial.mainTexture=wanted;
             if (ShrineNomad.ShrineFocusTime.Now >= nextWheelScan)
             {
                 nextWheelScan = ShrineNomad.ShrineFocusTime.Now + 0.085f;

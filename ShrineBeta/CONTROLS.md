@@ -50,6 +50,7 @@ selecting on the spell wheel never casts.
 - While the sign is held, that hand's spell wheel cannot open.
 
 **Combined Shrine (option: BOOK > Mods > Shrine Appearance > Combined Shrine) : double-tap Grip**
+- The wheel entry becomes "Shrine" with its own two-knives icon.
 - Cleave and Dismantle become one wheel entry ("Shrine"). Double-tap the Grip quickly (within 0.35s, Trigger released,
   nothing held) to switch that hand between Dismantle and Cleave. A ring flashes on the palm: black = Dismantle,
   white = Cleave. Furnace stays separate.
@@ -167,9 +168,12 @@ selecting on the spell wheel never casts.
 - The real 3D stomach mouth from the Sukuna model opens on your belly (lips, mouth, teeth, tongue), and the
   face growth with its two eyes covers the right of your face; both are fitted to your body's own shape.
 - Arm and wrist markings become single, thicker bands; the forehead and stomach marks go.
-- An extra eye (your own in-game eye, smaller and tilted) sits under your left eye whenever True Form is on with
-  20 fingers: its lids stay shut while The Fallen is off and open when you turn it on.
+- The right extra eye is hidden in True Form (the face growth and its own eyes cover that side).
 - Turning The Fallen off (or dropping below 20 fingers) folds the lower arms back in and removes it all.
+
+**Sukuna's Eyes (BOOK > The Fallen > Sukuna's Eyes, on by default)**
+- Like Yuji, you always carry the closed lines of a second pair of eyes under your own (your own in-game eyes,
+  smaller and tilted). Turning The Fallen on opens them; turning it off closes them again.
 
 **Hyperfocus (the game's own slow-motion spell) : as normal**
 - While Incarnation is on it is stronger and leaves cleanly; strength is set in BOOK > Mods > CE Reinforcement & Output > CE Reinforcement.
@@ -203,9 +207,10 @@ selecting on the spell wheel never casts.
 
 ## SETTINGS (BOOK > Mods > SHRINE Beta)
 
-The page has its own look: the Malevolent Shrine artwork behind the options and blood-red text.
+The page has its own look: after a second a black domain spreads from the middle, the Malevolent Shrine artwork
+rises out of it, and the options slide up in blood red in the Jujutsu Kaisen font.
 
-- **The Fallen** — Stat Increase, Mark Visibility, Shrine Without The Fallen (Dismantle, Cleave and Furnace usable
+- **The Fallen** — Stat Increase, Mark Visibility, Sukuna's Eyes, Shrine Without The Fallen (Dismantle, Cleave and Furnace usable
   without The Fallen), Binding Vow: Furnace Trade Off.
 - **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form.
 - **Shrine Appearance** — Yuji's Shrine, Combined Shrine.

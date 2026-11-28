@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using ThunderRoad;
@@ -7,35 +8,44 @@ using UnityEngine;
 namespace ShrineNomad
 {
     /// <summary>
-    /// Restyles ONLY this mod's page in BOOK &gt; Mods: the Malevolent Shrine artwork behind the options (darkened
-    /// with a vignette so the text stays readable) and every label in blood red, category headers brighter.
-    /// Other mods' pages are never touched. UnityEngine.UI / TextMeshPro are not compile references, so the UI
-    /// components are reached by reflection (RawImage, Image, TextMeshProUGUI all expose color/texture properties).
+    /// Restyles ONLY this mod's page in BOOK &gt; Mods, as a domain expanding and the shrine appearing:
+    ///  0.0-1.0s  the page opens exactly as normal;
+    ///  1.0-1.8s  a black circle grows from the middle until the page is black;
+    ///  1.8-2.9s  the Malevolent Shrine artwork forms out of the black and rises into place;
+    ///  2.6-3.8s  every label slides up into place in blood red, in the Jujutsu Kaisen font.
+    /// After that the colour and font are held every frame (the game's UI kept turning labels white).
+    /// Other mods' pages are never touched. UnityEngine.UI and TextMeshPro are not compile references, so their
+    /// components are reached by reflection (RawImage, TMP_Text and TMP_FontAsset).
     /// </summary>
     internal static class ShrineMenuStyle
     {
-        private static readonly Color Blood=new Color(.78f,.02f,.02f,1f);
-        private static readonly Color Header=new Color(1f,.10f,.06f,1f);
-        private const string BackgroundName="SHRINE_MenuBackground";
+        private static readonly Color Blood=new Color(.72f,.02f,.02f,1f);
+        private static readonly Color Header=new Color(.95f,.06f,.04f,1f);
+        private const string BackgroundName="SHRINE_MenuBackground",CircleName="SHRINE_MenuDomain";
+        private const float Wait=1f,CircleEnd=1.8f,ArtEnd=2.9f,TextStart=2.6f,TextSlide=.55f,TextStagger=.035f;
+
+        private sealed class Label { internal Component text; internal object font; internal Color color; internal Vector4 margin; internal bool header; internal int order; }
 
         private static bool hooked;
         private static string root;
-        private static Texture2D background;
         private static UIModsMenu.ModMenu open;
-        private static float next;
-        private static Type rawImageType,imageType;
+        private static float openedAt;
+        private static Texture2D background,circle;
+        private static object jjkFont;private static bool fontTried;
+        private static Type rawImageType,tmpType;
+        private static PropertyInfo pColor,pFont,pMargin,pRawTexture,pRawColor,pRawUv,pRaycast;
+        private static readonly Dictionary<Component,Label> labels=new Dictionary<Component,Label>();
+        private static readonly List<Label> ordered=new List<Label>();
+        private static float nextScan;
         private static bool warned;
+        private static RectTransform bgRect,circleRect;
+        private static Component bgRaw,circleRaw;
 
         internal static void Hook(string modRoot)
         {
             root=modRoot;
             if(hooked)return;
-            try
-            {
-                UIModsMenu.OnModMenuOpened+=Opened;
-                UIModsMenu.OnModMenuClosed+=Closed;
-                hooked=true;
-            }
+            try{UIModsMenu.OnModMenuOpened+=Opened;UIModsMenu.OnModMenuClosed+=Closed;hooked=true;}
             catch(Exception e){Debug.LogWarning("[SHRINE Menu] could not hook the mods menu: "+e.Message);}
         }
 
@@ -43,8 +53,11 @@ namespace ShrineNomad
         {
             if(!hooked)return;
             try{UIModsMenu.OnModMenuOpened-=Opened;UIModsMenu.OnModMenuClosed-=Closed;}catch(Exception){}
-            hooked=false;open=null;
+            hooked=false;Restore();open=null;
         }
+
+        /// <summary>Kept for the gate's per-frame call; the animation runs from a driver on the page itself.</summary>
+        internal static void Tick(){}
 
         private static bool Mine(UIModsMenu.ModMenu menu)
         {
@@ -56,114 +69,222 @@ namespace ShrineNomad
 
         private static void Opened(UIModsMenu.ModMenu menu)
         {
-            open=Mine(menu)?menu:null;
-            if(open!=null){next=0f;Tick();}
+            if(!Mine(menu)){if(open!=null)Restore();open=null;return;}
+            try
+            {
+                if(open!=null)Restore();
+                open=menu;openedAt=Time.unscaledTime;
+                if(!Setup(menu)){open=null;return;}
+                nextScan=0f;
+                var area=menu.contentArea.gameObject;
+                var driver=area.GetComponent<ShrineMenuDriver>();
+                if(!driver)driver=area.AddComponent<ShrineMenuDriver>();
+                driver.enabled=true;
+            }
+            catch(Exception e){open=null;if(!warned){warned=true;Debug.LogWarning("[SHRINE Menu] styling skipped: "+e);}}
         }
-        private static void Closed(UIModsMenu.ModMenu menu){if(menu==open)open=null;}
+        private static void Closed(UIModsMenu.ModMenu menu){if(menu==open){Restore();open=null;}}
 
-        /// <summary>Re-applied a few times a second while the page is open: rows are created and recoloured on expand.</summary>
-        internal static void Tick()
+        private static bool Setup(UIModsMenu.ModMenu menu)
         {
-            if(open==null || Time.unscaledTime<next)return;
-            next=Time.unscaledTime+.25f;
-            try{Apply(open);}
-            catch(Exception e){if(!warned){warned=true;Debug.LogWarning("[SHRINE Menu] styling skipped: "+e.Message);}}
-        }
-
-        private static void Apply(UIModsMenu.ModMenu menu)
-        {
-            if(!menu.contentArea){open=null;return;}
-            Transform area=menu.contentArea.transform;
             if(rawImageType==null)
             {
                 rawImageType=Type.GetType("UnityEngine.UI.RawImage, UnityEngine.UI");
-                imageType=Type.GetType("UnityEngine.UI.Image, UnityEngine.UI");
+                tmpType=Type.GetType("TMPro.TMP_Text, Unity.TextMeshPro");
+                if(rawImageType==null || tmpType==null){Debug.LogWarning("[SHRINE Menu] UI types not found");return false;}
+                pRawTexture=rawImageType.GetProperty("texture");pRawColor=rawImageType.GetProperty("color");
+                pRawUv=rawImageType.GetProperty("uvRect");pRaycast=rawImageType.GetProperty("raycastTarget");
+                pColor=tmpType.GetProperty("color");pFont=tmpType.GetProperty("font");pMargin=tmpType.GetProperty("margin");
             }
-            var areaRect=area as RectTransform;
-
-            // Background artwork, behind every row.
-            Transform bg=area.Find(BackgroundName);
-            if(!bg && rawImageType!=null && LoadBackground())
-            {
-                var go=new GameObject(BackgroundName,typeof(RectTransform));
-                go.layer=area.gameObject.layer;
-                var rt=(RectTransform)go.transform;
-                rt.SetParent(area,false);rt.SetAsFirstSibling();
-                rt.anchorMin=Vector2.zero;rt.anchorMax=Vector2.one;rt.offsetMin=Vector2.zero;rt.offsetMax=Vector2.zero;
-                Component raw=go.AddComponent(rawImageType);
-                Set(raw,"texture",background);Set(raw,"color",Color.white);Set(raw,"raycastTarget",false);
-                bg=go.transform;
-                Debug.Log("[SHRINE Menu] Malevolent Shrine page style applied");
-            }
-            if(bg)
-            {
-                bg.SetAsFirstSibling();
-                // Cover the panel without stretching the square artwork.
-                Rect r=areaRect?areaRect.rect:new Rect(0,0,1,1);
-                Component raw=rawImageType!=null?bg.GetComponent(rawImageType):null;
-                if(raw && r.width>1f && r.height>1f)
-                {
-                    float aspect=r.width/r.height;
-                    Rect uv=aspect>=1f?new Rect(0f,(1f-1f/aspect)*.5f,1f,1f/aspect):new Rect((1f-aspect)*.5f,0f,aspect,1f);
-                    Set(raw,"uvRect",uv);
-                }
-            }
-
-            // Large opaque panels inside the page would hide the artwork: make them faint smoked glass.
-            if(imageType!=null && areaRect)
-            {
-                Vector2 size=areaRect.rect.size;
-                foreach(Component image in area.GetComponentsInChildren(imageType,true))
-                {
-                    var rt=image.transform as RectTransform;if(!rt || image.transform==bg)continue;
-                    Vector2 s=rt.rect.size;
-                    if(s.x<size.x*.6f || s.y<size.y*.35f)continue;
-                    object c=Get(image,"color");
-                    if(c is Color col && col.a>.2f)Set(image,"color",new Color(0f,0f,0f,.2f));
-                }
-            }
-
-            // Every label blood red; category headers brighter.
-            Recolour(area);
-            // The mod's name in the left-hand list (UnityEngine.UI.Toggle is not a compile reference: read it by reflection).
-            var toggle=typeof(UIModsMenu.ModMenu).GetField("toggle")?.GetValue(menu) as Component;
-            if(toggle)Recolour(toggle.transform);
-        }
-
-        private static void Recolour(Transform t)
-        {
-            foreach(Component c in t.GetComponentsInChildren<Component>(true))
-            {
-                if(!c)continue;
-                string type=c.GetType().Name;
-                if(type!="TextMeshProUGUI" && type!="TextMeshPro" && type!="Text")continue;
-                bool header=c.GetComponentInParent<UIExpandableList>() && c.transform.parent && c.transform.parent.GetComponent<UIExpandableList>();
-                Set(c,"color",header?Header:Blood);
-            }
-        }
-
-        private static bool LoadBackground()
-        {
-            if(background)return true;
-            if(String.IsNullOrEmpty(root))return false;
-            string path=Path.Combine(root,"Assets","UI","menu_background.jpg");
-            if(!File.Exists(path)){if(!warned){warned=true;Debug.LogWarning("[SHRINE Menu] missing "+path);}return false;}
-            background=new Texture2D(2,2,TextureFormat.RGB24,true);
-            if(!ImageConversion.LoadImage(background,File.ReadAllBytes(path),false)){UnityEngine.Object.Destroy(background);background=null;return false;}
-            background.name="SHRINE Malevolent Shrine menu";background.wrapMode=TextureWrapMode.Clamp;background.filterMode=FilterMode.Trilinear;
-            background.anisoLevel=4;
+            if(!LoadArt())return false;
+            Transform area=menu.contentArea.transform;
+            bgRect=Layer(area,BackgroundName,background,true);
+            circleRect=Layer(area,CircleName,circle,false);
+            bgRaw=bgRect.GetComponent(rawImageType);circleRaw=circleRect.GetComponent(rawImageType);
+            LoadFont(area);
             return true;
         }
 
-        private static void Set(object target,string property,object value)
+        private static RectTransform Layer(Transform area,string name,Texture tex,bool behind)
         {
-            PropertyInfo p=target.GetType().GetProperty(property,BindingFlags.Public|BindingFlags.Instance);
-            if(p!=null && p.CanWrite)p.SetValue(target,value,null);
+            Transform t=area.Find(name);
+            if(!t)
+            {
+                var go=new GameObject(name,typeof(RectTransform));go.layer=area.gameObject.layer;
+                t=go.transform;t.SetParent(area,false);
+                Component raw=go.AddComponent(rawImageType);
+                pRawTexture.SetValue(raw,tex,null);pRaycast.SetValue(raw,false,null);
+            }
+            var rt=(RectTransform)t;
+            if(behind){rt.anchorMin=Vector2.zero;rt.anchorMax=Vector2.one;rt.offsetMin=Vector2.zero;rt.offsetMax=Vector2.zero;rt.SetAsFirstSibling();}
+            else{rt.anchorMin=rt.anchorMax=new Vector2(.5f,.5f);rt.sizeDelta=Vector2.zero;rt.SetAsLastSibling();}
+            t.gameObject.SetActive(false);
+            return rt;
         }
-        private static object Get(object target,string property)
+
+        /// <summary>Runs every frame while the page is shown (driver on the page).</summary>
+        internal static void Frame(ShrineMenuDriver driver)
         {
-            PropertyInfo p=target.GetType().GetProperty(property,BindingFlags.Public|BindingFlags.Instance);
-            return p!=null && p.CanRead?p.GetValue(target,null):null;
+            if(open==null || !open.contentArea || driver.gameObject!=open.contentArea.gameObject){driver.enabled=false;return;}
+            try{Animate(Time.unscaledTime-openedAt);}
+            catch(Exception e){if(!warned){warned=true;Debug.LogWarning("[SHRINE Menu] animation stopped: "+e.Message);}driver.enabled=false;}
         }
+
+        private static void Animate(float t)
+        {
+            if(t<Wait)return;   // the first second is the ordinary page
+            var area=(RectTransform)open.contentArea.transform;
+            Rect r=area.rect;
+            if(Time.unscaledTime>=nextScan){nextScan=Time.unscaledTime+.5f;Scan();}
+
+            // 1. The domain: a black circle from the middle until the page is black, then it thins away.
+            float diag=Mathf.Sqrt(r.width*r.width+r.height*r.height)*1.15f;
+            float grow=Mathf.Clamp01((t-Wait)/(CircleEnd-Wait));
+            float fade=Mathf.Clamp01((t-CircleEnd)/(ArtEnd-CircleEnd-.2f));
+            bool circleOn=fade<1f;
+            if(circleRect.gameObject.activeSelf!=circleOn)circleRect.gameObject.SetActive(circleOn);
+            if(circleOn)
+            {
+                circleRect.SetAsLastSibling();
+                float e=grow*grow*(3f-2f*grow);
+                circleRect.sizeDelta=Vector2.one*Mathf.Max(1f,diag*e);
+                pRawColor.SetValue(circleRaw,new Color(0f,0f,0f,1f-fade*fade),null);
+            }
+
+            // 2. The shrine forms out of the black and rises into place.
+            bool artOn=t>=CircleEnd;
+            if(bgRect.gameObject.activeSelf!=artOn)bgRect.gameObject.SetActive(artOn);
+            if(artOn)
+            {
+                float a=Mathf.Clamp01((t-CircleEnd)/(ArtEnd-CircleEnd));float ease=1f-(1f-a)*(1f-a)*(1f-a);
+                float drop=(1f-ease)*r.height*.14f;
+                bgRect.SetAsFirstSibling();
+                bgRect.offsetMin=new Vector2(0f,-drop);bgRect.offsetMax=new Vector2(0f,-drop);
+                float bright=Mathf.Lerp(.15f,1f,ease);
+                pRawColor.SetValue(bgRaw,new Color(bright,bright,bright,ease),null);
+                if(r.width>1f && r.height>1f)
+                {
+                    float aspect=r.width/r.height;
+                    pRawUv.SetValue(bgRaw,aspect>=1f?new Rect(0f,(1f-1f/aspect)*.5f,1f,1f/aspect):new Rect((1f-aspect)*.5f,0f,aspect,1f),null);
+                }
+            }
+
+            // 3. The words: hidden while the page is black, then each slides up in turn, blood red, JJK font.
+            if(t<CircleEnd)return;   // still the ordinary page under the growing circle
+            for(int i=0;i<ordered.Count;i++)
+            {
+                Label l=ordered[i];
+                if(!l.text)continue;
+                if(jjkFont!=null && !ReferenceEquals(pFont.GetValue(l.text,null),jjkFont))pFont.SetValue(l.text,jjkFont,null);
+                float k=Mathf.Clamp01((t-TextStart-Mathf.Min(l.order,30)*TextStagger)/TextSlide);
+                float e=1f-(1f-k)*(1f-k);
+                Color c=l.header?Header:Blood;c.a=e;
+                pColor.SetValue(l.text,c,null);
+                Vector4 m=l.margin;m.y=l.margin.y-(1f-e)*28f;m.w=l.margin.w+(1f-e)*28f;   // pushed down, sliding up
+                pMargin.SetValue(l.text,m,null);
+            }
+        }
+
+        /// <summary>Finds every label on the page (and our name in the mod list) and remembers its own look.</summary>
+        private static void Scan()
+        {
+            var found=new List<Component>();
+            found.AddRange(open.contentArea.GetComponentsInChildren(tmpType,true));
+            var toggle=typeof(UIModsMenu.ModMenu).GetField("toggle")?.GetValue(open) as Component;
+            if(toggle)found.AddRange(toggle.GetComponentsInChildren(tmpType,true));
+            bool added=false;
+            foreach(Component c in found)
+            {
+                if(!c || labels.ContainsKey(c))continue;
+                var l=new Label{text=c,font=pFont.GetValue(c,null),color=(Color)pColor.GetValue(c,null),margin=(Vector4)pMargin.GetValue(c,null)};
+                Transform p=c.transform.parent;
+                l.header=p && (p.GetComponent<UIExpandableList>() || (p.parent && p.parent.GetComponent<UIExpandableList>()));
+                labels[c]=l;added=true;
+            }
+            if(added)
+            {
+                ordered.Clear();
+                foreach(Label l in labels.Values)if(l.text)ordered.Add(l);
+                ordered.Sort((a,b)=>b.text.transform.position.y.CompareTo(a.text.transform.position.y));
+                for(int i=0;i<ordered.Count;i++)ordered[i].order=i;
+            }
+        }
+
+        /// <summary>Puts every label back exactly as the game drew it and hides our layers.</summary>
+        private static void Restore()
+        {
+            foreach(Label l in labels.Values)
+            {
+                if(!l.text)continue;
+                try{pFont.SetValue(l.text,l.font,null);pColor.SetValue(l.text,l.color,null);pMargin.SetValue(l.text,l.margin,null);}catch(Exception){}
+            }
+            labels.Clear();ordered.Clear();
+            if(bgRect)bgRect.gameObject.SetActive(false);
+            if(circleRect)circleRect.gameObject.SetActive(false);
+        }
+
+        private static bool LoadArt()
+        {
+            if(!circle)
+            {
+                const int N=256;circle=new Texture2D(N,N,TextureFormat.RGBA32,false){name="SHRINE domain circle",wrapMode=TextureWrapMode.Clamp};
+                var px=new Color32[N*N];
+                for(int y=0;y<N;y++)for(int x=0;x<N;x++)
+                {
+                    float d=Mathf.Sqrt((x-N/2f+.5f)*(x-N/2f+.5f)+(y-N/2f+.5f)*(y-N/2f+.5f))/(N/2f);
+                    px[y*N+x]=new Color32(255,255,255,(byte)(255*Mathf.Clamp01((1f-d)/.04f)));
+                }
+                circle.SetPixels32(px);circle.Apply();
+            }
+            if(background)return true;
+            if(String.IsNullOrEmpty(root))return false;
+            string path=Path.Combine(root,"Assets","UI","menu_background.jpg");
+            if(!File.Exists(path)){Debug.LogWarning("[SHRINE Menu] missing "+path);return false;}
+            background=new Texture2D(2,2,TextureFormat.RGB24,true);
+            if(!ImageConversion.LoadImage(background,File.ReadAllBytes(path),false)){UnityEngine.Object.Destroy(background);background=null;return false;}
+            background.name="SHRINE Malevolent Shrine menu";background.wrapMode=TextureWrapMode.Clamp;background.filterMode=FilterMode.Trilinear;background.anisoLevel=4;
+            return true;
+        }
+
+        /// <summary>A dynamic TextMeshPro font from Assets/UI/JujutsuKaisen.ttf (TMP 3.2 reads a font file directly).</summary>
+        private static void LoadFont(Transform area)
+        {
+            if(fontTried)return;
+            fontTried=true;
+            try
+            {
+                string path=Path.Combine(root,"Assets","UI","JujutsuKaisen.ttf");
+                if(!File.Exists(path)){Debug.LogWarning("[SHRINE Menu] missing font "+path);return;}
+                Type assetType=Type.GetType("TMPro.TMP_FontAsset, Unity.TextMeshPro");
+                MethodInfo create=null;
+                foreach(MethodInfo m in assetType.GetMethods(BindingFlags.Public|BindingFlags.Static))
+                {
+                    if(m.Name!="CreateFontAsset")continue;
+                    ParameterInfo[] p=m.GetParameters();
+                    if(p.Length==7 && p[0].ParameterType==typeof(string) && p[1].ParameterType==typeof(int)){create=m;break;}
+                }
+                if(create==null){Debug.LogWarning("[SHRINE Menu] this TextMeshPro cannot load a font file; keeping the game font");return;}
+                object sdf=Enum.Parse(create.GetParameters()[4].ParameterType,"SDFAA");
+                jjkFont=create.Invoke(null,new object[]{path,0,90,9,sdf,1024,1024});
+                if(jjkFont==null){Debug.LogWarning("[SHRINE Menu] font file could not be read");return;}
+                ((UnityEngine.Object)jjkFont).name="SHRINE Jujutsu Kaisen";
+                // Anything the font lacks falls back to the game's own font.
+                Component sample=area.GetComponentInChildren(tmpType,true);
+                object gameFont=sample?pFont.GetValue(sample,null):null;
+                PropertyInfo fb=assetType.GetProperty("fallbackFontAssetTable");
+                if(gameFont!=null && fb!=null)
+                {
+                    var list=(System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(assetType));
+                    list.Add(gameFont);fb.SetValue(jjkFont,list,null);
+                }
+                Debug.Log("[SHRINE Menu] Jujutsu Kaisen font loaded");
+            }
+            catch(Exception e){jjkFont=null;Debug.LogWarning("[SHRINE Menu] font load failed: "+e.GetBaseException().Message);}
+        }
+    }
+
+    internal sealed class ShrineMenuDriver : MonoBehaviour
+    {
+        private void LateUpdate(){ ShrineMenuStyle.Frame(this); }
     }
 }

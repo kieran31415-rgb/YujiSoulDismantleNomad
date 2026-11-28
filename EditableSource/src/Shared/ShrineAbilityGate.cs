@@ -132,8 +132,8 @@ namespace ShrineNomad
                 if (markings != null) markings.SetActive(player, modRoot, active);
                 try { trueForm.Tick(player, modRoot, sukunaTrueForm); }
                 catch (Exception exception) { Debug.LogWarning("[SHRINE TrueForm] tick: " + exception.Message); }
-                // The extra eye stays (closed) while The Fallen is off, and opens when it is on.
-                try { extraEye.Tick(player, ShrineTrueForm.Wanted(true), active); }
+                // Sukuna's extra eyes: always there as closed lines, open while The Fallen is on.
+                try { extraEye.Tick(player, ShrineFallenSettings.SukunaEyes, active, sukunaTrueForm); }
                 catch (Exception exception) { Debug.LogWarning("[SHRINE ExtraEye] tick: " + exception.Message); }
             }
             catch (Exception exception)

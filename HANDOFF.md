@@ -134,6 +134,20 @@ Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `Y
   page via `UIModsMenu.OnModMenuOpened` + reflection (no UnityEngine.UI/TMP references): RawImage background
   (Assets/UI/menu_background.jpg, darkened + vignette), large panels -> 20% black, all text blood red.
 
+- **R38 test-2 fixes:** True Form rebuilt every second (VFX renderer skipped by Build but counted by Stale) -> one
+  `Usable()` rule; hole tessellation only splits triangles the ellipse edge crosses; stomach lip patch outer ring
+  (r>=0.6) is a second submesh drawn with the torso's OWN skin material + texture coords sampled from the body
+  (SurfaceGrid now stores UVs) so the mouth is moulded in. Extra eyes rewritten (`ShrineExtraEye.cs`): both sides,
+  BOOK > The Fallen > Sukuna's Eyes, always shown, procedural lids (sphere shells, head skin material, cheek UVs by
+  4-nearest IDW) + Sprites/Default crease line; lids open with The Fallen; right one hidden in True Form.
+  Markings: ShrineSkinInk steps aside (clears its blocks) when a renderer's mesh is replaced by a garment and
+  rebinds instantly when the skin mesh returns; garment swaps no longer count as stale. New
+  `front_sukuna_v0838.png` (abdomen strokes to the waist, Front include down to z 1.05, also on Legs) and
+  `side_deltoid_circle_v0838.png` projected along the deltoid normal (centre (+-.30,.04,1.632), normal (+-.70,0,.71)).
+  Menu: `ShrineMenuStyle` animation (1s normal, black circle, art rises, labels slide via TMP margin), JJK font via
+  TMP_FontAsset.CreateFontAsset(path,...) by reflection (TMP 3.2.0-pre.9 per SDK), colour held every frame.
+  Combined Shrine uses Icons/SHRINE_Combined_*.png.
+
 ## 5. Hand poses (poser can only CURL fingers 0..1, not spread them)
 
 - Claw sign: thumb 0, index 0, middle 0 (index and middle fully extended), ring .24, little .34.
