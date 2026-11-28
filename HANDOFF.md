@@ -1,0 +1,146 @@
+# SHRINE Beta: handoff notes for the next session
+
+Read this first. It records what the earlier sessions learned, what the user decided, and what not to undo.
+Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `YujiSoulDismantleNomad`
+(this repo's `main` is a different mod and is not touched).
+
+## 1. Layout and build
+
+- `EditableSource/`: C# project `Shrine.csproj` (net472, LangVersion 9), sources in `src/`, game reference DLLs
+  in `references/` (ThunderRoad, Unity modules, Zandatsu). No BasSDK needed.
+- `ShrineBeta/`: the installable mod folder (manifest.json, Spells/*.json, Sounds/*.wav, Assets/, CONTROLS.md,
+  ShrineNomad.dll, SHA256SUMS.json). The user installs it as `Mods/ShrineBeta/`.
+- **Compiling:** push to `shrine-r33-build`. `.github/workflows/shrine-build.yml` restores, builds and copies
+  `ShrineNomad.dll` into `ShrineBeta/`, refreshes `SHA256SUMS.json`, and commits them back with
+  `[skip ci]` (also `EditableSource/build.log`). Pull afterwards to get the DLL. Artifacts are NOT used: the
+  account's Actions artifact storage quota is full.
+  - Check a run: `gh api "repos/kieran31415-rgb/yujisouldismantlenomad/actions/runs?branch=shrine-r33-build" --jq '.workflow_runs[0]|[.status,.conclusion]'`
+  - On failure: `gh api repos/kieran31415-rgb/yujisouldismantlenomad/actions/jobs/<job id>/logs | grep error`
+  - Push from a shallow clone with `git -c push.negotiate=true push`.
+  - The sessions could not create new GitHub repos (403); only existing ones are pushable.
+- Locally there is no .NET SDK and package installs are blocked, so CI is the only compiler.
+- `tools/` (repo root) holds the pre-push checkers used so far; run them before pushing:
+  - `tools/cscheck.py <files>`: brace/paren/string balance (ignore its "possible missing ;" noise).
+  - `tools/refcheck.py EditableSource/src`: every `OurClass.Member` reference exists.
+  - `tools/aritycheck.py EditableSource/src | grep <MethodName>`: argument counts for our methods.
+  - `tools/netmeta.py <dll> <TypeName>` / `--find <member>`: dumps real ThunderRoad/Unity API signatures from
+    the reference DLLs. **Verify every new game API this way before using it.**
+- Deliver to the user as two zips: `SHRINE_Beta_R##_COMPILED.zip` (just `ShrineBeta/`) and
+  `SHRINE_Beta_R##_EDITABLE_SOURCE.zip` (`EditableSource/` + `ShrineBeta/`). Bump `ModVersion` each release.
+
+## 2. The user
+
+- Wants brief replies. Sends long feature lists; implement all of them, then compile.
+- Tests on Quest (performance matters: no hundreds of rigidbodies, no per-frame heavy allocations).
+- Sends game logs (`Player.log`-style). **Read them**: they decide input mappings and bugs (see 6).
+- Says "trigger" loosely: for Karate (grip held, trigger released) "let go of trigger" meant **let go of the grip**.
+- Uses JJK references (Sukuna/Yuji). Make the attack look and behave like the reference, not something adjacent.
+  The omnidirectional "Soul Dismantle" attempt in R36 "missed the mark" and was removed: don't bring it back
+  unless asked.
+- Don't put copyrighted manga images in the mod; hand signs are poses (see 5).
+
+## 3. Code map (namespace ShrineNomad unless noted; Cleave files are namespace CleaveNomad)
+
+- BOOK options (all `public static` fields with `[ModOption]` attributes; values saved by option NAME):
+  - `Shared/ShrineFingerSettings.cs`: **The Fallen's Incarnation** (Finger Count, Stat Increase, Mark Visibility,
+    Dismantle/Cleave/Furnace Needs The Fallen, Enable Incarnation Ritual, Unlimited Incarnation).
+  - `Shared/ShrineAttackSettings.cs`: **Shrine**, damage mode per attack (Regular / Skin Deep Only / One Shot) via
+    `enum ShrineAttack`; `ShrineTechniqueDamage.Hit(..., attack)` applies it.
+  - `Shared/ShrineAppearanceSettings.cs`: **Shrine's Appearance** (Combined Shrine, Yuji Visuals, Scissor
+    Spiderweb, Karate Hand Sign = ON by default).
+  - `Dismantle/Combat/ShrineDismantleVisibility.cs`: **Visuals** (Visual Style Simple/Impact/High VFX, default
+    High VFX; Big Cleave Effect; Hand Shockwave; Dismantle Speed % default 150; Show Dismantle Slashes; Surface
+    Cuts; Slash Colour). Cleave Scissor Preview is no longer an option (comes with Yuji Visuals).
+  - `Shared/ShrineFurnaceSettings.cs`: **Furnace Functionality** (Simplistic Furnace ON; Without Conditions
+    Yes/No, default Yes).
+  - `Shared/ShrineOutputSettings.cs`: **CE Reinforcement & Output** (CE master 0-100 scales every body boost,
+    six stat sliders 0-100, Double Jumps, RCT, Perception, CT, Amplified Spell Output).
+  - Binding Vow, Barrier Settings, Restoration, Voice Lines: older categories, reordered.
+  - Category order numbers must match wherever a category is declared. Renaming an option resets its saved value
+    (done on purpose once: "Visual Intensity" became "Visual Style" so High VFX became everyone's default).
+- `Shared/ShrineRuntime.cs`: `IsActive` (The Fallen) and `DismantleOn/CleaveOn/FurnaceOn` (technique usable =
+  Fallen on OR its "Needs The Fallen" off). Use these, not `IsActive`, for technique gates.
+- `Shared/ShrineAbilityGate.cs`: per-frame ThunderScript; grants wheel skills, stat layer, markings, Combined
+  Shrine swap tick, VFX driver. `RemoveSkill` only removes entries that are present (removing can unload a hand).
+- `Dismantle/Combat/ShrineDismantleSpell.cs`: all Dismantle input (barrage, strong flick, grip cut, Karate, hand
+  sign, claw sign, cube execution). `ShrineDismantleProjectile.cs` flight/hits. `ShrineHandSignSlash.cs` the big
+  level slash. `ShrineClawVolley.cs` claw volley + wheel lock. `ShrineCubeExecution.cs` cube execution.
+  `ShrineDismantleHandPose.cs` finger poses.
+- `Cleave/Combat/CleaveSpell.cs`, `Cleave/Effects/*`: Cleave, slash flashes, scissor preview, Yuji scissor cut.
+- `Shared/ShrineSpiderweb.cs`: Spiderweb (Cleave trigger held on the floor) incl. the scissor variant.
+- `Shared/ShrineFurnaceSpell.cs`, `ShrineFurnaceVisuals.cs`, `ShrineFlameArrow.cs`, `ShrineFurnaceArrow.cs`.
+- `Shared/ShrineTechniqueDamage.cs`: damage pipeline and `ShrineTechniqueCutQueue` (Zandatsu cut queue).
+- `Shared/ShrineVfx.cs`: Visual Style system. One driver draws every effect in two dynamic meshes; recipes
+  (OnStrong via CleaveHitBus, WeakHit, Launch, Flight, SurfaceCut, Sign*, Web*, Fire*, Swap, DiceLattice).
+  `Shared/ShrineInk.cs`: ink stroke/scissor glyph helpers.
+- `Shared/ShrineInputGuard.cs`: telekinesis off with our spells, spell-wheel latch, claw wheel intercept.
+- `Shared/ShrinePermanentIncarnation.cs`: the finger soul transfer (Unlimited Incarnation via `Locked`).
+
+## 4. Features as the user specified them (keep these)
+
+- **Hand sign (big Dismantle):** Karate (grip held, trigger released), hand still (~7cm body-relative drift
+  allowed) for 0.5s forms it; it keeps charging while held up to 2.5s. Width 0.5s=7.5m, 1s=25m, 2.5s=100m
+  (and 50% thicker). Rumble climbs to 100% at 2.5s. The completion VFX plays ONLY at 2.5s. It launches ONLY when
+  the grip is released (no chop release, no auto release). Level, can't be tilted, widens in flight, passes
+  through walls, 2000 damage (CT Output applies), damage mode "Hand Sign Dismantle". No circles round the hand.
+- **Claw sign (held-up weak dismantle):** Dismantle, palm facing UP, trigger press forms the sign; it stays after
+  the trigger is released. The spell-wheel button (controller **alternateUsePressed**) fires 3 Weak Dismantles at
+  the gaze, no cooldown. That hand's spell wheel is disabled while held (`SpellCaster.DisableSpellWheel`).
+  Ends on palm twisted down (dot < -0.35) or a second trigger press.
+- **Cube execution:** Dismantle, hand at your side, look at an enemy under 120 HP, tap trigger. Body volume from
+  ragdoll colliders is voxelised into ~6.5cm cubes (cap 900), drawn as ONE simulated mesh (no rigidbodies, no
+  blood), released head to legs, flung away from the player and slid into a smear; creature killed + despawned.
+- **Spiderweb:** hold 0.5s, then a 0.32s cut phase, then activation (debris, scars, slow motion). Regular: white
+  lines turn black from the centre. Scissor/Yuji: dashed lines are marked during the hold, then thin scissors
+  (same line weight as the enemy scissors: blade .0055m) cut along them; activation when they finish.
+- **Combined Shrine:** Cleave + Dismantle as one wheel entry ("Shrine"); double-tap grip swaps (loads a cloned
+  `SpellCastData`). Furnace separate.
+- **Yuji Visuals:** Cleave scissor preview + scissor-cut flash on landing; scissor spiderweb.
+- **Visual Style:** Impact = impact frames, rings, dust, thump sound, rumble; landed Cleave flash 2x life and 80%
+  longer; Dismantle body cuts 80% longer life. High VFX = Impact + sparks, blood mist, fracture cuts,
+  after-images, denser domain, etc. Big Cleave Effect: Cleave 2x life, 2x length, 2x thickness (stacks).
+  Hand Shockwave off removes the High VFX flash/ring at the hand on launches.
+- **Furnace:** Simplistic = trigger tap lights the ready fire on that hand (not on equip); other hand grips it,
+  pulls back, releases. Without Conditions (default Yes) skips Cleave/Dismantle marks and the attacker limit.
+  The launched arrow is a slender needle lance (`ShrineFlameArrow.Build(..., flight:true)`).
+- **Damage modes:** Skin Deep never kills (floors at 1 HP) and never cuts anything off; One Shot always lethal.
+- Dismantle projectile speed = original x `DismantleSpeed`% (default 150).
+
+## 5. Hand poses (poser can only CURL fingers 0..1, not spread them)
+
+- Claw sign: thumb 0, index 0, middle 0 (index and middle fully extended), ring .24, little .34.
+- Big hand sign: thumb .34, index 0, middle 0, ring .30, little .46 (blended in over the 0.5s formation).
+- The user's descriptions include splay/V-gaps that the poser cannot do; say so rather than pretending.
+
+## 6. Lessons from the logs (do not regress)
+
+- **"cast" (`controlHand.castPressed`) fires on the TRIGGER in this user's bindings.** The wheel button is
+  `alternateUsePressed`. R36 read castPressed and every trigger press fired a volley and ended the sign.
+- The claw originally required the trigger held; with the trigger down the wheel button did nothing.
+- **Cut queue:** corpses kept only their latest waiting cut (replaced) and loose pieces a single waiting cut,
+  spaced 0.2-0.25s, so spammed slashes landed about 1 in 5. Now FIFO queues (128), 0.05s spacing. Don't
+  reintroduce replacement or long spacing. Living enemies still only get sliced on the killing hit (by design).
+- Two "mod conflict" logs from other players simply had no SHRINE in the loaded-mods list: the folder was not at
+  `Mods/ShrineBeta/manifest.json` (usually nested after unzipping). Check the "Loaded mod folder" lines first.
+- Log lines are prefixed `[SHRINE]`; the version line is "SHRINE Beta x.y.z loaded".
+
+## 7. Gotchas
+
+- `using System` + `using UnityEngine` makes `Random` and `Object` ambiguous: write `UnityEngine.Random` /
+  `UnityEngine.Object`.
+- Effects that use `ShrineDomainShared.MakeMaterial` can have their material destroyed when the domain ends:
+  always `if(!mat) mat=MakeMaterial(...)` before drawing.
+- `Graphics.DrawMesh` uses the mesh at render time: never reuse one Mesh for two different draws in a frame.
+- Hit visuals: Cleave hits have `visualLengthMultiplier <= 1.01`; Dismantle hits are larger. `ShrineVfx.OnStrong`
+  de-duplicates double announcements of the same creature within 0.06s.
+- Quest physics LOD sleeps distant ragdolls: test creature colliders directly (as `ShrineCollisionResolver`
+  and `ShrineHandSignSlash` do), not only Physics queries.
+- Time: game logic uses `ShrineFocusTime.Now/Delta` (handles Hyperfocus compensation).
+- Sounds must be 44.1kHz 16-bit mono PCM WAV (`ShrineSoundBank`). Added: `impact-thump.wav`, `slash-heavy-low.wav`.
+
+## 8. Open items
+
+- The user's message "the hand sign that forms while you're charging this," was cut off and never clarified.
+- Unlimited Incarnation (second soul transfer after one completes) is untested in game.
+- If `alternateUsePressed` is not the user's wheel button, the claw falls back to firing when the wheel appears;
+  confirm with a log.
