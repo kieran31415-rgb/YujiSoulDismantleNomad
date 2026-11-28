@@ -200,10 +200,14 @@ namespace ShrineNomad
         private static ShrineTechniqueCutQueue current;
         private readonly List<Job> jobs=new List<Job>();
         private static float nextCorpseCut, nextLoosePieceCut;
-        private const float CorpseCutSpacing=.2f;
-        private const float LoosePieceSpacing=.25f;
-        // The latest loose-piece cut that arrived too soon: done as soon as allowed, not dropped.
-        private static Component pendingPiece;private static Vector3 pendingAt,pendingAxis,pendingNormal;private static float pendingUntil;
+        // R37: every cut is kept and done in order. Before, a corpse kept only its LATEST waiting cut (earlier ones
+        // were overwritten), loose pieces kept a single waiting cut, and both were spaced 0.2-0.25s: when slashes
+        // were spammed only about one in five actually cut. Now the queues are FIFO and the spacing is one frame-ish.
+        private const float CorpseCutSpacing=.05f;
+        private const float LoosePieceSpacing=.05f;
+        private const int MaxJobs=128,MaxPendingPieces=128;
+        private struct PieceJob{internal Component piece;internal Vector3 at,axis,normal;internal float until;}
+        private static readonly List<PieceJob> pendingPieces=new List<PieceJob>();
         private const BindingFlags All=BindingFlags.NonPublic|BindingFlags.Public|
             BindingFlags.Instance|BindingFlags.Static;
 
@@ -225,11 +229,9 @@ namespace ShrineNomad
                 // slashes never cut. Now the latest one waits for its turn instead (one per corpse).
                 if(ShrineNomad.ShrineFocusTime.Now<nextCorpseCut)
                 {
-                    for(int k=0;k<queue.jobs.Count;k++)
-                        if(queue.jobs[k].hit.creature==hit.creature && !queue.jobs[k].finish)
-                        {Job w=queue.jobs[k];w.hit=hit;w.expires=ShrineNomad.ShrineFocusTime.Now+1.5f;queue.jobs[k]=w;return true;}
-                    if(queue.jobs.Count>=14)queue.jobs.RemoveAt(0);
-                    queue.jobs.Add(new Job{hit=hit,finish=false,expires=ShrineNomad.ShrineFocusTime.Now+1.5f,next=nextCorpseCut,retries=0});
+                    // Too soon after the last corpse cut: wait in line (never replaces an earlier cut).
+                    if(queue.jobs.Count>=MaxJobs)queue.jobs.RemoveAt(0);
+                    queue.jobs.Add(new Job{hit=hit,finish=false,expires=ShrineNomad.ShrineFocusTime.Now+6f,next=nextCorpseCut,retries=0});
                     return true;
                 }
                 nextCorpseCut=ShrineNomad.ShrineFocusTime.Now+CorpseCutSpacing;
@@ -242,7 +244,7 @@ namespace ShrineNomad
             catch(Exception e){Debug.LogWarning("[SHRINE COMBAT] Zandatsu request: "+e.Message);}
             if(lethal || !queued)
             {
-                if(queue.jobs.Count>=14)queue.jobs.RemoveAt(0);
+                if(queue.jobs.Count>=MaxJobs)queue.jobs.RemoveAt(0);
                 queue.jobs.Add(new Job {hit=hit,finish=lethal,
                     expires=ShrineNomad.ShrineFocusTime.Now+2.8f,next=ShrineNomad.ShrineFocusTime.Now+(queued?.7f:.24f),
                     retries=queued?1:0});
@@ -256,12 +258,12 @@ namespace ShrineNomad
             if(!piece || ShrineZandatsuBridge.PieceDead(piece) || !ShrineZandatsuBridge.RecutPieces)return false;
             if(ShrineNomad.ShrineFocusTime.Now<nextLoosePieceCut || !ShrineZandatsuBridge.PieceCanBeCut(piece,.23f))
             {
+                // Wait in line: every request is kept (oldest dropped only past 128 waiting).
                 Ensure();
-                pendingPiece=piece;pendingAt=at;pendingAxis=surfaceAxis;pendingNormal=normal;
-                pendingUntil=ShrineNomad.ShrineFocusTime.Now+1.2f;
+                if(pendingPieces.Count>=MaxPendingPieces)pendingPieces.RemoveAt(0);
+                pendingPieces.Add(new PieceJob{piece=piece,at=at,axis=surfaceAxis,normal=normal,until=ShrineNomad.ShrineFocusTime.Now+4f});
                 return true;
             }
-            if(pendingPiece==piece)pendingPiece=null;
             // One expensive loose-piece mesh rebuild at a time. The Quest
             // logs include 100-300+ms Zandatsu jobs, not frame-time tasks.
             nextLoosePieceCut=ShrineNomad.ShrineFocusTime.Now+LoosePieceSpacing;
@@ -276,15 +278,20 @@ namespace ShrineNomad
 
         private void Update()
         {
-            if(pendingPiece)
+            if(pendingPieces.Count>0)
             {
                 float now=ShrineNomad.ShrineFocusTime.Now;
-                if(now>pendingUntil || ShrineZandatsuBridge.PieceDead(pendingPiece))pendingPiece=null;
-                else if(now>=nextLoosePieceCut && ShrineZandatsuBridge.PieceCanBeCut(pendingPiece,.23f))
-                {
-                    Component p=pendingPiece;pendingPiece=null;
-                    try{RequestPiece(p,pendingAt,pendingAxis,pendingNormal);}catch(Exception e){Debug.LogWarning("[SHRINE COMBAT] Piece retry: "+e.Message);}
-                }
+                pendingPieces.RemoveAll(j=>!j.piece || now>j.until || ShrineZandatsuBridge.PieceDead(j.piece));
+                // The first waiting cut whose piece is ready goes now (one per spacing).
+                if(now>=nextLoosePieceCut)
+                    for(int k=0;k<pendingPieces.Count;k++)
+                    {
+                        PieceJob j=pendingPieces[k];
+                        if(!ShrineZandatsuBridge.PieceCanBeCut(j.piece,.23f))continue;
+                        pendingPieces.RemoveAt(k);
+                        try{RequestPiece(j.piece,j.at,j.axis,j.normal);}catch(Exception e){Debug.LogWarning("[SHRINE COMBAT] Piece retry: "+e.Message);}
+                        break;
+                    }
             }
             for(int i=jobs.Count-1;i>=0;i--)
             {

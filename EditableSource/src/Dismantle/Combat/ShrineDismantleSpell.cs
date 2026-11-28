@@ -201,8 +201,6 @@ namespace ShrineNomad
                     pose.Request(hand,true,false,true);
                 return;
             }
-            // Both hands' Grip + Trigger held on two Dismantle hands: the omnidirectional Dismantle stance.
-            if(ShrineOmniDismantle.Suppress(hand)){ResetCasting();return;}
             if (trackedHand!=hand) { ResetCasting();trackedHand=hand; }
             float now=Time.unscaledTime;
             // Karate is ALWAYS available from an empty-hand swing when
@@ -275,6 +273,8 @@ namespace ShrineNomad
                     triggerDown=true;
                     ShrineVfx.Caster(hand);
                     mode=CastMode.Blocked;
+                    // Hand resting at your side + looking at an enemy under 120 HP: the cube execution.
+                    if(ShrineCubeExecution.TryExecute(hand))return;
                     Vector3 palm=hand.playerHand.transform.position;
                     Vector3 palmFace=hand.PalmDir;
                     if(palmFace.sqrMagnitude<.5f)return;

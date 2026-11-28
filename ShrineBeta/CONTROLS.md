@@ -44,16 +44,14 @@ selecting on the spell wheel never casts.
 
 **Held-up barrage sign : Dismantle selected + palm facing UP + press Trigger, then press the spell-wheel button**
 - With the palm up, a trigger press opens the hand into the sign instead of a barrage. Let go of the trigger: it stays.
-- While it is held, each press of the spell-wheel button fires 3 Weak Dismantles where you look (the wheel does not
-  open). No cooldown.
+- While it is held, each press of the spell-wheel button (the "alternate use" button) fires 3 Weak Dismantles where
+  you look; the wheel does not open on that hand. No cooldown.
 - It ends when you twist the hand palm-down or press the trigger again.
 - While the sign is held, that hand's spell wheel cannot open.
 
-**Omnidirectional Dismantle : Dismantle on BOTH hands + Grip AND Trigger held on both + hands resting at your sides, 0.6s**
-- Hold both Grips and both Triggers with the hands down by your sides (small movement is fine). The controllers rumble
-  up; after 0.6s a wave of slashes bursts out in every direction (after Yuji's Soul Dismantle on Mahito).
-- The ground out to 110m is cut into a lattice of rectangles as the wave passes, walls it reaches get rectangle grids,
-  and every creature on the map is cut apart and then diced with horizontal and downward cuts. 8s cooldown.
+**Cube execution : Dismantle selected + hand resting at your side + look at an enemy below 120 HP + tap Trigger**
+- A lattice of cuts flashes over them and they come apart, head to legs, into hundreds of even cubes that are flung
+  back and smeared along the ground behind them (no blood effects, so it stays smooth). Cubes fade after 25s.
 
 **Combined Shrine (option: BOOK > Mods > Shrine's Appearance > Combined Shrine) : double-tap Grip**
 - Cleave and Dismantle become one wheel entry ("Shrine"). Double-tap the Grip quickly (within 0.35s, Trigger released,

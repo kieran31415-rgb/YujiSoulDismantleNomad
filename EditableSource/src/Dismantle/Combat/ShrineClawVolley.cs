@@ -8,8 +8,8 @@ namespace ShrineNomad
     /// Claw sign (R33): Dismantle selected, palm facing UP, trigger held - the hand opens into Sukuna's spread claw.
     /// While it is held, pressing the spell-wheel button fires three Weak Dismantles at once where you look,
     /// instead of opening the wheel. No cooldown: every press fires.
-    /// The wheel button is read from the controller (castPressed); as a fallback, the wheel appearing on that
-    /// hand while the claw is held counts as a press. Either way the wheel is closed again at once and the
+    /// The wheel button is read from the controller (alternateUsePressed); as a fallback, the wheel appearing on
+    /// that hand while the claw is held counts as a press. Either way the wheel is closed again at once and the
     /// hand is not locked out the way a real wheel visit locks it (ShrineInputGuard asks Intercept first).
     /// </summary>
     internal static class ShrineClawVolley
@@ -34,7 +34,7 @@ namespace ShrineNomad
             if(armedFrame[i]<Time.frameCount-2)
             {
                 // Freshly armed: a wheel button already held down does not count as a press.
-                try{castWas[i]=hand.playerHand.controlHand.castPressed;}catch(Exception){castWas[i]=false;}
+                try{castWas[i]=hand.playerHand.controlHand.alternateUsePressed;}catch(Exception){castWas[i]=false;}
             }
             armedFrame[i]=Time.frameCount;
             armedHand[i]=hand;
@@ -59,7 +59,9 @@ namespace ShrineNomad
         {
             if(!hand || !Armed(i) || armedHand[i]!=hand){castWas[i]=false;ReleaseWheel(i);return false;}
             bool cast=false;
-            try{cast=hand.playerHand!=null && hand.playerHand.controlHand!=null && hand.playerHand.controlHand.castPressed;}
+            // R37: the spell-wheel button is the controller's "alternate use" button. (R36 read "cast", which
+            // the game maps to the trigger: the log showed every trigger press firing a volley.)
+            try{cast=hand.playerHand!=null && hand.playerHand.controlHand!=null && hand.playerHand.controlHand.alternateUsePressed;}
             catch(Exception){}
             bool rising=cast && !castWas[i];
             castWas[i]=cast;
