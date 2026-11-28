@@ -117,9 +117,12 @@ Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `Y
   model metres, h=height above the model's own blurred skin field). At runtime h is added to the player's own
   skin field (same blur), placed in the skin mesh's bind-pose frame (eye centre + axes snapped from centerEyes,
   scale = morphology.eyesHeight/1.753), skinned with the nearest skin vertex's weights. A belly hole (ellipse
-  0.10x0.046 at -0.595) is cut in every renderer through the torso bone (instantiated mesh swap,
+  0.12x0.065 at -0.595, after red-green subdividing the area to ~6mm triangles, all attributes/blend shapes
+  carried) is cut in every renderer through the torso bone (new mesh swapped in,
   `ShrineTrueForm.Unwrap` keeps the markings from reading it as a wardrobe change). Markings swap to
-  `arms_single_thick_trueform.png` / `face_no_forehead_trueform.png`. Extraction scripts are not in the repo; the
+  `arms_single_thick_trueform.png` / `face_no_forehead_trueform.png` / `front_no_stomach_trueform.png`.
+  Lip patch texture skin is normalised to grey 0.55; runtime tint = body skin median / 0.55. The left extra
+  eye is raised 4mm proud of the skin (no eyelid patch). Extraction scripts are not in the repo; the
   model was `sukuna_no_wheel_no_weapons.glb`. Untested in game: check `[SHRINE TrueForm] built:` log line.
 
 ## 5. Hand poses (poser can only CURL fingers 0..1, not spread them)

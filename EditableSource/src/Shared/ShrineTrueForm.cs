@@ -22,8 +22,8 @@ namespace ShrineNomad
         // ---- model constants (Assets/TrueForm was exported in model metres, relative to the model's eye centre) ----
         private const float ModelEyeHeight=1.753f;          // model feet to eye centre
         private const float MouthHeight=-.595f;             // mouth centre below the eye centre
-        private const float HoleA=.100f,HoleB=.046f;        // belly opening cut under the lips (inside the lip patch)
-        private static readonly Color ModelSkin=new Color(.4863f,.3412f,.298f);
+        private const float HoleA=.120f,HoleB=.065f;        // belly opening cut under the lips (inside the lip patch)
+        private const float PatchNeutral=.55f;            // the lip patch texture's skin was normalised to this grey
         private const float EmergeSeconds=.7f;
 
         /// <summary>Holed belly meshes back to the originals, so the markings do not read a hole as a wardrobe change.</summary>
@@ -267,7 +267,6 @@ namespace ShrineNomad
                 {
                     AddPiece(dir,"face_growth",headSkin,faceFrame,face,Color.white,.35f);
                     AddPiece(dir,"face_eyes",headSkin,faceFrame,face,Color.white,.85f);
-                    AddPiece(dir,"face_eyelid",headSkin,faceFrame,face,SkinTone(headSkin),.25f);
                 }
                 else Debug.LogWarning("[SHRINE TrueForm] head mesh did not cover the face area; face growth skipped");
             }
@@ -494,42 +493,168 @@ namespace ShrineNomad
                 if(rs.Count<20)return Color.white;
                 rs.Sort();gs.Sort();bs.Sort();int m=rs.Count/2;
                 Color game=new Color(rs[m]*tint.r,gs[m]*tint.g,bs[m]*tint.b);
-                return new Color(Mathf.Clamp(game.r/ModelSkin.r,.35f,1.8f),Mathf.Clamp(game.g/ModelSkin.g,.35f,1.8f),Mathf.Clamp(game.b/ModelSkin.b,.35f,1.8f),1f);
+                return new Color(Mathf.Clamp(game.r/PatchNeutral,.35f,1.9f),Mathf.Clamp(game.g/PatchNeutral,.35f,1.9f),Mathf.Clamp(game.b/PatchNeutral,.35f,1.9f),1f);
             }
             catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] skin tone read failed: "+e.Message);return Color.white;}
         }
 
         // ------------------------------------------------------------------ belly opening
+        private const float PatchA=.16f,PatchB=.095f;   // extent of the model belly skin around the lips
+        private sealed class HoleBuilder
+        {
+            internal readonly List<Vector3> pos=new List<Vector3>(),nrm=new List<Vector3>();
+            internal readonly List<Vector4> tan=new List<Vector4>();
+            internal readonly List<Vector4>[] uv=new List<Vector4>[8];
+            internal readonly List<Color32> col=new List<Color32>();
+            internal readonly List<BoneWeight> bw=new List<BoneWeight>();
+            internal readonly List<Vector3> model=new List<Vector3>();
+            internal readonly List<List<Vector3>[]> shapes=new List<List<Vector3>[]>();   // per frame: dV,dN,dT
+            internal readonly Dictionary<long,int> mids=new Dictionary<long,int>();
+            internal int Mid(int a,int b)
+            {
+                long key=a<b?((long)a<<32)|(uint)b:((long)b<<32)|(uint)a;
+                int m;if(mids.TryGetValue(key,out m))return m;
+                m=pos.Count;mids[key]=m;
+                pos.Add((pos[a]+pos[b])*.5f);model.Add((model[a]+model[b])*.5f);
+                if(nrm.Count>0)nrm.Add((nrm[a]+nrm[b]).normalized);
+                if(tan.Count>0){Vector4 t=(tan[a]+tan[b])*.5f;Vector3 d=new Vector3(t.x,t.y,t.z).normalized;tan.Add(new Vector4(d.x,d.y,d.z,tan[a].w));}
+                foreach(var u in uv)if(u!=null)u.Add((u[a]+u[b])*.5f);
+                if(col.Count>0)col.Add(Color32.Lerp(col[a],col[b],.5f));
+                if(bw.Count>0)bw.Add(Blend(bw[a],bw[b]));
+                foreach(var f in shapes)for(int k=0;k<3;k++)if(f[k]!=null)f[k].Add((f[k][a]+f[k][b])*.5f);
+                return m;
+            }
+            private static BoneWeight Blend(BoneWeight a,BoneWeight b)
+            {
+                var w=new Dictionary<int,float>();
+                Action<int,float> add=(i,x)=>{if(x<=0f)return;float o;w.TryGetValue(i,out o);w[i]=o+x*.5f;};
+                add(a.boneIndex0,a.weight0);add(a.boneIndex1,a.weight1);add(a.boneIndex2,a.weight2);add(a.boneIndex3,a.weight3);
+                add(b.boneIndex0,b.weight0);add(b.boneIndex1,b.weight1);add(b.boneIndex2,b.weight2);add(b.boneIndex3,b.weight3);
+                var list=new List<KeyValuePair<int,float>>(w);list.Sort((x,y)=>y.Value.CompareTo(x.Value));
+                float sum=0f;for(int i=0;i<list.Count && i<4;i++)sum+=list[i].Value;
+                if(sum<=0f)return a;
+                var r=new BoneWeight();
+                if(list.Count>0){r.boneIndex0=list[0].Key;r.weight0=list[0].Value/sum;}
+                if(list.Count>1){r.boneIndex1=list[1].Key;r.weight1=list[1].Value/sum;}
+                if(list.Count>2){r.boneIndex2=list[2].Key;r.weight2=list[2].Value/sum;}
+                if(list.Count>3){r.boneIndex3=list[3].Key;r.weight3=list[3].Value/sum;}
+                return r;
+            }
+        }
+
+        /// <summary>
+        /// Cuts the belly opening under the lips. The skin around the mouth is first subdivided (red-green, no cracks)
+        /// down to ~6mm triangles so the opening is a clean ellipse whatever the body mesh density; then the
+        /// triangles inside it are dropped. Every vertex attribute, bone weight and blend shape is carried.
+        /// </summary>
         private void PrepareHole(SkinnedMeshRenderer r,SkinnedMeshRenderer reference,Transform torso,Frame f,SurfaceGrid belly)
         {
             Mesh mesh=r.sharedMesh;
             if(!mesh.isReadable)return;
             int mine=Index(r,torso),theirs=Index(reference,torso);
             if(mine<0 || theirs<0)return;
-            // Bind-pose space of r -> bind-pose space of the reference (exact, through the shared torso bone).
             Matrix4x4 toReference=reference.sharedMesh.bindposes[theirs].inverse*mesh.bindposes[mine];
-            Vector3[] v=mesh.vertices;
-            var cut=new List<int>[mesh.subMeshCount];int removed=0;
-            for(int s=0;s<mesh.subMeshCount;s++)
+            var h=new HoleBuilder();
+            mesh.GetVertices(h.pos);
+            foreach(Vector3 p in h.pos){float x,y,d;f.Model(toReference.MultiplyPoint3x4(p),out x,out y,out d);h.model.Add(new Vector3(x,y,d));}
+            // Quick reject: nothing of this mesh near the front of the mouth.
+            bool any=false;
+            foreach(Vector3 m in h.model)
             {
-                int[] t=mesh.GetTriangles(s);var keep=new List<int>(t.Length);
-                for(int i=0;i+2<t.Length;i+=3)
+                float ex=m.x/PatchA,ey=(m.y-MouthHeight)/PatchB;
+                if(ex*ex+ey*ey<1.6f && m.z>belly.Depth(m.x,m.y)-.06f){any=true;break;}
+            }
+            if(!any)return;
+            mesh.GetNormals(h.nrm);mesh.GetTangents(h.tan);
+            for(int c=0;c<8;c++)if(mesh.HasVertexAttribute((VertexAttribute)((int)VertexAttribute.TexCoord0+c))){h.uv[c]=new List<Vector4>();mesh.GetUVs(c,h.uv[c]);}
+            mesh.GetColors(h.col);
+            BoneWeight[] weights=mesh.boneWeights;if(weights!=null && weights.Length==h.pos.Count)h.bw.AddRange(weights);
+            int n=h.pos.Count;
+            var shapeNames=new List<string>();var shapeWeights=new List<float>();
+            for(int sh=0;sh<mesh.blendShapeCount;sh++)
+                for(int fr=0;fr<mesh.GetBlendShapeFrameCount(sh);fr++)
                 {
-                    Vector3 c=toReference.MultiplyPoint3x4((v[t[i]]+v[t[i+1]]+v[t[i+2]])/3f);
-                    float x,y,d;f.Model(c,out x,out y,out d);
-                    float ex=x/HoleA,ey=(y-MouthHeight)/HoleB;
-                    if(ex*ex+ey*ey<1f && d>belly.Depth(x,y)-.06f){removed++;continue;}
+                    var dv=new Vector3[n];var dn=new Vector3[n];var dt=new Vector3[n];
+                    mesh.GetBlendShapeFrameVertices(sh,fr,dv,dn,dt);
+                    h.shapes.Add(new[]{new List<Vector3>(dv),new List<Vector3>(dn),new List<Vector3>(dt)});
+                    shapeNames.Add(mesh.GetBlendShapeName(sh));shapeWeights.Add(mesh.GetBlendShapeFrameWeight(sh,fr));
+                }
+            var subs=new List<int>[mesh.subMeshCount];
+            for(int s=0;s<subs.Length;s++)subs[s]=new List<int>(mesh.GetTriangles(s));
+            Func<int,int,int,bool> near=(a,b,c)=>
+            {
+                Vector3 A=h.model[a],B=h.model[b],C=h.model[c];
+                float minX=Mathf.Min(A.x,Mathf.Min(B.x,C.x)),maxX=Mathf.Max(A.x,Mathf.Max(B.x,C.x));
+                float minY=Mathf.Min(A.y,Mathf.Min(B.y,C.y)),maxY=Mathf.Max(A.y,Mathf.Max(B.y,C.y));
+                if(minX>HoleA+.012f || maxX<-HoleA-.012f || minY>MouthHeight+HoleB+.012f || maxY<MouthHeight-HoleB-.012f)return false;
+                Vector3 mid=(A+B+C)/3f;
+                if(Mathf.Max(A.z,Mathf.Max(B.z,C.z))<belly.Depth(mid.x,mid.y)-.06f)return false;
+                float e=Mathf.Max(Vector2.Distance(A,B),Mathf.Max(Vector2.Distance(B,C),Vector2.Distance(C,A)));
+                return e>.006f;
+            };
+            var split=new HashSet<long>();
+            Func<int,int,long> key=(a,b)=>a<b?((long)a<<32)|(uint)b:((long)b<<32)|(uint)a;
+            for(int level=0;level<8;level++)
+            {
+                split.Clear();
+                foreach(var t in subs)for(int i=0;i+2<t.Count;i+=3)
+                    if(near(t[i],t[i+1],t[i+2])){split.Add(key(t[i],t[i+1]));split.Add(key(t[i+1],t[i+2]));split.Add(key(t[i+2],t[i]));}
+                if(split.Count==0 || h.pos.Count>400000)break;
+                for(int s=0;s<subs.Length;s++)
+                {
+                    var t=subs[s];var o=new List<int>(t.Count+64);
+                    for(int i=0;i+2<t.Count;i+=3)
+                    {
+                        int[] v={t[i],t[i+1],t[i+2]};
+                        bool[] e={split.Contains(key(v[0],v[1])),split.Contains(key(v[1],v[2])),split.Contains(key(v[2],v[0]))};
+                        int count=(e[0]?1:0)+(e[1]?1:0)+(e[2]?1:0);
+                        if(count==0){o.Add(v[0]);o.Add(v[1]);o.Add(v[2]);continue;}
+                        if(count==3)
+                        {
+                            int ab=h.Mid(v[0],v[1]),bc=h.Mid(v[1],v[2]),ca=h.Mid(v[2],v[0]);
+                            o.AddRange(new[]{v[0],ab,ca, ab,v[1],bc, ca,bc,v[2], ab,bc,ca});continue;
+                        }
+                        int r0=0;
+                        for(int q=0;q<3;q++)if(e[q] && (count==1 || e[(q+1)%3])){r0=q;break;}
+                        int a=v[r0],b=v[(r0+1)%3],c=v[(r0+2)%3];
+                        if(count==1){int ab=h.Mid(a,b);o.AddRange(new[]{a,ab,c, ab,b,c});}
+                        else{int ab=h.Mid(a,b),bc=h.Mid(b,c);o.AddRange(new[]{a,ab,c, ab,b,bc, ab,bc,c});}
+                    }
+                    subs[s]=o;
+                }
+            }
+            int removed=0;
+            for(int s=0;s<subs.Length;s++)
+            {
+                var t=subs[s];var keep=new List<int>(t.Count);
+                for(int i=0;i+2<t.Count;i+=3)
+                {
+                    Vector3 c=(h.model[t[i]]+h.model[t[i+1]]+h.model[t[i+2]])/3f;
+                    float ex=c.x/HoleA,ey=(c.y-MouthHeight)/HoleB;
+                    if(ex*ex+ey*ey<1f && c.z>belly.Depth(c.x,c.y)-.06f){removed++;continue;}
                     keep.Add(t[i]);keep.Add(t[i+1]);keep.Add(t[i+2]);
                 }
-                cut[s]=keep;
+                subs[s]=keep;
             }
             if(removed==0)return;
-            Mesh holed=UnityEngine.Object.Instantiate(mesh);
-            holed.name=mesh.name+" (SHRINE stomach mouth)";
-            for(int s=0;s<cut.Length;s++)holed.SetTriangles(cut[s],s,false);
+            var holed=new Mesh{name=mesh.name+" (SHRINE stomach mouth)"};
+            if(h.pos.Count>65535)holed.indexFormat=IndexFormat.UInt32;
+            holed.SetVertices(h.pos);
+            if(h.nrm.Count==h.pos.Count)holed.SetNormals(h.nrm);
+            if(h.tan.Count==h.pos.Count)holed.SetTangents(h.tan);
+            for(int c=0;c<8;c++)if(h.uv[c]!=null && h.uv[c].Count==h.pos.Count)holed.SetUVs(c,h.uv[c]);
+            if(h.col.Count==h.pos.Count)holed.SetColors(h.col);
+            if(h.bw.Count==h.pos.Count)holed.boneWeights=h.bw.ToArray();
+            holed.bindposes=mesh.bindposes;
+            holed.subMeshCount=subs.Length;
+            for(int s=0;s<subs.Length;s++)holed.SetTriangles(subs[s],s,false);
+            for(int i=0;i<h.shapes.Count;i++)
+                holed.AddBlendShapeFrame(shapeNames[i],shapeWeights[i],h.shapes[i][0].ToArray(),h.shapes[i][1].ToArray(),h.shapes[i][2].ToArray());
+            holed.bounds=mesh.bounds;
             owned.Add(holed);
             holedToOriginal[holed]=mesh;
             holes.Add(new Hole{renderer=r,original=mesh,holed=holed});
+            Debug.Log("[SHRINE TrueForm] belly opening in "+r.name+": "+n+" -> "+h.pos.Count+" vertices, "+removed+" triangles cut");
         }
 
         private void SetHoles(bool on)
