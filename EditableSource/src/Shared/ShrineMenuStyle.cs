@@ -125,7 +125,9 @@ namespace ShrineNomad
 
             // Every label blood red; category headers brighter.
             Recolour(area);
-            if(menu.toggle)Recolour(menu.toggle.transform);
+            // The mod's name in the left-hand list (UnityEngine.UI.Toggle is not a compile reference: read it by reflection).
+            var toggle=typeof(UIModsMenu.ModMenu).GetField("toggle")?.GetValue(menu) as Component;
+            if(toggle)Recolour(toggle.transform);
         }
 
         private static void Recolour(Transform t)
