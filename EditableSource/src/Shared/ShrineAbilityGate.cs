@@ -19,12 +19,14 @@ namespace ShrineNomad
             if(loadedGate==null)return;
             if(loadedGate.fallenStats!=null)loadedGate.fallenStats.Reset();
             if(loadedGate.markings!=null)loadedGate.markings.Reset();
+            loadedGate.trueForm.Reset();
         }
         private const float ReconcileInterval = 1.0f;
         private const float IconRefreshInterval = 2.0f;
 
         private Creature player;
         private ShrineFallenMarkings markings;
+        private readonly ShrineTrueForm trueForm=new ShrineTrueForm();
         private ShrineFallenStats fallenStats;
         private string modRoot;
         private bool? appliedIncarnation;
@@ -45,6 +47,7 @@ namespace ShrineNomad
             ShrineIncarnationProgress.SetFingerCount(ShrineFingerSettings.FingerCount);
             if (markings != null) markings.Reset();
             if (fallenStats != null) fallenStats.Reset();
+            trueForm.Reset();
             markings = new ShrineFallenMarkings();
             fallenStats = new ShrineFallenStats();
             modRoot = modData != null ? modData.fullPath : null;
@@ -87,6 +90,7 @@ namespace ShrineNomad
                 player = current;
                 ShrineRuntime.Reset(); // Incarnation never leaks between characters.
                 if (markings != null) markings.Reset();
+                trueForm.Reset();
                 appliedIncarnation = null;
                 nextReconcile = 0f;
             }
@@ -115,8 +119,16 @@ namespace ShrineNomad
                 if (markings != null && !active && player && player.mana != null &&
                     (player.mana.casterLeft?.spellInstance is ShrineIncarnationSpell ||
                      player.mana.casterRight?.spellInstance is ShrineIncarnationSpell))
+                {
+                    // Prebuild with the art The Fallen will switch on with (True Form bands if it is chosen).
+                    ShrineFallenMarkings.TrueFormMarks = ShrineTrueForm.Wanted(true);
                     markings.Prepare(player, modRoot);
+                }
+                bool sukunaTrueForm = ShrineTrueForm.Wanted(active);
+                ShrineFallenMarkings.TrueFormMarks = sukunaTrueForm;
                 if (markings != null) markings.SetActive(player, modRoot, active);
+                try { trueForm.Tick(player, modRoot, sukunaTrueForm); }
+                catch (Exception exception) { Debug.LogWarning("[SHRINE TrueForm] tick: " + exception.Message); }
             }
             catch (Exception exception)
             {
@@ -239,6 +251,7 @@ namespace ShrineNomad
             fallenStats = null;
             if (markings != null) markings.Reset();
             markings = null;
+            trueForm.Reset();
             player = null;
             base.ScriptUnload();
         }

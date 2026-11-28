@@ -106,6 +106,22 @@ Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `Y
 - **Damage modes:** Skin Deep never kills (floors at 1 HP) and never cuts anything off; One Shot always lethal.
 - Dismantle projectile speed = original x `DismantleSpeed`% (default 150).
 
+- **Sukuna's True Form (R38, `Shared/ShrineTrueForm.cs`):** option in The Fallen's Incarnation; only while The Fallen
+  is on AND Finger Count is 20 (`ShrineTrueForm.Wanted`). Built at runtime on the player's own body, no costume:
+  lower arms = every SkinnedMeshRenderer's arm triangles (vertices >=50% weighted to the upper-arm subtree,
+  re-weighted to arm bones only) cloned onto duplicate bones that copy the real arm bones' world pose each
+  LateUpdate (order 31000) shifted 0.16 model-m down / 0.03 in, scaled by `emerge` (0.7s). Clones join the source's
+  LODGroup level and copy its property blocks every 0.1s (that's how the skin ink/bands appear on them).
+  Stomach mouth + face growth/eyes/eyelid are real model geometry (Assets/TrueForm/*.mesh: "SHTF",v1,count,
+  indices, then x,y,h,nx,ny,nz,u,v floats; x=lateral(right), y=height, both relative to the model eye centre in
+  model metres, h=height above the model's own blurred skin field). At runtime h is added to the player's own
+  skin field (same blur), placed in the skin mesh's bind-pose frame (eye centre + axes snapped from centerEyes,
+  scale = morphology.eyesHeight/1.753), skinned with the nearest skin vertex's weights. A belly hole (ellipse
+  0.10x0.046 at -0.595) is cut in every renderer through the torso bone (instantiated mesh swap,
+  `ShrineTrueForm.Unwrap` keeps the markings from reading it as a wardrobe change). Markings swap to
+  `arms_single_thick_trueform.png` / `face_no_forehead_trueform.png`. Extraction scripts are not in the repo; the
+  model was `sukuna_no_wheel_no_weapons.glb`. Untested in game: check `[SHRINE TrueForm] built:` log line.
+
 ## 5. Hand poses (poser can only CURL fingers 0..1, not spread them)
 
 - Claw sign: thumb 0, index 0, middle 0 (index and middle fully extended), ring .24, little .34.
@@ -139,6 +155,9 @@ Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `Y
 - Sounds must be 44.1kHz 16-bit mono PCM WAV (`ShrineSoundBank`). Added: `impact-thump.wav`, `slash-heavy-low.wav`.
 
 ## 8. Open items
+
+- True Form (R38) is untested in game: placement/scale of the mouth and face growth, the lit shader it found
+  (log "lit shader:"), skin tone match, first-person hiding (copies layer + shadowCastingMode of the skin).
 
 - The user's message "the hand sign that forms while you're charging this," was cut off and never clarified.
 - Unlimited Incarnation (second soul transfer after one completes) is untested in game.

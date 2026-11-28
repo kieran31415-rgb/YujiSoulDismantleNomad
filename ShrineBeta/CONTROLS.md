@@ -165,6 +165,14 @@ selecting on the spell wheel never casts.
 - Same page: Stat Increase (off = The Fallen changes no stats), Mark Visibility (With The Fallen / Hidden / Always),
   and Dismantle / Cleave / Furnace Needs The Fallen (off = that technique is always on the wheel).
 
+**Sukuna's True Form : BOOK > The Fallen's Incarnation > Sukuna's True Form = On, Finger Count 20, then turn The Fallen on**
+- A second pair of arms grows out below yours over 0.7s and copies every move of your own arms and hands
+  (skin, sleeves and gloves included).
+- The real 3D stomach mouth from the Sukuna model opens on your belly (lips, mouth, teeth, tongue), and the
+  face growth with its two eyes covers the right of your face; both are fitted to your body's own shape.
+- Arm and wrist markings become single, thicker bands; the forehead mark goes.
+- Turning The Fallen off (or dropping below 20 fingers) folds the lower arms back in and removes it all.
+
 **Hyperfocus (the game's own slow-motion spell) : as normal**
 - While Incarnation is on it is stronger and leaves cleanly; strength is set in BOOK > Mods > CE Reinforcement & Output > Perception.
 
@@ -198,7 +206,7 @@ selecting on the spell wheel never casts.
 ## SETTINGS (BOOK > Mods > SHRINE Beta)
 
 - **The Fallen's Incarnation** — Finger Count (1–20), Stat Increase, Mark Visibility, Dismantle / Cleave / Furnace
-  Needs The Fallen, Enable Incarnation Ritual.
+  Needs The Fallen, Sukuna's True Form, Enable Incarnation Ritual.
 - **Shrine** — a damage mode for every attack: Weak Dismantle (Barrage), Strong Dismantle (Flick), Grip Cut Dismantle,
   Karate Dismantle, Hand Sign Dismantle, Cleave. Each: Regular / Skin Deep Only (wounds, never kills or cuts anything
   off) / One Shot (every hit kills and slices).

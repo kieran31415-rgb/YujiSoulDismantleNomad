@@ -57,6 +57,11 @@ namespace ShrineNomad {
   public static bool CleaveNeedsFallen=true;
 
   [ModOptionCategory(ShrineFingerSettings.Category,ShrineFingerSettings.CategoryOrder)]
+  [ModOption("Sukuna's True Form","Off (default). On: while The Fallen is on with all 20 fingers you take Sukuna's true form: a second pair of arms below yours that mirror your arms, the mouth on your stomach, and the growth with its extra eyes over the right of your face. The arm and wrist markings become single, thicker bands and the forehead mark goes. Below 20 fingers or with The Fallen off: no change.")]
+  [ModOptionOrder(7)]
+  public static bool TrueForm=false;
+
+  [ModOptionCategory(ShrineFingerSettings.Category,ShrineFingerSettings.CategoryOrder)]
   [ModOption("Furnace Needs The Fallen","On (default): Furnace is only on the spell wheel while The Fallen is on. Off: always available, Fallen or not (it burns hotter with The Fallen on). The domain always needs The Fallen.")]
   [ModOptionOrder(6)]
   public static bool FurnaceNeedsFallen=true;

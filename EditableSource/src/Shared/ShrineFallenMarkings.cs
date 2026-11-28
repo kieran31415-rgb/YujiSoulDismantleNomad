@@ -44,6 +44,9 @@ namespace ShrineNomad
         private float nextRebuildAllowed;
         private string root;
         private Material[] partMaterial;
+        /// <summary>Set by the gate: Sukuna's True Form uses single thicker arm/wrist bands and no forehead mark.</summary>
+        internal static bool TrueFormMarks;
+        private bool builtTrueForm;
 
         internal void SetActive(Creature player, string modPath, bool active)
         {
@@ -89,7 +92,7 @@ namespace ShrineNomad
                 nextSkinCheck=Time.unscaledTime+2.0f;
                 bool stale=false;
                 foreach(var pair in observedSkin)
-                    if(!pair.Key || pair.Key.sharedMesh!=pair.Value){stale=true;break;}
+                    if(!pair.Key || ShrineTrueForm.Unwrap(pair.Key.sharedMesh)!=pair.Value){stale=true;break;}
                 if(!stale)
                 {
                     // Reuse the buffer instead of allocating a renderer array
@@ -121,6 +124,13 @@ namespace ShrineNomad
             }
             // Wardrobe changes can temporarily disable every skin renderer.
             // Never permanently abandon the bands after four quick misses.
+            if(built && builtTrueForm!=TrueFormMarks)
+            {
+                // True Form switched: rebuild with the other band/face art, keeping the current fade.
+                float previousFade=fadeAlpha;
+                DestroyOwned();
+                fadeAlpha=previousFade;attempts=0;retryAfter=0f;
+            }
             if(!built && attempts>=4 && Time.unscaledTime>=retryAfter)
             {
                 attempts=0;
@@ -250,14 +260,15 @@ namespace ShrineNomad
             }
 
             partMaterial = new Material[8];
+            builtTrueForm=TrueFormMarks;
             string assetDirectory = Path.Combine(root, "Assets", "FallenMarkings");
             string[] names = {
                 "front_original_approved_decals_v0824.png",
                 "back_sukuna_reference_decals_v0824.png",
-                "arms_original_double_bands_v0824.png",
+                builtTrueForm ? "arms_single_thick_trueform.png" : "arms_original_double_bands_v0824.png",
                 "side_deltoid_circles_v0824.png",
                 "top_collar_connection_v0824.png",
-                "SHRINE_Sukuna_Face_UV_1024_v0832.png",
+                builtTrueForm ? "face_no_forehead_trueform.png" : "SHRINE_Sukuna_Face_UV_1024_v0832.png",
                 "single_ring_ink_v0834.png",
                 "single_ring_ink_v0834.png"
             };
@@ -307,7 +318,7 @@ namespace ShrineNomad
             SkinnedMeshRenderer[] renderers = player.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             observedSkin.Clear();
             foreach(var skin in renderers)
-                if(skin && skin.sharedMesh && IsBareSkin(skin) && !skin.name.StartsWith("SHRINE"))observedSkin[skin]=skin.sharedMesh;
+                if(skin && skin.sharedMesh && IsBareSkin(skin) && !skin.name.StartsWith("SHRINE"))observedSkin[skin]=ShrineTrueForm.Unwrap(skin.sharedMesh);
             for (int i = 0; i < renderers.Length && inspected < 100; ++i)
             {
                 SkinnedMeshRenderer source = renderers[i];
@@ -390,7 +401,7 @@ namespace ShrineNomad
             return null;
         }
 
-        private static bool IsClothingMaterial(string materialName)
+        internal static bool IsClothingMaterial(string materialName)
         {
             if (String.IsNullOrEmpty(materialName)) return false;
             string name = materialName.ToLowerInvariant();
@@ -401,7 +412,7 @@ namespace ShrineNomad
             return false;
         }
 
-        private static bool IsSkinLegs(SkinnedMeshRenderer renderer)
+        internal static bool IsSkinLegs(SkinnedMeshRenderer renderer)
         {
             string name=(renderer.name+" "+renderer.sharedMesh.name).ToLowerInvariant();
             // Only the real player Legs_LOD, never clothing or civilian mesh.
@@ -410,13 +421,13 @@ namespace ShrineNomad
                 !name.Contains("pants") && !name.Contains("outfit");
         }
 
-        private static bool IsHead(SkinnedMeshRenderer renderer)
+        internal static bool IsHead(SkinnedMeshRenderer renderer)
         {
             string name = ((renderer.sharedMesh ? renderer.sharedMesh.name : "") + " " + renderer.name).ToLowerInvariant();
             return name.Contains("head") || name.Contains("face");
         }
 
-        private static bool IsBareSkin(SkinnedMeshRenderer renderer)
+        internal static bool IsBareSkin(SkinnedMeshRenderer renderer)
         {
             string name = ((renderer.sharedMesh ? renderer.sharedMesh.name : "") + " " + renderer.name).ToLowerInvariant();
             string[] reject = {
