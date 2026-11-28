@@ -192,7 +192,7 @@ namespace CleaveNomad
     {
         private const float BaseRun=.24f,BaseLife=.46f;
         private Vector3 centre,along,outward;
-        private float length,born,Run=BaseRun,Life=BaseLife;
+        private float length,born,Run=BaseRun,Life=BaseLife,thick=1f;
         private Mesh mesh;private static Material mat;
         private readonly List<Vector3> v=new List<Vector3>(512);
         private readonly List<Color> c=new List<Color>(512);
@@ -207,8 +207,10 @@ namespace CleaveNomad
             cut.centre=centre;cut.along=along.normalized;cut.outward=outward.normalized;
             // Impact / High VFX: like the regular Cleave flash, 80% longer and twice as long-lasting.
             bool impact=ShrineNomad.ShrineVfx.IsImpact;
-            cut.length=length*(impact?1.8f:1f);
-            cut.Run=BaseRun*(impact?2f:1f);cut.Life=BaseLife*(impact?2f:1f);
+            bool big=ShrineNomad.ShrineDismantleVisibility.BigCleave;
+            cut.length=length*(impact?1.8f:1f)*(big?2f:1f);
+            float life=(impact?2f:1f)*(big?2f:1f);
+            cut.Run=BaseRun*life;cut.Life=BaseLife*life;cut.thick=big?2f:1f;
             cut.born=ShrineNomad.ShrineFocusTime.Now;
             live++;
         }
@@ -226,7 +228,7 @@ namespace CleaveNomad
             fade*=fade;
             Vector3 a=centre-along*length*.5f+outward*.006f,b=centre+along*length*.5f+outward*.006f;
             float run=Mathf.Clamp01(age/Run);
-            float boost=ShrineNomad.ShrineVfx.Scale(1.15f,1.3f);
+            float boost=ShrineNomad.ShrineVfx.Scale(1.15f,1.3f)*thick;
             Color rim=ShrineNomad.ShrineDismantleVisibility.Rim(new Color(.95f,.95f,.97f,.9f*fade));
             Color ink=ShrineNomad.ShrineDismantleVisibility.Core(new Color(0f,0f,0f,fade));
             // The cut the scissors have already made: a solid ink line from a to the scissors.

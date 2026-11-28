@@ -12,25 +12,31 @@ namespace ShrineNomad
         internal const int CategoryOrder=3;
 
         [ModOptionCategory(Category, CategoryOrder)]
-        [ModOption("Visual Intensity",
-            "How hard every technique hits on screen. Regular (default): the original look. Impact: heavier hits you can feel - impact frames, shockwaves, dust, a low thump and stronger controller rumble. High VFX: everything in Impact plus sparks, blood mist, extra cut lines, after-images on flying slashes, glowing scissors, a brighter web, fiercer Furnace fire and a denser domain. Costs more performance.",
+        [ModOption("Visual Style",
+            "How hard every technique hits on screen. Simple: the original look. Impact: heavier hits you can feel - impact frames, shockwaves, dust, a low thump and stronger controller rumble. High VFX (default): everything in Impact plus sparks, blood mist, extra cut lines, after-images on flying slashes, glowing scissors, a brighter web, fiercer Furnace fire and a denser domain. Costs more performance.",
             nameof(IntensityValues))]
         [ModOptionOrder(1)]
-        public static int VisualIntensity = 0;
+        public static int VisualIntensity = 2;
         public static ModOptionInt[] IntensityValues()
-        { return new[]{ new ModOptionInt("Regular",0), new ModOptionInt("Impact",1), new ModOptionInt("High VFX",2) }; }
+        { return new[]{ new ModOptionInt("Simple",0), new ModOptionInt("Impact",1), new ModOptionInt("High VFX",2) }; }
+
+        [ModOptionCategory(Category, CategoryOrder)]
+        [ModOption("Big Cleave Effect",
+            "Off (default). On: every Cleave's slash lasts 2x longer and is drawn 2x longer and 2x thicker (stacks with Impact / High VFX).")]
+        [ModOptionOrder(2)]
+        public static bool BigCleave = false;
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Hand Shockwave",
             "On (default): with High VFX, a shockwave ring and flash burst from your hand when a Dismantle, the hand sign or Furnace leaves it. Off: no shockwave on your hand (everything else in High VFX stays).")]
-        [ModOptionOrder(2)]
+        [ModOptionOrder(3)]
         public static bool HandShockwave = true;
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Dismantle Speed",
             "How fast every flying Dismantle travels (barrage, Karate and the hand sign), as a % of the original R32 speed. Default 150% (50% faster).")]
         [ModOptionIntValues(50, 300, 10)] [ModOptionSlider]
-        [ModOptionOrder(3)]
+        [ModOptionOrder(4)]
         public static int DismantleSpeed = 150;
         /// <summary>Multiplier for every flying Dismantle's speed.</summary>
         internal static float SpeedScale { get { return UnityEngine.Mathf.Clamp(DismantleSpeed, 50, 300) / 100f; } }
@@ -38,19 +44,16 @@ namespace ShrineNomad
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Show Dismantle Slashes",
             "On: show moving slashes in the air. Off: slashes move invisibly and appear on enemies only when they hit.")]
-        [ModOptionOrder(4)]
+        [ModOptionOrder(5)]
         public static bool VisibleInFlight = true;
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Dismantle Surface Cuts",
             "On (default): a Dismantle that hits a wall or the floor leaves its cut mark there. Off: no marks. (It never runs along the floor.)")]
-        [ModOptionOrder(5)]
+        [ModOptionOrder(6)]
         public static bool WallCuts = true;
 
-        [ModOptionCategory(Category, CategoryOrder)]
-        [ModOption("Cleave Scissor Preview",
-            "Off (default). On: while Cleave's hand is on a target, a dashed cut line wraps round what it would cut and little scissors run round it. Purely visual. (Always on with Yuji Visuals.)")]
-        [ModOptionOrder(6)]
+        // R34: no longer its own BOOK option - the scissor preview comes with Shrine's Appearance > Yuji Visuals.
         public static bool CleaveScissorPreview = false;
 
         [ModOptionCategory(Category, CategoryOrder)]

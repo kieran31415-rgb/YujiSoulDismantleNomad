@@ -74,23 +74,26 @@ namespace ShrineNomad
                 hand.poser.SetTargetWeight(0.95f, false);
                 if (clawSign && !sealPose)
                 {
-                    // Claw sign: every finger spread and bent at the middle like a hook, thumb out wide.
-                    hand.poser.UpdatePoseThumb(0.18f);
-                    hand.poser.UpdatePoseIndex(0.42f);
-                    hand.poser.UpdatePoseMiddle(0.48f);
-                    hand.poser.UpdatePoseRing(0.52f);
-                    hand.poser.UpdatePoseLittle(0.56f);
+                    // Held-up barrage sign (R34): broad open palm, thumb straight out, index and middle
+                    // extended and splayed, ring bending slightly at the middle knuckle, pinky curving in at the tip.
+                    hand.poser.UpdatePoseThumb(0f);
+                    hand.poser.UpdatePoseIndex(0.04f);
+                    hand.poser.UpdatePoseMiddle(0.06f);
+                    hand.poser.UpdatePoseRing(0.24f);
+                    hand.poser.UpdatePoseLittle(0.34f);
                     return;
                 }
                 if (pinchBlend > 0f && !sealPose && !twoFingerSign)
                 {
-                    // Karate hand sign: thumb and index pinched together, middle/ring/little loosely curled.
+                    // Karate big-variation sign (R34): thumb straight up alongside the index so the tips almost
+                    // pinch, index slightly curved in toward it, middle straight beside the index, ring relaxed
+                    // and slightly curved, pinky at the bottom of the fan gently curled in.
                     float k = pinchBlend;
-                    hand.poser.UpdatePoseThumb(Mathf.Lerp(0.06f, 0.58f, k));
-                    hand.poser.UpdatePoseIndex(Mathf.Lerp(0f, 0.64f, k));
-                    hand.poser.UpdatePoseMiddle(Mathf.Lerp(0f, 0.22f, k));
-                    hand.poser.UpdatePoseRing(Mathf.Lerp(0f, 0.32f, k));
-                    hand.poser.UpdatePoseLittle(Mathf.Lerp(0f, 0.4f, k));
+                    hand.poser.UpdatePoseThumb(Mathf.Lerp(0.06f, 0.34f, k));
+                    hand.poser.UpdatePoseIndex(Mathf.Lerp(0f, 0.26f, k));
+                    hand.poser.UpdatePoseMiddle(Mathf.Lerp(0f, 0.1f, k));
+                    hand.poser.UpdatePoseRing(Mathf.Lerp(0f, 0.3f, k));
+                    hand.poser.UpdatePoseLittle(Mathf.Lerp(0f, 0.46f, k));
                     return;
                 }
                 if (twoFingerSign && !sealPose)

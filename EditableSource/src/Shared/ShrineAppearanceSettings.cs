@@ -26,9 +26,9 @@ namespace ShrineNomad
         public static bool ScissorSpiderweb=false;
 
         [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Karate Hand Sign","Off (default). On: start a Karate Dismantle (grip held) and keep the hand still for the first second - it forms the pinched hand sign. Then chop or let go of the grip: a level 25m-wide Dismantle flies where you look, cannot be tilted, widens as it travels and deals 2000 damage (damage mode under Shrine > Hand Sign Dismantle).")]
+        [ModOption("Karate Hand Sign","On (default): start a Karate Dismantle (grip held) and keep the hand still - after 0.5s it forms the hand sign and keeps charging up to 2.5s (7.5m wide at 0.5s, 25m at 1s, 100m and 50% thicker at 2.5s). Let go of the grip to release it: a level Dismantle flies where you look, cannot be tilted, widens as it travels and deals 2000 damage (damage mode under Shrine > Hand Sign Dismantle). Off: Karate is only the chop.")]
         [ModOptionOrder(4)]
-        public static bool KarateHandSign=false;
+        public static bool KarateHandSign=true;
 
         /// <summary>Spiderweb is drawn in scissors (its own option, or Yuji Visuals).</summary>
         internal static bool ScissorWeb { get { return ScissorSpiderweb || YujiVisuals; } }

@@ -31,20 +31,22 @@ selecting on the spell wheel never casts.
 - Chop the empty hand through the air: at least 0.92 m/s, 15cm of travel, roughly straight.
 - The slash flies where you LOOK, oriented along the direction you chopped. About 0.7s between chops.
 
-**Karate Hand Sign (option: BOOK > Mods > Shrine's Appearance > Karate Hand Sign) : Grip held + hand still, then chop or let go**
+**Karate Hand Sign (on by default; BOOK > Mods > Shrine's Appearance > Karate Hand Sign) : Grip held + hand still, then let go**
 - Start a Karate Dismantle (Grip held, Trigger released) and keep that hand still (it may drift about 7cm).
-  The hand pinches into the sign after 0.5s (strong pulse). Keep holding to grow it; the rumble climbs to full at 2.5s,
-  where it releases by itself.
-- Chop or let go of the Grip to release: a level Dismantle flies where you look. Width by hold time:
+  The hand forms the sign after 0.5s (pulse). Keep holding to grow it; the rumble climbs to full at 2.5s, where the
+  completion effect plays and it stays at full size.
+- Let go of the Grip to release it (chops are ignored while the sign is held): a level Dismantle flies where you look.
+  Width by hold time:
   0.5s = 7.5m, 1s = 25m, 2.5s = 100m (and 50% thicker).
 - It cannot be tilted: the cut line is always horizontal. It widens as it flies, passes through walls (scarring
   them) and cuts every enemy it crosses once, for 2000 damage.
 - Moving the hand during the first half second gives an ordinary Karate chop instead.
 
-**Claw sign volley : Dismantle selected + palm facing UP + Trigger held, then press the spell-wheel button**
-- With the palm up, the trigger opens the hand into a spread claw instead of a barrage.
-- While holding it, each press of the spell-wheel button fires 3 Weak Dismantles where you look (the wheel does not
+**Held-up barrage sign : Dismantle selected + palm facing UP + press Trigger, then press the spell-wheel button**
+- With the palm up, a trigger press opens the hand into the sign instead of a barrage. Let go of the trigger: it stays.
+- While it is held, each press of the spell-wheel button fires 3 Weak Dismantles where you look (the wheel does not
   open). No cooldown.
+- It ends when you twist the hand palm-down or press the trigger again.
 
 **Combined Shrine (option: BOOK > Mods > Shrine's Appearance > Combined Shrine) : double-tap Grip**
 - Cleave and Dismantle become one wheel entry ("Shrine"). Double-tap the Grip quickly (within 0.35s, Trigger released,
@@ -91,7 +93,7 @@ selecting on the spell wheel never casts.
 - Hold the Trigger and sweep the palm across the body (at least 0.18 m/s, about 5.5cm of travel).
 - Each completed swipe cuts.
 
-**Cleave scissor preview : Visuals option (off by default, always on with Yuji Visuals)**
+**Cleave scissor preview : comes with Yuji Visuals (Shrine's Appearance)**
 - When on, a dashed cut line and little scissors show round what the hand would cut.
 
 **Yuji Visuals (option: BOOK > Mods > Shrine's Appearance)**
@@ -101,7 +103,9 @@ selecting on the spell wheel never casts.
 
 **Spiderweb : Cleave selected + Trigger held + palm flat on the floor, 1s**
 - Crouch and press the palm down on the floor you are standing on (palm facing down, within ~10cm, grounded).
-- Hold the Trigger down and keep it there for half a second: the web charges under your hand and fires.
+- Hold the Trigger down and keep it there for half a second: the web is marked out under your hand.
+- It is then cut (about 0.3s): the white web turns black from the centre, or with the scissor look, thin scissors
+  cut along the marked dashed lines. When the cut finishes the floor is cut and it activates (debris, trip, slow motion).
 - Radius 7m at 1 finger up to 16m at 20 fingers. 8s cooldown. You auto-stand afterwards.
 - The hit slows the world for 5 seconds. **Landing a punch ends the slow early** (hand or arm hit only, not kicks).
 - Cleave cannot cut while Spiderweb's slow is running.
@@ -111,9 +115,9 @@ selecting on the spell wheel never casts.
 ## FURNACE (Fuga)
 
 **Simplistic Furnace (BOOK > Mods > Furnace Functionality, ON by default) : no gestures**
-- Select Furnace: the ready fire appears on that hand by itself (when its conditions are met).
+- Select Furnace and tap the Trigger: the ready fire appears on that hand (when its conditions are met).
 - With your other hand, Grip the fire (within about 45cm), pull back at least 30cm like a bowstring, and let go.
-- It relights by itself after each shot. Tap the Trigger to put it out; tap again to relight it.
+- Tap again for the next shot. Tapping while it is lit puts it out.
 - Turn Simplistic Furnace off for the full ritual below.
 
 **Without Conditions (BOOK > Mods > Furnace Functionality) : Sandbox Only by default**
@@ -195,9 +199,8 @@ selecting on the spell wheel never casts.
   Karate Dismantle, Hand Sign Dismantle, Cleave. Each: Regular / Skin Deep Only (wounds, never kills or cuts anything
   off) / One Shot (every hit kills and slices).
 - **Shrine's Appearance** — Combined Shrine, Yuji Visuals, Scissor Spiderweb, Karate Hand Sign.
-- **Visuals** — Visual Intensity (Regular / Impact / High VFX), Hand Shockwave, Dismantle Speed (default 150%),
-  Show Dismantle Slashes, Dismantle Surface Cuts,
-  Cleave Scissor Preview, Slash Colour.
+- **Visuals** — Visual Style (Simple / Impact / High VFX, default High VFX), Big Cleave Effect, Hand Shockwave,
+  Dismantle Speed (default 150%), Show Dismantle Slashes, Dismantle Surface Cuts, Slash Colour.
 - **Furnace Functionality** — Simplistic Furnace (on), Without Conditions (Sandbox Only / On / Off).
 - **CE Reinforcement & Output** — CE Reinforcement master (0–100%, scales every body boost), Movement Speed, Strength,
   Punch, Punch Knockback, Kick, Jump (each 0–100%), Double Jumps, RCT Output, Perception, CT Output,

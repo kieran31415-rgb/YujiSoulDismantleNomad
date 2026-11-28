@@ -99,7 +99,7 @@ namespace CleaveNomad
             blackBlock = new MaterialPropertyBlock();
             sheenBlock = sheen ? new MaterialPropertyBlock() : null;
             birth = ShrineNomad.ShrineFocusTime.Now;
-            lifeScale = Mathf.Clamp(lifeScale, .5f, 2f);
+            lifeScale = Mathf.Clamp(lifeScale, .5f, 4f);
             // Reference: instant impact, readable beat, then retreat.
             duration = (strong ? 0.25f : 0.19f) * lifeScale;
             hold = (strong ? 0.050f : 0.035f) * lifeScale;

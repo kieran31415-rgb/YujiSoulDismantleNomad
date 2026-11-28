@@ -153,7 +153,7 @@ namespace CleaveNomad
                     : hit.position + direction * Mathf.Clamp(
                         along, -width * 0.12f, width * 0.12f);
 
-                // Yuji Visuals: a landed Cleave is a scissor cut, not the razor flash.
+                // Yuji Visuals: a landed Cleave is a scissor cut, not the razor flash (it applies Impact / Big Cleave itself).
                 if (strong && cleave && ShrineNomad.ShrineAppearanceSettings.YujiVisuals)
                 {
                     CleaveScissorCut.Spawn(centre, direction, outward, length);
@@ -164,6 +164,9 @@ namespace CleaveNomad
                 bool impact = ShrineNomad.ShrineVfx.IsImpact;
                 float lifeScale = !impact ? 1f : cleave ? 2f : 1.8f;
                 length *= cleave && impact ? 1.8f : ShrineNomad.ShrineVfx.Scale(1.15f, 1.3f);
+                // Visuals > Big Cleave Effect: Cleave lasts 2x longer, 2x longer and 2x thicker (stacks).
+                bool bigCleave = cleave && ShrineNomad.ShrineDismantleVisibility.BigCleave;
+                if (bigCleave) { lifeScale *= 2f; length *= 2f; }
 
                 Camera camera = Camera.main;
                 Vector3 view = camera
@@ -191,7 +194,7 @@ namespace CleaveNomad
                 // axis stays straight, preserving the exact wrist orientation.
                 float thickness=hit.visualThicknessMultiplier<=0f ? 1f :
                     Mathf.Clamp(hit.visualThicknessMultiplier,.90f,1.75f);
-                thickness *= ShrineNomad.ShrineVfx.Scale(1.25f, 1.5f);
+                thickness *= ShrineNomad.ShrineVfx.Scale(1.25f, 1.5f) * (bigCleave ? 2f : 1f);
                 MeshRenderer white = AddLayer(root.transform, "SilverPinline",
                     cleave ? outerSharp : outerMesh, whiteMaterial, length,
                     (strong ? StrongOutlineWidth : MinorOutlineWidth)*thickness*(cleave ? CleaveWidthScale : 1f), 0f);

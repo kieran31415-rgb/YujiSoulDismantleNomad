@@ -37,6 +37,11 @@ namespace ShrineNomad
         private const float SignFormSeconds = .5f, SignMaxSeconds = 2.5f;
         private const float SignStillTolerance = .07f;   // metres the hand may drift (body-relative) while forming
         private float nextSignBuzz;
+        private bool signFull;   // reached 2.5s: the completion effect has played
+        // Held-up barrage sign (claw): entered by a trigger press with the palm up, then held WITHOUT the
+        // trigger. It ends when the hand twists down past the palm-down limit or the trigger is pressed again.
+        private bool clawArmed, clawTriggerHeld;
+        private const float ClawPalmDownLimit = -.35f;
         private bool gripWasDown;
         private static bool loggedGripMissing;
         private float lastTickTime, nextLightAt, nextStrongAt;
@@ -161,7 +166,8 @@ namespace ShrineNomad
             lastKarateTick=0f;
             karateTracking=false;karateHasPrevious=false;
             karatePath=0f;karatePeak=0f;
-            signAnchorSet=false;signFailed=false;signFormed=false;
+            signAnchorSet=false;signFailed=false;signFormed=false;signFull=false;
+            clawArmed=false;clawTriggerHeld=false;
             if (pose) pose.Release();
             if (preview) preview.Hide();
         }
@@ -200,6 +206,34 @@ namespace ShrineNomad
             // Karate is ALWAYS available from an empty-hand swing when
             // Dismantle is selected. Never selected via a visual option.
             bool triggerPressed=hand.playerHand.controlHand.useAxis>=TriggerGate;
+            if(clawArmed)
+            {
+                // R34 fix: the claw used to need the trigger held, so it ended the moment the trigger was let go
+                // and the wheel button (pressed with the trigger down) never fired: logs showed only
+                // "Claw sign" entries and no volley. Now it is a held sign without the trigger.
+                if(triggerPressed && !clawTriggerHeld)
+                {
+                    // Trigger pressed again: the sign ends, and this press does nothing else.
+                    ResetCasting();
+                    triggerDown=true;mode=CastMode.Blocked;
+                    ShrineVfx.Haptic(hand,.2f);
+                    Debug.Log("[SHRINE] Claw sign ended (trigger pressed again)");
+                    return;
+                }
+                clawTriggerHeld=triggerPressed;
+                Vector3 facing=hand.PalmDir;
+                if(facing.sqrMagnitude>.5f && Vector3.Dot(facing.normalized,Vector3.up)<ClawPalmDownLimit)
+                {
+                    ResetCasting();
+                    if(triggerPressed){triggerDown=true;mode=CastMode.Blocked;}
+                    Debug.Log("[SHRINE] Claw sign ended (hand twisted down)");
+                    return;
+                }
+                mode=CastMode.Claw;
+                if(pose)pose.Request(hand,true,true,false,false,0f,true);
+                ShrineClawVolley.Hold(hand);
+                return;
+            }
             if(!triggerPressed)
             {
                 // v0.8.45: Karate needs GRIP held (trigger released) while
@@ -247,7 +281,10 @@ namespace ShrineNomad
                     if(Vector3.Dot(palmFace,Vector3.up)>.6f)
                     {
                         mode=CastMode.Claw;
-                        Debug.Log("[SHRINE] Claw sign: press the spell-wheel button to fire 3 Weak Dismantles");
+                        clawArmed=true;clawTriggerHeld=true;
+                        ShrineVfx.Haptic(hand,.35f);
+                        Debug.Log("[SHRINE] Claw sign held: press the spell-wheel button to fire 3 Weak Dismantles "+
+                            "(twist the hand down or press the trigger again to end it)");
                         return;
                     }
                     Collider found;
@@ -350,8 +387,8 @@ namespace ShrineNomad
                         karatePeak.ToString("F2")+"m/s");
                     nextKarateAt=now+.12f;return;
                 }
-                // A formed hand sign: the chop releases the 25m level slash instead of a Karate cut.
-                if(signFormed){FireHandSign(hand,now);return;}
+                // A formed hand sign only releases when the grip is let go: chops are ignored while it is held.
+                if(signFormed){nextKarateAt=now+.12f;return;}
                 // Preserve gaze targeting but orient the SLASH by the true
                 // hand swing, not by yaw or an arbitrary screen-horizontal axis.
                 Camera eye=Camera.main;
@@ -608,7 +645,8 @@ namespace ShrineNomad
                     ShrineVfx.Haptic(hand,Mathf.Lerp(.2f,1f,Mathf.InverseLerp(SignFormSeconds,SignMaxSeconds,held)));
                 }
                 ShrineVfx.SignArmed(sign,hand.PalmDir);
-                if(held>=SignMaxSeconds)FireHandSign(hand,now);
+                // Fully charged: the completion effect plays once; it stays at full size until you let go.
+                if(held>=SignMaxSeconds && !signFull){signFull=true;ShrineVfx.SignFormed(sign,hand);}
                 return;
             }
             if(signFailed)return;
@@ -620,8 +658,8 @@ namespace ShrineNomad
             if(progress<1f){ShrineVfx.SignCharge(sign,hand.PalmDir,progress,hand);return;}
             signFormed=true;
             nextSignBuzz=0f;
-            ShrineVfx.SignFormed(sign,hand);
-            Debug.Log("[SHRINE] Karate hand sign formed: keep holding to grow it (max 2.5s), chop or let go to release");
+            ShrineVfx.Haptic(hand,.5f);
+            Debug.Log("[SHRINE] Karate hand sign formed: keep holding to grow it (max 2.5s), let go of the grip to release");
         }
 
         /// <summary>Between the thumb and index tips (the pinch), else the palm.</summary>

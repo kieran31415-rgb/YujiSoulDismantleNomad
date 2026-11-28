@@ -18,7 +18,7 @@ namespace ShrineNomad
         internal const int ConditionsOff=0,ConditionsSandboxOnly=1,ConditionsOn=2;
 
         [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Simplistic Furnace","On (default): no gestures. Select Furnace and its ready fire appears on that hand (trigger tap puts it out or relights it). Grip the fire with your other hand, pull back like a bowstring and let go to fire. It relights by itself after each shot. Off: the full Fuga ritual (tap, stack hands, extend, compress, draw).")]
+        [ModOption("Simplistic Furnace","On (default): no gestures. Tap the trigger and the ready fire appears on that hand (tap again to put it out). Grip the fire with your other hand, pull back like a bowstring and let go to fire. Tap again for the next one. Off: the full Fuga ritual (tap, stack hands, extend, compress, draw).")]
         [ModOptionOrder(1)]
         public static bool Simplistic=true;
 

@@ -19,9 +19,8 @@ namespace ShrineNomad
     /// Palm orientation is no longer a gate: only hand positions matter.
     ///
     /// SIMPLISTIC FURNACE (BOOK > Furnace Functionality, default ON): steps 1-2 are skipped. The ready,
-    /// compressed fire sits on the hand Furnace is selected on as soon as Furnace can be used; grip it with
-    /// the other hand (within ~45cm), pull back and let go (steps 3-4). It relights itself after each shot;
-    /// a trigger tap puts it out, another relights it.
+    /// compressed fire appears on the Furnace hand at a trigger tap; grip it with the other hand (within
+    /// ~45cm), pull back and let go (steps 3-4). Tap again to light the next one; a tap while lit puts it out.
     /// WITHOUT CONDITIONS: no Cleave/Dismantle marks needed and no attacker limit (Binding Vow or not).
     /// </summary>
     public sealed class ShrineFurnaceSpell : SpellCastCharge
@@ -223,10 +222,7 @@ namespace ShrineNomad
                     return;
                 }
             }
-            // Simplistic Furnace: the ready fire is always up on this hand while Furnace can be used.
-            if(simplistic && phase==Phase.Idle && !simpleDismissed && now>=simpleRearmAt &&
-               ConditionsMet(unconditional))
-                StartReady(hand,now);
+            // R34: Simplistic Furnace no longer lights by itself; a trigger tap (above) lights the ready fire.
             if(phase==Phase.Idle || !lower || lower!=hand)return;
             if(!visuals)return;
 

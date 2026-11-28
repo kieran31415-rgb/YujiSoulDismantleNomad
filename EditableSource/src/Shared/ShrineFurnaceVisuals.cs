@@ -212,7 +212,8 @@ namespace ShrineNomad
             Clear();Vector3 axis=direction.normalized;UpdateUp(axis);
             // In flight: the same flame arrow (0.8x of the domain design), head at the collision tip.
             Vector3 tip=start+axis*.35f;
-            ShrineFlameArrow.Build(geometry,tip-axis*.12f,tip-axis*.75f,axis,now,1.5f,.6f,false,tip,tip,.8f);
+            // R34: a longer, slender lance with a needle point (was a short, bunched arrow).
+            ShrineFlameArrow.Build(geometry,tip-axis*.06f,tip-axis*1.45f,axis,now,1.5f,.6f,false,tip,tip,.8f,true);
             Sparkle(start-axis*.3f,now,.4f);
         }
         internal void DrawOriginalHandTrail(Vector3 at,float now)

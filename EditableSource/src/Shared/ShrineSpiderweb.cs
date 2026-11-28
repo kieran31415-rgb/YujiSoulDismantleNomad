@@ -17,6 +17,10 @@ namespace ShrineNomad
     internal static class ShrineSpiderweb
     {
         internal const float HoldSeconds=.5f;   // R33: half the old 1s
+        // R34: after the hold, the web is cut over this long (scissors cutting the marked dashes, or the regular
+        // web inking outward); the debris, trip and slow motion start when the cut finishes. Same for both looks:
+        // 0.5s hold + 0.32s cut, 50% longer than R33's 0.545s.
+        internal const float CutSeconds=.32f;
         internal const float Cooldown=8f;
         internal const float SlowSeconds=5f;
         private static float holdSince=-1f,lastSeen=-1f,nextAllowed;
@@ -276,7 +280,7 @@ namespace ShrineNomad
             internal List<Vector3> pts;         // ground-sampled, built when it starts
             internal float[] cum;internal float total;
         }
-        private enum Phase{Charge,Flash,Black,Fade}
+        private enum Phase{Charge,Flash,Cut,Black,Fade}
         private readonly List<Thread> threads=new List<Thread>();
         private readonly List<Vector3> v=new List<Vector3>(16384);
         private readonly List<Color> col=new List<Color>(16384);
@@ -392,8 +396,9 @@ namespace ShrineNomad
 
         internal void Fire()
         {
-            charge=1f;phase=Phase.Flash;phaseAt=Time.unscaledTime;dirty=true;
+            charge=1f;phase=Phase.Cut;phaseAt=Time.unscaledTime;dirty=true;
         }
+        private float CutProgress{get{return phase==Phase.Cut?Mathf.Clamp01((Time.unscaledTime-phaseAt)/ShrineSpiderweb.CutSeconds):phase==Phase.Charge?0f:1f;}}
 
         private void Update()
         {
@@ -405,7 +410,9 @@ namespace ShrineNomad
             switch(phase)
             {
                 case Phase.Flash:
-                    if(since>.045f)   // R33: half the old .09s flash before it bites
+                case Phase.Cut:
+                    dirty=true;   // the cut runs out along the threads every frame
+                    if(since>=ShrineSpiderweb.CutSeconds)
                     {
                         // Into the signature black, outlined in white. Time slows; they trip.
                         phase=Phase.Black;phaseAt=now;dirty=true;
@@ -447,12 +454,23 @@ namespace ShrineNomad
             {
                 // Visual Intensity: bolder threads at Impact / High VFX.
                 float bold=ShrineVfx.Scale(1.25f,1.4f);
-                float coreW=(phase==Phase.Charge?ChargeWidth:phase==Phase.Flash?FlashWidth:CoreWidth)*bold;
-                Color core=black?new Color(0f,0f,0f,1f):new Color(1f,1f,1f,.96f);
                 int laid=0;
-                // White outline first, black core over it (same submesh: drawn in index order).
-                if(black)foreach(Thread t in threads)Strip(t,OutlineWidth*bold,Lift,Color.white,ref laid);
-                foreach(Thread t in threads)Strip(t,coreW,Lift+.002f,core,ref laid);
+                if(phase==Phase.Cut)
+                {
+                    // The white web turns into the black, white-edged cut from the centre outward.
+                    float c=CutProgress;
+                    foreach(Thread t in threads)Strip(t,ChargeWidth*bold,Lift,new Color(1f,1f,1f,.96f),ref laid);
+                    foreach(Thread t in threads)Strip(t,OutlineWidth*bold,Lift+.001f,Color.white,ref laid,c);
+                    foreach(Thread t in threads)Strip(t,CoreWidth*bold,Lift+.003f,new Color(0f,0f,0f,1f),ref laid,c);
+                }
+                else
+                {
+                    float coreW=(phase==Phase.Charge?ChargeWidth:phase==Phase.Flash?FlashWidth:CoreWidth)*bold;
+                    Color core=black?new Color(0f,0f,0f,1f):new Color(1f,1f,1f,.96f);
+                    // White outline first, black core over it (same submesh: drawn in index order).
+                    if(black)foreach(Thread t in threads)Strip(t,OutlineWidth*bold,Lift,Color.white,ref laid);
+                    foreach(Thread t in threads)Strip(t,coreW,Lift+.002f,core,ref laid);
+                }
             }
             mesh.Clear();
             if(v.Count==0)return;
@@ -462,9 +480,9 @@ namespace ShrineNomad
 
         /// <summary>A flat ribbon along the revealed part of a thread, mitred at the bends and
         /// tapered at a still-moving tip.</summary>
-        private void Strip(Thread t,float width,float lift,Color c,ref int laid)
+        private void Strip(Thread t,float width,float lift,Color c,ref int laid,float cap=1f)
         {
-            float f=Mathf.Clamp01((charge-t.start)/Mathf.Max(.001f,t.duration));
+            float f=Mathf.Min(Mathf.Clamp01((charge-t.start)/Mathf.Max(.001f,t.duration)),cap);
             if(f<=0f)return;
             if(t.pts==null)
             {
@@ -518,10 +536,10 @@ namespace ShrineNomad
         }
 
         // ---- Scissor Spiderweb (Shrine's Appearance > Scissor Spiderweb, or Yuji Visuals) -----------------
-        // Thin scissors, drawn with the same line weight as the Cleave scissors on enemies, run out from the
-        // centre along every thread while the web charges, snipping and leaving a dashed cut-here line behind
-        // them. When every thread is cut through, the web activates: the dashes close into thin ink cuts and
-        // the scissors stop, open, at the ends of the radial threads.
+        // R34: 1) while you hold, the web is MARKED out from the centre as thin dashed cut-here lines;
+        // 2) then thin scissors (the same line weight as the Cleave scissors on enemies) run along every marked
+        //    line cutting it, leaving a solid ink cut behind them; 3) when the scissors finish, the floor is cut
+        //    and the web activates (debris, trip, slow motion). The scissors then rest, open, at the radial ends.
         private const float ScissorStroke=.0055f;          // blade line width (the enemy scissors' width)
         private const float DashCore=.0045f,DashRim=.0086f; // the enemy cut-line widths
         private void RebuildScissors(bool black)
@@ -530,8 +548,11 @@ namespace ShrineNomad
             Color rim=ShrineDismantleVisibility.Rim(new Color(.95f,.95f,.97f,.95f));
             float size=.13f*ShrineVfx.Scale(1.1f,1.2f);
             float now=Time.unscaledTime;
+            bool cutting=phase==Phase.Cut||phase==Phase.Flash;
+            float cut=CutProgress;
             const float Period=.26f,Dash=.15f;   // dash pattern along a thread
             int laid=0,index=0;
+            Vector3 lift=Vector3.up*(Lift+.002f);
             foreach(Thread t in threads)
             {
                 index++;
@@ -543,42 +564,40 @@ namespace ShrineNomad
                     Lay(t);laid++;
                 }
                 if(t.pts.Count<2||t.total<=.01f)continue;
-                float reveal=t.total*f;
-                bool moving=f<1f && phase==Phase.Charge;
-                Vector3 lift=Vector3.up*(Lift+.002f);
-                if(black)
-                {
-                    // Activated: the cut is made, one thin continuous ink line along the thread.
+                float marked=t.total*f;                         // how far the dashed marking has run
+                float cutTo=black?t.total:cutting?t.total*cut:0f;  // how far the scissors have cut
+                // The cut made so far: one thin solid ink line.
+                if(cutTo>.01f)
                     for(int i=1;i<t.pts.Count;i++)
                     {
-                        ShrineInk.FlatQuad(v,col,tri,t.pts[i-1]+lift,t.pts[i]+lift,DashRim,DashRim,rim,Vector3.up);
-                        ShrineInk.FlatQuad(v,col,tri,t.pts[i-1]+lift*1.05f,t.pts[i]+lift*1.05f,DashCore,DashCore,ink,Vector3.up);
+                        if(t.cum[i-1]>=cutTo)break;
+                        Vector3 a=t.pts[i-1],b=t.cum[i]<=cutTo?t.pts[i]:PointAt(t,cutTo);
+                        ShrineInk.FlatQuad(v,col,tri,a+lift,b+lift,DashRim,DashRim,rim,Vector3.up);
+                        ShrineInk.FlatQuad(v,col,tri,a+lift*1.05f,b+lift*1.05f,DashCore,DashCore,ink,Vector3.up);
                     }
-                }
-                else
-                {
-                    // Charging: the dashed cut-here line the scissors have run along so far.
-                    for(float d0=0f;d0<reveal;d0+=Period)
+                // Still only marked: the dashed cut-here line ahead of the scissors.
+                if(!black)
+                    for(float d0=Mathf.Floor(cutTo/Period)*Period;d0<marked;d0+=Period)
                     {
-                        float d1=Mathf.Min(reveal,d0+Dash);
-                        if(d1-d0<.02f)continue;
-                        Vector3 a=PointAt(t,d0)+lift,b=PointAt(t,d1)+lift;
+                        float s0=Mathf.Max(d0,cutTo),d1=Mathf.Min(marked,d0+Dash);
+                        if(d1-s0<.02f)continue;
+                        Vector3 a=PointAt(t,s0)+lift,b=PointAt(t,d1)+lift;
                         ShrineInk.FlatQuad(v,col,tri,a,b,DashRim,DashRim,rim,Vector3.up);
                         ShrineInk.FlatQuad(v,col,tri,a+lift*.05f,b+lift*.05f,DashCore,DashCore,ink,Vector3.up);
                     }
-                }
-                // The scissors: running and snipping at the cut's head while it travels; at rest, open, at
-                // the outer end of each radial thread once the web has activated.
-                if(!moving && (t.chord || !black))continue;
-                Vector3 head=PointAt(t,reveal);
-                Vector3 dir=PointAt(t,Mathf.Min(t.total,reveal+.05f))-PointAt(t,Mathf.Max(0f,reveal-.05f));
+                // The scissors: cutting along every line during the cut; afterwards resting at the radial ends.
+                bool running=cutting && cut<1f;
+                if(!running && !(black && !t.chord))continue;
+                float at=running?cutTo:t.total;
+                Vector3 head=PointAt(t,at);
+                Vector3 dir=PointAt(t,Mathf.Min(t.total,at+.05f))-PointAt(t,Mathf.Max(0f,at-.05f));
                 dir.y=0f;
                 if(dir.sqrMagnitude<1e-6f)continue;
                 dir.Normalize();
-                float snip=moving ? .5f+.5f*Mathf.Sin(now*32f+index*1.7f) : .9f;
+                float snip=running ? .5f+.5f*Mathf.Sin(now*36f+index*1.7f) : .9f;
                 ShrineInk.Scissors(v,col,tri,head+lift*1.1f-dir*size*.35f,dir,Vector3.up,size,snip,true,Vector3.zero,
                     ink,rim,true,6,ScissorStroke);
-                if(moving){ShrineVfx.WebTip(head);if(snip<.08f)ShrineVfx.Snip(head,Vector3.up);}
+                if(running){ShrineVfx.WebTip(head);if(snip<.08f)ShrineVfx.Snip(head,Vector3.up);}
             }
         }
         /// <summary>The ground-laid point `distance` metres along a thread.</summary>
