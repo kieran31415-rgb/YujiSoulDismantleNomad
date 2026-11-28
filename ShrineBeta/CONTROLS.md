@@ -165,15 +165,10 @@ selecting on the spell wheel never casts.
 **Sukuna's True Form : BOOK > Incarnation > Sukuna's True Form = On, Finger Count 20, then turn The Fallen on**
 - A second pair of arms grows out below yours over 0.7s and copies every move of your own arms and hands
   (skin, sleeves and gloves included).
-- The real 3D stomach mouth from the Sukuna model opens on your belly (lips, mouth, teeth, tongue), and the
+- A mouth opens on your belly: your own skin forms its lips, with the Sukuna model's teeth, tongue and mouth inside, and the
   face growth with its two eyes covers the right of your face; both are fitted to your body's own shape.
 - Arm and wrist markings become single, thicker bands; the forehead and stomach marks go.
-- The right extra eye is hidden in True Form (the face growth and its own eyes cover that side).
 - Turning The Fallen off (or dropping below 20 fingers) folds the lower arms back in and removes it all.
-
-**Sukuna's Eyes (BOOK > The Fallen > Sukuna's Eyes, on by default)**
-- Like Yuji, you always carry the closed lines of a second pair of eyes under your own (your own in-game eyes,
-  smaller and tilted). Turning The Fallen on opens them; turning it off closes them again.
 
 **Hyperfocus (the game's own slow-motion spell) : as normal**
 - While Incarnation is on it is stronger and leaves cleanly; strength is set in BOOK > Mods > CE Reinforcement & Output > CE Reinforcement.
@@ -210,7 +205,7 @@ selecting on the spell wheel never casts.
 The page has its own look: after a second a black domain spreads from the middle, the Malevolent Shrine artwork
 rises out of it, and the options slide up in blood red in the Jujutsu Kaisen font.
 
-- **The Fallen** — Stat Increase, Mark Visibility, Sukuna's Eyes, Shrine Without The Fallen (Dismantle, Cleave and Furnace usable
+- **The Fallen** — Stat Increase, Mark Visibility, Shrine Without The Fallen (Dismantle, Cleave and Furnace usable
   without The Fallen), Binding Vow: Furnace Trade Off.
 - **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form.
 - **Shrine Appearance** — Yuji's Shrine, Combined Shrine.

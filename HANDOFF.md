@@ -148,6 +148,14 @@ Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `Y
   TMP_FontAsset.CreateFontAsset(path,...) by reflection (TMP 3.2.0-pre.9 per SDK), colour held every frame.
   Combined Shrine uses Icons/SHRINE_Combined_*.png.
 
+- **R38 test-3:** extra eyes REMOVED at the user's request (ShrineExtraEye deleted). Mouth: no model skin at all;
+  hole = model lip line (0.097x0.036); body skin within 1.75 radii subdivided and displaced (roll in 13mm at the
+  edge, 4.2mm lip ridge) with local normals; only the model's mouth interior (h<-2mm), teeth and tongue are used,
+  depth x0.4 clamped to 5.5cm and deep parts drawn 30% toward the middle (the tongue had come out of the back).
+  Lower arms: empty per-material blocks are no longer copied (they hid the renderer-wide skin tint -> lighter arms);
+  probe usage copied. Stomach marks: `front_sukuna_v0839.png` brush strokes flicked up/out at the top, straight
+  down, tapering (user reference).
+
 ## 5. Hand poses (poser can only CURL fingers 0..1, not spread them)
 
 - Claw sign: thumb 0, index 0, middle 0 (index and middle fully extended), ring .24, little .34.

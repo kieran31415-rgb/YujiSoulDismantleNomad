@@ -22,7 +22,8 @@ namespace ShrineNomad
         // ---- model constants (Assets/TrueForm was exported in model metres, relative to the model's eye centre) ----
         private const float ModelEyeHeight=1.753f;          // model feet to eye centre
         private const float MouthHeight=-.595f;             // mouth centre below the eye centre
-        private const float HoleA=.120f,HoleB=.065f;        // belly opening cut under the lips (inside the lip patch)
+        private const float HoleA=.097f,HoleB=.036f;        // the mouth opening (the model's lip line)
+        private const float LipBand=1.75f;                  // the body skin is sculpted into lips out to this many radii
         private const float PatchNeutral=.55f;            // the lip patch texture's skin was normalised to this grey
         private const float EmergeSeconds=.7f;
 
@@ -208,7 +209,13 @@ namespace ShrineNomad
                     // Skin ink (the singular bands), wound reveal masks and tints live in property blocks.
                     a.source.GetPropertyBlock(block);a.clone.SetPropertyBlock(block);
                     int count=a.source.sharedMaterials.Length;
-                    for(int i=0;i<count;i++){a.source.GetPropertyBlock(block,i);a.clone.SetPropertyBlock(block,i);}
+                    // An EMPTY per-material block must not be copied: it would hide the renderer-wide one (skin tint),
+                    // which is why the lower arms were a lighter shade (R38 test 3).
+                    for(int i=0;i<count;i++)
+                    {
+                        a.source.GetPropertyBlock(block,i);
+                        if(block.isEmpty)a.clone.SetPropertyBlock(null,i);else a.clone.SetPropertyBlock(block,i);
+                    }
                 }
             }
         }
@@ -277,7 +284,7 @@ namespace ShrineNomad
 
             // Stomach mouth (+ the belly opening under it).
             SurfaceGrid belly=Surface(torsoSkin,torsoFrame,-.22f,.22f,MouthHeight-.17f,MouthHeight+.15f,.005f);
-            AddPiece(dir,"stomach_lips",torsoSkin,torsoFrame,belly,skinTone,.25f);
+            AddPiece(dir,"stomach_lips",torsoSkin,torsoFrame,belly,Color.white,.3f);
             AddPiece(dir,"stomach_teeth",torsoSkin,torsoFrame,belly,Color.white,.55f);
             AddPiece(dir,"stomach_tongue",torsoSkin,torsoFrame,belly,Color.white,.6f);
             foreach(SkinnedMeshRenderer r in all)PrepareHole(r,torsoSkin,torso,torsoFrame,belly);
@@ -423,6 +430,9 @@ namespace ShrineNomad
             for(int i=0;i<count;i++)
             {
                 int o=i*8;float x=data[o],y=data[o+1],h=data[o+2];
+                // The model's mouth runs 20cm deep (the tongue came out of the player's back, R38 test 3): keep it
+                // shallow, and draw the deep back teeth in toward the middle so they stay inside the body.
+                if(name.StartsWith("stomach") && h<0f){x*=1f-.3f*Mathf.Clamp01(-h/.06f);h=Mathf.Max(h*.4f,-.055f);}
                 pos[i]=f.Rest(x,y,h+grid.Depth(x,y));
                 nrm[i]=(f.right*data[o+3]+f.up*data[o+4]+f.forward*data[o+5]).normalized;
                 uv[i]=new Vector2(data[o+6],data[o+7]);
@@ -432,11 +442,16 @@ namespace ShrineNomad
             }
             // The lip patch's outer ring is drawn with the body's OWN skin material and texture coordinates, so the
             // mouth is moulded into the belly with no visible edge (R38 test 2 looked like a hole with a mouth in it).
+            // R38 test 3: the lips are now the body's own skin, sculpted (PrepareHole); of the model's lip patch only
+            // the inside of the mouth is kept.
             int skinSlot=-1;int[] skinTris=null;
             if(name=="stomach_lips")
             {
-                Material[] mats=reference.sharedMaterials;
-                for(int m=0;m<mats.Length;m++)if(mats[m] && !ShrineFallenMarkings.IsClothingMaterial(mats[m].name)){skinSlot=m;break;}
+                var inside=new List<int>(tris.Length);
+                for(int t=0;t+2<tris.Length;t+=3)
+                    if(data[tris[t]*8+2]<-.002f && data[tris[t+1]*8+2]<-.002f && data[tris[t+2]*8+2]<-.002f)
+                    {inside.Add(tris[t]);inside.Add(tris[t+1]);inside.Add(tris[t+2]);}
+                tris=inside.ToArray();
             }
             if(skinSlot>=0)
             {
@@ -646,15 +661,18 @@ namespace ShrineNomad
                 Vector3 A=h.model[a],B=h.model[b],C=h.model[c];
                 float minX=Mathf.Min(A.x,Mathf.Min(B.x,C.x)),maxX=Mathf.Max(A.x,Mathf.Max(B.x,C.x));
                 float minY=Mathf.Min(A.y,Mathf.Min(B.y,C.y)),maxY=Mathf.Max(A.y,Mathf.Max(B.y,C.y));
-                if(minX>HoleA+.012f || maxX<-HoleA-.012f || minY>MouthHeight+HoleB+.012f || maxY<MouthHeight-HoleB-.012f)return false;
+                float ax=HoleA*LipBand+.012f,ay=HoleB*LipBand+.012f;
+                if(minX>ax || maxX<-ax || minY>MouthHeight+ay || maxY<MouthHeight-ay)return false;
                 Vector3 mid=(A+B+C)/3f;
                 if(Mathf.Max(A.z,Mathf.Max(B.z,C.z))<belly.Depth(mid.x,mid.y)-.06f)return false;
                 float e=Mathf.Max(Vector2.Distance(A,B),Mathf.Max(Vector2.Distance(B,C),Vector2.Distance(C,A)));
-                if(e<=.006f)return false;
-                bool inside=false,outside=false;
+                if(e<=.005f)return false;
+                // Fine triangles across the opening's edge AND the lip band around it (the skin is sculpted there);
+                // triangles wholly inside the opening are dropped whole.
+                bool inside=false,band=false,allIn=true;
                 foreach(Vector3 q in new[]{A,B,C,mid,(A+B)*.5f,(B+C)*.5f,(C+A)*.5f})
-                {if(ell(q)<1f)inside=true;else outside=true;}
-                if(inside && outside)return true;
+                {float r=ell(q);if(r<1f)inside=true;else allIn=false;if(r<LipBand*LipBand)band=true;}
+                if(band && !allIn)return true;
                 // A big triangle can hold the whole opening with every sample outside it.
                 if(!inside && minX<0f && maxX>0f && minY<MouthHeight && maxY>MouthHeight)return true;
                 return false;
@@ -704,6 +722,22 @@ namespace ShrineNomad
                 subs[s]=keep;
             }
             if(removed==0)return;
+            // Sculpt the lips out of the body's own skin: it rolls inward at the opening, rises in a soft lip ridge
+            // just outside it, and settles back into the belly by LipBand radii (no foreign skin, no visible edge).
+            Vector3 inward=toReference.inverse.MultiplyVector(f.forward*f.k);   // one model metre forward, in this mesh
+            var sculpted=new List<int>();
+            for(int i=0;i<h.pos.Count;i++)
+            {
+                Vector3 m=h.model[i];
+                if(m.z<belly.Depth(m.x,m.y)-.06f)continue;
+                float r=Mathf.Sqrt(ell(m));
+                if(r>=LipBand)continue;
+                float t=Mathf.Clamp01((r-1f)/(LipBand-1f));
+                float roll=-.013f*(1f-Mathf.SmoothStep(0f,.38f,t));
+                float ridge=.0042f*Mathf.Exp(-((t-.22f)/.14f)*((t-.22f)/.14f));
+                h.pos[i]+=inward*(roll+ridge);
+                sculpted.Add(i);
+            }
             var holed=new Mesh{name=mesh.name+" (SHRINE stomach mouth)"};
             if(h.pos.Count>65535)holed.indexFormat=IndexFormat.UInt32;
             holed.SetVertices(h.pos);
@@ -718,6 +752,14 @@ namespace ShrineNomad
             for(int i=0;i<h.shapes.Count;i++)
                 holed.AddBlendShapeFrame(shapeNames[i],shapeWeights[i],h.shapes[i][0].ToArray(),h.shapes[i][1].ToArray(),h.shapes[i][2].ToArray());
             holed.bounds=mesh.bounds;
+            // Fresh normals for the sculpted skin only (recalculating everything would show the body's UV seams).
+            if(sculpted.Count>0 && h.nrm.Count==h.pos.Count)
+            {
+                var probe=UnityEngine.Object.Instantiate(holed);probe.RecalculateNormals();
+                var fresh=new List<Vector3>();probe.GetNormals(fresh);UnityEngine.Object.Destroy(probe);
+                foreach(int i in sculpted)h.nrm[i]=fresh[i];
+                holed.SetNormals(h.nrm);
+            }
             owned.Add(holed);
             holedToOriginal[holed]=mesh;
             holes.Add(new Hole{renderer=r,original=mesh,holed=holed});
@@ -832,6 +874,9 @@ namespace ShrineNomad
             smr.bones=mapped;smr.rootBone=r.rootBone;
             Bounds bb=r.localBounds;bb.Expand(1f);smr.localBounds=bb;
             smr.updateWhenOffscreen=r.updateWhenOffscreen;
+            // Same light and reflection probes as the real arm, so both pairs are lit alike.
+            smr.lightProbeUsage=r.lightProbeUsage;smr.reflectionProbeUsage=r.reflectionProbeUsage;
+            smr.probeAnchor=r.probeAnchor;
             smr.shadowCastingMode=r.shadowCastingMode;smr.receiveShadows=r.receiveShadows;smr.enabled=false;
             owned.Add(go);
             var entry=new ArmClone{source=r,clone=smr,sourceMesh=mesh,mesh=copy};

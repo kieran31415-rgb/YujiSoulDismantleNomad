@@ -19,7 +19,7 @@ namespace ShrineNomad
             if(loadedGate==null)return;
             if(loadedGate.fallenStats!=null)loadedGate.fallenStats.Reset();
             if(loadedGate.markings!=null)loadedGate.markings.Reset();
-            loadedGate.trueForm.Reset();loadedGate.extraEye.Reset();
+            loadedGate.trueForm.Reset();
         }
         private const float ReconcileInterval = 1.0f;
         private const float IconRefreshInterval = 2.0f;
@@ -27,7 +27,6 @@ namespace ShrineNomad
         private Creature player;
         private ShrineFallenMarkings markings;
         private readonly ShrineTrueForm trueForm=new ShrineTrueForm();
-        private readonly ShrineExtraEye extraEye=new ShrineExtraEye();
         private ShrineFallenStats fallenStats;
         private string modRoot;
         private bool? appliedIncarnation;
@@ -48,7 +47,7 @@ namespace ShrineNomad
             ShrineIncarnationProgress.SetFingerCount(ShrineFingerSettings.FingerCount);
             if (markings != null) markings.Reset();
             if (fallenStats != null) fallenStats.Reset();
-            trueForm.Reset();extraEye.Reset();
+            trueForm.Reset();
             markings = new ShrineFallenMarkings();
             fallenStats = new ShrineFallenStats();
             modRoot = modData != null ? modData.fullPath : null;
@@ -93,7 +92,7 @@ namespace ShrineNomad
                 player = current;
                 ShrineRuntime.Reset(); // Incarnation never leaks between characters.
                 if (markings != null) markings.Reset();
-                trueForm.Reset();extraEye.Reset();
+                trueForm.Reset();
                 appliedIncarnation = null;
                 nextReconcile = 0f;
             }
@@ -132,9 +131,6 @@ namespace ShrineNomad
                 if (markings != null) markings.SetActive(player, modRoot, active);
                 try { trueForm.Tick(player, modRoot, sukunaTrueForm); }
                 catch (Exception exception) { Debug.LogWarning("[SHRINE TrueForm] tick: " + exception.Message); }
-                // Sukuna's extra eyes: always there as closed lines, open while The Fallen is on.
-                try { extraEye.Tick(player, ShrineFallenSettings.SukunaEyes, active, sukunaTrueForm); }
-                catch (Exception exception) { Debug.LogWarning("[SHRINE ExtraEye] tick: " + exception.Message); }
             }
             catch (Exception exception)
             {
@@ -258,7 +254,7 @@ namespace ShrineNomad
             fallenStats = null;
             if (markings != null) markings.Reset();
             markings = null;
-            trueForm.Reset();extraEye.Reset();
+            trueForm.Reset();
             player = null;
             base.ScriptUnload();
         }
