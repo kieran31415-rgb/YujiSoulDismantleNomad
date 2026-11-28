@@ -1,0 +1,666 @@
+using System;
+using System.Collections.Generic;
+using CleaveNomad;
+using ThunderRoad;
+using ThunderRoad.Skill.SpellPower;
+using UnityEngine;
+
+namespace ShrineNomad
+{
+    /// <summary>
+    /// MALEVOLENT SHRINE. Singleton ticker (DontDestroyOnLoad) created when a
+    /// Dismantle spell loads.
+    ///
+    /// Activation: both Dismantles equipped, both triggers held, hands close for 0.5s.
+    /// Timeline: 0s shrine rises + air slashes; 5s debris rises; T-pose with a
+    /// spell-trigger Furnace in each hand heats the debris (5s sustained); pull the hands
+    /// together to form the violent arrow; release = blast, domain ends. 20s active limit.
+    /// Damage: 1-4% max HP/s plus 15-50 HP/s (linear in fingers), ~9.5 skin-deep wounds/s,
+    /// and deaths are erased into bits.
+    /// </summary>
+    public sealed class ShrineDomainController : MonoBehaviour
+    {
+        private enum State { Idle, Intro, Active, Retained, Blast, Ending }
+        private static ShrineDomainController instance;
+        internal static bool InDomain { get { return instance!=null && instance.state!=State.Idle; } }
+        /// <summary>Both Dismantles held together in the domain sign while the domain runs:
+        /// full slash density and +25% flat damage.</summary>
+        internal static bool SignHeld { get; private set; }
+        /// <summary>The open domain's floor debris has risen (needed by the Shrine Furnace).</summary>
+        internal static bool DebrisPresent { get { return InDomain && (!DebrisDomain || instance.debris.ValidCount>0); } }
+        /// <summary>Only an open domain of 100m+ raises debris; other domains count as having it.</summary>
+        internal static bool DebrisDomain { get { return !ShrineDomainConfig.Closed && ShrineDomainConfig.Radius>=100f; } }
+        /// <summary>0 clears the domain cooldown; otherwise blocks a new domain for that many seconds.</summary>
+        internal static void SetCooldown(float seconds)
+        {
+            if(instance!=null)instance.cooldownUntil=seconds<=0f?0f:ShrineNomad.ShrineFocusTime.Now+seconds;
+        }
+        private State state=State.Idle;
+        private readonly ShrineClosedSpace closedSpace=new ShrineClosedSpace();
+        private readonly ShrineDomainModel model=new ShrineDomainModel();
+        private readonly ShrineDomainSlashField slashes=new ShrineDomainSlashField();
+        private readonly ShrineDomainDebris debris=new ShrineDomainDebris();
+        private readonly ShrineDomainExplosion blast=new ShrineDomainExplosion();
+        private readonly ShrineDomainAura aura=new ShrineDomainAura();
+        private ShrineDomainFlames flames;
+        private Vector3 centre,shrineCentre;
+        private Creature domainOwner;
+        private float startTime,blastStart,endStart,heatTimer,palmTimer,arrowSince,sealSince=-1f,cooldownUntil;
+        private bool arrowHeld,arrowReadyPulse,arrowDrawnPulse,furnaceLeftHeld,furnaceRightHeld;
+        private float tickAcc,nextSlashAudio;
+        private float retentionDeadline;
+        private bool domainExpired;
+        private readonly Dictionary<Creature,float> woundDebt=new Dictionary<Creature,float>();
+        private readonly Dictionary<Creature,Collider[]> colliderCache=new Dictionary<Creature,Collider[]>();
+        private readonly List<Creature> scratch=new List<Creature>();
+
+        internal static bool Active{get{return instance!=null && instance.state!=State.Idle;}}
+
+        /// <summary>Called by Dismantle.Load. Creates the singleton and preloads assets.</summary>
+        internal static void Ensure()
+        {
+            if(instance)return;
+            GameObject go=new GameObject("SHRINE Malevolent Shrine controller");
+            DontDestroyOnLoad(go);
+            instance=go.AddComponent<ShrineDomainController>();
+            ShrineDomainModel.Preload(ShrineFurnaceSpell.ModRoot);
+            instance.slashes.Build();
+            instance.flames=ShrineDomainFlames.Create();
+            DontDestroyOnLoad(instance.flames.gameObject);
+        }
+
+        /// <summary>Suppress the regular two-handed Dismantle barrage during a
+        /// close-held domain seal or an active domain. The source spell requests the
+        /// visible seal finger pose after resetting its ordinary cast state.</summary>
+        internal static bool SuppressDismantle(RagdollHand hand)
+        {
+            if(!instance)return false;
+            // Only the opening itself locks Dismantle. While the domain runs every move works normally;
+            // only two Dismantles pulled together (the activation gesture) become the hand sign.
+            if(instance.state==State.Intro)return true;
+            Creature user=Player.local?Player.local.creature:null;
+            if(!user||!hand)return false;
+            float together=ShrineDomainConfig.TogetherDistance*(instance.state==State.Idle?1f:1.5f);
+            return instance.DismantleBoth(user)&&
+                   Vector3.Distance(ShrineDomainShared.Palm(user.handLeft),ShrineDomainShared.Palm(user.handRight))<=together;
+        }
+
+        // ---------- input helpers ----------
+        private static float Trigger(RagdollHand h)
+        {
+            return h&&h.playerHand!=null&&h.playerHand.controlHand!=null&&!h.grabbedHandle&&!ShrineInputGuard.Blocked(h)?
+                h.playerHand.controlHand.useAxis:0f;
+        }
+        private bool DismantleBoth(Creature user)
+        {
+            RagdollHand l=user.handLeft,r=user.handRight;
+            if(!l||!r||l.caster==null||r.caster==null)return false;
+            return ShrineRuntime.IsActive&&l.caster.spellInstance is ShrineDismantleSpell&&
+                   r.caster.spellInstance is ShrineDismantleSpell&&
+                   Trigger(l)>=ShrineDomainConfig.SpellTrigger&&Trigger(r)>=ShrineDomainConfig.SpellTrigger;
+        }
+        private static void KeepIndexOpen(RagdollHand hand)
+        {
+            if(!hand||!hand.poser||hand.grabbedHandle)return;
+            ShrineFurnaceIndexOpenPose pose=hand.GetComponent<ShrineFurnaceIndexOpenPose>();
+            if(!pose)pose=hand.gameObject.AddComponent<ShrineFurnaceIndexOpenPose>();
+            pose.Request(hand);
+        }
+
+        private static bool FurnaceHeld(RagdollHand h,bool already)
+        {
+            if(!h||h.caster==null||!(h.caster.spellInstance is ShrineFurnaceSpell))return false;
+            return Trigger(h)>=(already?.42f:ShrineDomainConfig.FurnaceTrigger);
+        }
+        private static bool TPose(Creature user,Vector3 pl,Vector3 pr)
+        {
+            if(Vector3.Distance(pl,pr)<ShrineDomainConfig.TPoseSpan)return false;
+            Camera cam=Camera.main;if(!cam)return false;
+            Vector3 head=cam.transform.position;
+            Vector3 right=Vector3.ProjectOnPlane(cam.transform.right,Vector3.up);
+            if(right.sqrMagnitude<.01f)return false;right.Normalize();
+            // Arms out to the sides near shoulder height. Palm orientation is irrelevant.
+            float yl=pl.y-head.y,yr=pr.y-head.y;
+            if(yl<-.80f||yl>.30f||yr<-.80f||yr>.30f||Mathf.Abs(yl-yr)>.38f)return false;
+            return Vector3.Dot(pl-head,-right)>.30f&&Vector3.Dot(pr-head,right)>.30f;
+        }
+        private static void Haptic(RagdollHand h,float s)
+        {
+            try{if(h&&h.playerHand!=null&&h.playerHand.controlHand!=null)h.playerHand.controlHand.HapticShort(s);}
+            catch(Exception){}
+        }
+
+        // ---------- lifecycle ----------
+        private void Update()
+        {
+            ShrineDomainVanish.Update();
+            ShrineDomainPieces.ContinuePending();
+            Creature user=Player.local?Player.local.creature:null;
+            if(state==State.Idle){IdleTick(user);return;}
+            if(state==State.Intro){IntroTick(user);return;}
+            if(!user||user.isKilled||user!=domainOwner||!ShrineRuntime.IsActive){End();return;}
+            float t=ShrineNomad.ShrineFocusTime.Now-startTime;
+            SignHeld=state!=State.Idle && DismantleBoth(user) &&
+                Vector3.Distance(ShrineDomainShared.Palm(user.handLeft),ShrineDomainShared.Palm(user.handRight))<=ShrineDomainConfig.TogetherDistance*1.5f;
+            slashes.SetCentre(centre);
+            if(flames)flames.Begin();
+            switch(state)
+            {
+                case State.Active:ActiveTick(user,t);break;
+                case State.Retained:ActiveTick(user,t);break;
+                case State.Blast:BlastTick(t);break;
+                case State.Ending:EndingTick(t);break;
+            }
+            float auraLevel=state==State.Blast?1f-Mathf.Clamp01((ShrineNomad.ShrineFocusTime.Now-blastStart)/1.2f):
+                state==State.Ending?1f-Mathf.Clamp01((ShrineNomad.ShrineFocusTime.Now-endStart)/ShrineDomainConfig.EndFadeSeconds):1f;
+            aura.Draw(auraLevel);
+        }
+
+        private void IdleTick(Creature user)
+        {
+            if(!user||ShrineNomad.ShrineFocusTime.Now<cooldownUntil){sealSince=-1f;return;}
+            if(!DismantleBoth(user)){sealSince=-1f;return;}
+            float sep=Vector3.Distance(ShrineDomainShared.Palm(user.handLeft),ShrineDomainShared.Palm(user.handRight));
+            // Trigger + close hands is the entire domain seal: no Furnace-style
+            // spread-and-close prerequisite. Any interruption restarts the hold.
+            if(sep>ShrineDomainConfig.TogetherDistance){sealSince=-1f;return;}
+            float now=ShrineNomad.ShrineFocusTime.Now;
+            if(sealSince<0f)sealSince=now;
+            else if(now-sealSince>=ShrineDomainConfig.DomainSealHold)
+            {sealSince=-1f;Begin(user);}
+        }
+
+        private void Begin(Creature user)
+        {
+            ShrineDomainModel.Preload(ShrineFurnaceSpell.ModRoot);
+            ShrineDomainVanish.Clear();woundDebt.Clear();colliderCache.Clear();
+            domainOwner=user;
+            centre=user.transform.position;
+            ShrineDomainConfig.Closed=ShrineDomainSettings.Closed;
+            ShrineDomainConfig.SelectedRadius=Mathf.Clamp(ShrineDomainSettings.OpenRadius,30,200);
+            ShrineRestoration.NoteDomain();
+            Camera cam=Camera.main;
+            introLook=cam?Vector3.ProjectOnPlane(cam.transform.forward,Vector3.up):user.transform.forward;
+            if(introLook.sqrMagnitude<.01f)introLook=user.transform.forward;introLook.Normalize();
+            Locomotion loco=Player.local?Player.local.locomotion:null;
+            introAirborne=!ShrineDomainConfig.Closed && loco && !loco.isGrounded;
+            placement=ShrineDomainConfig.Closed?ShrineDomainSettings.Behind:ShrineDomainSettings.Resolve(introAirborne,ShrineDomainConfig.Radius);
+            domainExpired=false;heatTimer=0f;palmTimer=0f;arrowHeld=false;arrowReadyPulse=false;tickAcc=0f;
+            introStart=Time.unscaledTime;introEstablished=false;vortexBegun=false;
+            state=State.Intro;
+            SetIntroSlow(true);
+            // Frozen (and carried) unless the shrine simply rises behind you on the ground.
+            // Never moved, never teleported: when the shrine forms under you (mouth / roof) you are only
+            // held still (no gravity) until it is solid under your feet.
+            if(placement!=ShrineDomainSettings.Behind)Hold(true);
+            // "Ryouiki Tenkai" is spoken as the domain starts forming (timings unchanged).
+            if(voice)Destroy(voice);
+            if(ShrineVoiceSettings.DomainExpansion)
+                voice=ShrineSoundBank.PlayAttached(VoiceSound,ShrineFurnaceSpell.ModRoot,cam?cam.transform:null,1f);
+            if(!ShrineDomainConfig.Closed)
+            {
+                // Open: the ink erupts from behind the head right away; the shrine is placed now.
+                Vector3 head=cam?cam.transform.position:user.transform.position+Vector3.up*1.6f;
+                intro.BeginInk(head,introLook);
+                Establish(user);
+            }
+            Haptic(user.handLeft,1f);Haptic(user.handRight,1f);
+            Debug.Log("[SHRINE Domain] Expansion begins ("+(ShrineDomainConfig.Closed?"closed":"open "+ShrineDomainConfig.Radius.ToString("F0")+"m, shrine x"+ShrineDomainConfig.ModelScale.ToString("F2"))+
+                ", world at 1%, placement "+(placement==ShrineDomainSettings.OnTop?"on top":placement==ShrineDomainSettings.InMouth?"in mouth":"behind")+
+                (introAirborne?", cast in the air":"")+")");
+        }
+
+        /// <summary>Places the shrine (and, closed, moves everyone into the chamber).</summary>
+        private bool Establish(Creature user)
+        {
+            introEstablished=true;
+            if(ShrineDomainConfig.Closed && !closedSpace.Begin(user,ref centre)){state=State.Idle;EndIntro();return false;}
+            Vector3 fwd=introLook;
+            Vector3 feet=Player.local&&Player.local.locomotion?Player.local.locomotion.transform.position:user.transform.position;
+            float yaw;
+            PhysicMaterial groundMaterial=null;
+            standLocal=ShrineDomainModel.StandLocal(placement==ShrineDomainSettings.OnTop);
+            if(placement==ShrineDomainSettings.Behind)
+            {
+                shrineCentre=centre-fwd*(ShrineDomainConfig.Closed?9f:ShrineDomainConfig.ShrineForwardOffset);
+                Vector3 toPlayer=centre-shrineCentre;toPlayer.y=0;
+                yaw=toPlayer.sqrMagnitude>.01f?Mathf.Atan2(toPlayer.x,toPlayer.z)*Mathf.Rad2Deg:0f;
+                // Stand it on the floor behind you.
+                float groundY=centre.y;
+                Vector3 probe=new Vector3(shrineCentre.x,groundY+12f,shrineCentre.z);
+                RaycastHit[] hs=ShrineDomainConfig.Closed?new RaycastHit[0]:Physics.RaycastAll(probe,Vector3.down,40f,~0,QueryTriggerInteraction.Ignore);
+                float best=float.MaxValue;
+                foreach(RaycastHit h in hs)
+                    if(ShrineCollisionResolver.IsWorld(h.collider)&&h.normal.y>.6f&&
+                       Mathf.Abs(h.point.y-groundY)<=6f&&Mathf.Abs(h.point.y-groundY)<best)
+                    {best=Mathf.Abs(h.point.y-groundY);groundY=h.point.y;groundMaterial=h.collider.sharedMaterial;}
+                shrineCentre.y=groundY;
+            }
+            else
+            {
+                // Its front faces where you look, placed so the stand point (front roof / front lower lip)
+                // ends exactly at your feet where you are now. The shrine comes to you; you do not move.
+                yaw=Mathf.Atan2(fwd.x,fwd.z)*Mathf.Rad2Deg;
+                shrineCentre=ShrineDomainModel.GroundFor(feet,yaw,standLocal);
+                // Floats with the stand point at your feet (you don't move) unless that would sink it into the
+                // floor: then it stands on the floor and carries you up to its roof / lip as it rises.
+                carried=false;
+                // Probe from above the whole shrine (a probe starting at your feet began INSIDE uphill ground
+                // and missed, leaving the shrine buried). Highest world floor under its centre wins.
+                float top=feet.y+ShrineDomainModel.ModelHeight*ShrineDomainConfig.ModelScale+5f;
+                float floorY=float.NegativeInfinity;
+                foreach(RaycastHit h in Physics.RaycastAll(new Vector3(shrineCentre.x,top,shrineCentre.z),Vector3.down,top-feet.y+400f,~0,QueryTriggerInteraction.Ignore))
+                {
+                    if(!h.collider || h.normal.y<.5f || !ShrineCollisionResolver.IsWorld(h.collider))continue;
+                    if(h.collider.GetComponentInParent<Creature>())continue;
+                    if(h.point.y>floorY){floorY=h.point.y;groundMaterial=h.collider.sharedMaterial;}
+                }
+                float floatBase=shrineCentre.y;
+                if(floorY>float.NegativeInfinity && shrineCentre.y<floorY){shrineCentre.y=floorY;carried=true;}
+                Debug.Log("[SHRINE Domain] Placement: floor y="+(floorY>float.NegativeInfinity?floorY.ToString("F2"):"none")+
+                    ", float base y="+floatBase.ToString("F2")+", carried="+carried);
+            }
+            slashes.SetShrine(shrineCentre);
+            model.Spawn(shrineCentre,yaw,ShrineDomainConfig.Closed,placement==ShrineDomainSettings.InMouth);
+            if(placement!=ShrineDomainSettings.Behind)model.AddStandPad(standLocal,null);
+            if(!groundMaterial)
+                foreach(RaycastHit h in Physics.RaycastAll(centre+Vector3.up,Vector3.down,4f,~0,QueryTriggerInteraction.Ignore))
+                    if(h.collider && h.collider.sharedMaterial){groundMaterial=h.collider.sharedMaterial;break;}
+            model.SetPhysicMaterial(groundMaterial);
+            // Open: the shrine lives on the void layer while the cameras show only the void.
+            if(!ShrineDomainConfig.Closed)model.SetLayer(ShrineDomainIntroFx.VoidLayer);
+            if(!ShrineDomainConfig.Closed && ShrineDomainConfig.Radius>=100f)
+            {
+                // Debris rises from the real floor, even when the domain was cast in the air.
+                float floorY=centre.y;RaycastHit fh;
+                if(Physics.Raycast(feet+Vector3.up*.2f,Vector3.down,out fh,300f,~0,QueryTriggerInteraction.Ignore)&&
+                   ShrineCollisionResolver.IsWorld(fh.collider))floorY=fh.point.y;
+                Vector3 debrisCentre=new Vector3(centre.x,floorY,centre.z);
+                debris.Begin(debrisCentre,floorY,shrineCentre,ShrineModelFootprint());
+            }
+            return true;
+        }
+
+        // ---------- domain expansion (real time, world at 1%) ----------
+        // Open:   ink 0-1.3 | void from 1.0 | vortex 1.3-2.6 | shrine rises/mouth/skulls 2.0-4.6 | world returns 4.8
+        // Closed: black sphere closes round you 0-2.0 | into the chamber, it opens out as the sphere fades 2.0-3.0 |
+        //         vortex 3.0 | shrine 3.7-6.3
+        private readonly ShrineDomainIntroFx intro=new ShrineDomainIntroFx();
+        private static readonly object IntroSlowKey=new object();
+        private float introStart;
+        private GameObject voice;
+        internal const string VoiceSound="domain-expansion.wav";
+        private bool introEstablished,introAirborne,carried,vortexBegun;
+        private int placement;private Vector3 standLocal;
+        private Vector3 introLook;
+        private void IntroTick(Creature user)
+        {
+            float e=Time.unscaledTime-introStart,now=Time.unscaledTime;
+            int voidLayer=ShrineDomainIntroFx.VoidLayer;
+            bool closed=ShrineDomainConfig.Closed;
+            float shrineStart,shrineLen=2.6f,vortexStart,vortexLen=1.3f;
+            if(!closed)
+            {
+                intro.DrawInk(Mathf.Clamp01(e/1.3f)*(e<1.6f?1f:0f),now,e<1f?0:voidLayer);
+                if(e>=1f && !intro.VoidOn)intro.EnterVoid();
+                vortexStart=1.3f;shrineStart=2.0f;
+            }
+            else
+            {
+                // Closed: no ink. A black sphere closes round you (0-2.0s): it starts as a band at eye level
+                // and grows up and down until it seals overhead and at your feet. Sealed, you are moved into
+                // the chamber, which opens out as the sphere fades (2.0-3.0s); then the vortex and shrine.
+                Camera cam=Camera.main;
+                Vector3 head=cam?cam.transform.position:user.transform.position+Vector3.up*1.6f;
+                intro.DrawEnclosure(e/2.0f,Mathf.Clamp01((e-2.0f)/1.0f),head,6f,FeetY(head),0);
+                if(!introEstablished)
+                {
+                    if(e<2.0f)return;
+                    if(!Establish(user))return;
+                }
+                closedSpace.SetExpand((e-2.0f)/1.0f);
+                vortexStart=3.0f;shrineStart=3.7f;
+            }
+            if(e>=vortexStart-.01f && !vortexBegun){vortexBegun=true;intro.BeginVortex(shrineCentre,ShrineDomainModel.Footprint*1.1f);}
+            if(vortexBegun)intro.DrawVortex((e-vortexStart)/vortexLen,now,closed?0:voidLayer);
+            if(e>=shrineStart)model.TickIntro((e-shrineStart)/shrineLen);
+            else model.TickIntro(0f);
+            if(held)
+            {
+                KeepStill();
+                // Ground cast: lifted by the rising shrine (only ever upward), staying on its stand point.
+                Vector3 sp;
+                if(carried && placement!=ShrineDomainSettings.Behind && introEstablished && model.WorldPoint(standLocal,out sp))
+                    CarryTo(sp+Vector3.up*.06f,false);
+            }
+            if(e<shrineStart+shrineLen+.2f)return;
+            EndIntro();
+            startTime=ShrineNomad.ShrineFocusTime.Now;
+            state=State.Active;
+            aura.Begin(shrineCentre,ShrineDomainModel.Footprint);
+            Debug.Log("[SHRINE Domain] Malevolent Shrine activated at "+centre.ToString("F1")+
+                " fingers="+ShrineIncarnationProgress.Fingers+" pct/s="+ShrineDomainConfig.PercentPerSecond.ToString("F3")+
+                " flat/s="+ShrineDomainConfig.FlatPerSecond.ToString("F1"));
+        }
+        private static readonly object HoldKey=new object();
+        private bool held;
+        /// <summary>Gravity off and motion stopped through the game's own physics modifier; never moves you.</summary>
+        private void Hold(bool on)
+        {
+            Locomotion loco=Player.local?Player.local.locomotion:null;
+            if(!loco)return;
+            try
+            {
+                if(on){loco.SetPhysicModifier(HoldKey,0f);held=true;KeepStill();}
+                else if(held){loco.RemovePhysicModifier(HoldKey);held=false;}
+            }
+            catch(Exception e){Debug.LogWarning("[SHRINE Domain] hold: "+e.Message);held=false;}
+        }
+        private void CarryTo(Vector3 target,bool force)
+        {
+            Locomotion loco=Player.local?Player.local.locomotion:null;
+            Rigidbody rb=loco&&loco.physicBody!=null?loco.physicBody.rigidBody:null;
+            if(!rb)return;
+            if(force||target.y>rb.position.y+.001f)
+            {
+                rb.position=new Vector3(target.x,Mathf.Max(target.y,force?target.y:rb.position.y),target.z);
+                rb.velocity=Vector3.zero;
+            }
+        }
+        private void KeepStill()
+        {
+            Locomotion loco=Player.local?Player.local.locomotion:null;
+            Rigidbody rb=loco&&loco.physicBody!=null?loco.physicBody.rigidBody:null;
+            if(rb && !rb.isKinematic)rb.velocity=Vector3.zero;
+        }
+        private void EndIntro()
+        {
+            SetIntroSlow(false);
+            intro.ExitVoid();
+            model.FinishIntro();
+            if(ShrineDomainConfig.Closed)closedSpace.SetExpand(1f);
+            Physics.SyncTransforms();
+            Vector3 fin;
+            if(held && carried && placement!=ShrineDomainSettings.Behind && model.WorldPoint(standLocal,out fin))
+            {CarryTo(fin+Vector3.up*.06f,true);Physics.SyncTransforms();}
+            Hold(false);
+        }
+        private static float FeetY(Vector3 head)
+        {
+            Locomotion loco=Player.local?Player.local.locomotion:null;
+            return loco?loco.transform.position.y:head.y-1.6f;
+        }
+        private void SetIntroSlow(bool on)
+        {
+            try
+            {
+                Creature c=Player.local?Player.local.creature:null;
+                SpellPowerSlowTime power=c!=null&&c.mana!=null?c.mana.GetPowerSlowTime():null;
+                if(power==null)return;
+                if(on)power.AddHandler(IntroSlowKey,.01f,false,false);
+                else power.RemoveHandler(IntroSlowKey);
+            }
+            catch(Exception ex){Debug.LogWarning("[SHRINE Domain] Intro time: "+ex.Message);}
+        }
+        private static float ShrineModelFootprint(){return ShrineDomainModel.Footprint*1.05f;}
+
+        private void ActiveTick(Creature user,float t)
+        {
+            float dt=ShrineNomad.ShrineFocusTime.Delta;
+            if(state==State.Active && Time.unscaledTime>=nextSlashAudio)
+            {
+                nextSlashAudio=Time.unscaledTime+.18f;
+                Camera ear=Camera.main;
+                Vector3 sound=ear?ear.transform.position:centre;
+                Vector3 delta=sound-centre;delta.y=0f;
+                if(delta.sqrMagnitude<ShrineDomainConfig.Radius*ShrineDomainConfig.Radius)
+                    CleaveV1Cosmetics.PlayMinorCut(sound+UnityEngine.Random.onUnitSphere*3f,.22f);
+            }
+            if(ShrineDomainConfig.Closed || ShrineDomainConfig.Radius<100f)
+            {
+                if(t>=ShrineDomainConfig.Duration){state=State.Ending;endStart=ShrineFocusTime.Now;endVortex=endInk=false;return;}
+                if(ShrineDomainConfig.Closed)closedSpace.Tick(t);
+                slashes.Draw(t,1f);model.Tick(t,0f,0f);DomainDamage(dt);return;
+            }
+            if(state==State.Retained && Time.unscaledTime>=retentionDeadline){End();return;}
+            if(t<ShrineDomainConfig.DebrisStartAt)debris.ResolveStep(64);
+            else debris.ResolveStep(64);
+
+            RagdollHand L=user.handLeft,R=user.handRight;
+            // Furnace Trade Off OFF: the Domain Furnace does not work at all.
+            bool furnaceReady=ShrineBindingVows.FurnaceTradeOff&&ShrineFurnaceMarks.Satisfied();
+            furnaceLeftHeld=furnaceReady&&FurnaceHeld(L,furnaceLeftHeld);
+            furnaceRightHeld=furnaceReady&&FurnaceHeld(R,furnaceRightHeld);
+            bool both=furnaceLeftHeld&&furnaceRightHeld;
+            if(state==State.Retained && (!ShrineRuntime.IsActive || (!both && !arrowHeld))){End();return;}
+            Vector3 pl=ShrineDomainShared.Palm(L),pr=ShrineDomainShared.Palm(R);
+            float sep=Vector3.Distance(pl,pr);
+            float heat=Mathf.Clamp01(heatTimer/ShrineDomainConfig.HeatSeconds);
+
+            // Stage 1: Furnace held in both hands. The palms glow, then catch fire like Sukuna's.
+            // Holding both keeps it building; letting go of either cools it quickly.
+            if(both&&!arrowHeld)palmTimer=Mathf.Min(ShrineDomainConfig.PalmHeatSeconds,palmTimer+dt);
+            else if(!arrowHeld)palmTimer=Mathf.Max(0f,palmTimer-dt*2.5f);
+            float palm=Mathf.Clamp01(palmTimer/ShrineDomainConfig.PalmHeatSeconds);
+
+            // The game curls the casting index finger while its spell button is
+            // held. During debris-Furnace's initial palm-heating stage, keep
+            // only that finger extended; leave all other controller poses alone.
+            if(both&&!arrowHeld)
+            {
+                KeepIndexOpen(L);
+                KeepIndexOpen(R);
+            }
+
+            if(!arrowHeld)
+            {
+                // Stage 2: arms far apart (T-pose) with the palms burning heats the debris.
+                bool posed=both&&palm>=1f&&t>=ShrineDomainConfig.DebrisStartAt&&TPose(user,pl,pr);
+                if(heatTimer<ShrineDomainConfig.HeatSeconds)
+                {
+                    // Heating needs the pose held; losing it cools slowly rather than resetting.
+                    if(posed)heatTimer+=dt;else heatTimer=Mathf.Max(0f,heatTimer-dt*.5f);
+                }
+                heat=Mathf.Clamp01(heatTimer/ShrineDomainConfig.HeatSeconds);
+                bool ready=heatTimer>=ShrineDomainConfig.HeatSeconds&&debris.HeatAverage>.97f;
+                if(ready&&!arrowReadyPulse){arrowReadyPulse=true;Haptic(L,.8f);Haptic(R,.8f);}
+                if(posed)
+                {
+                    Haptic(L,.04f+.12f*heat);Haptic(R,.04f+.12f*heat);
+                }
+                else if(both&&palm<1f)
+                {
+                    Haptic(L,.02f+.08f*palm);Haptic(R,.02f+.08f*palm);
+                }
+                if(flames&&palm>0f)
+                {
+                    flames.PalmHeat(L,ShrineNomad.ShrineFocusTime.Now,palm,heat);flames.PalmHeat(R,ShrineNomad.ShrineFocusTime.Now,palm,heat);
+                }
+                // Pull the hands together once everything is ignited: the arrow forms.
+                if(ready&&both&&sep<ShrineDomainConfig.ArrowTogether)
+                {arrowHeld=true;arrowDrawnPulse=false;arrowSince=ShrineNomad.ShrineFocusTime.Now;Haptic(L,1f);Haptic(R,1f);}
+            }
+            else
+            {
+                // Bow-style, like the base Furnace: one hand holds the arrow forward,
+                // the other is drawn back. Release after a full draw = ignition.
+                Camera cam=Camera.main;
+                Vector3 look=cam?cam.transform.forward:user.transform.forward;
+                Vector3 head=cam?cam.transform.position:user.transform.position;
+                bool leftFront=Vector3.Dot(pl-head,look)>=Vector3.Dot(pr-head,look);
+                Vector3 front=leftFront?pl:pr,nock=leftFront?pr:pl;
+                Vector3 drawn=front-nock;
+                Vector3 aim=drawn.magnitude>.12f?drawn.normalized:look;
+                bool full=sep>=ShrineDomainConfig.ArrowDrawn;
+                if(!both)
+                {
+                    if(full){Explode(user);return;}   // released after a full draw: the blast
+                    arrowHeld=false;                  // let go before drawing: arrow dissolves
+                }
+                else if(flames)   // no maximum draw: pull back as far as you like
+                {
+                    if(full&&!arrowDrawnPulse){arrowDrawnPulse=true;Haptic(L,.8f);Haptic(R,.8f);}
+                    flames.FireArrow(front,nock,aim,ShrineNomad.ShrineFocusTime.Now,ShrineNomad.ShrineFocusTime.Now-arrowSince,sep,leftFront?L:R);
+                    Haptic(L,.12f+(full?.2f:0f));Haptic(R,.12f+(full?.2f:0f));
+                }
+            }
+
+            // Hard time limit.
+            if(t>=ShrineDomainConfig.Duration && state==State.Active)
+            {
+                if(both && (palmTimer>0f || arrowHeld))
+                {
+                    domainExpired=true;state=State.Retained;
+                    retentionDeadline=Time.unscaledTime+40f;
+                    model.Despawn();woundDebt.Clear();colliderCache.Clear();
+                }
+                else {state=State.Ending;endStart=ShrineFocusTime.Now;endVortex=endInk=false;return;}
+            }
+            if(state==State.Retained)
+            {
+                debris.Update(t,heat,-1f,0f,centre);
+                debris.DrawTint(1f,heat,0f);
+                return;
+            }
+
+            float fadeIn=1f;
+            slashes.Draw(t,fadeIn);
+            model.Tick(t,heat*.35f,0f);
+            debris.Update(t,heat,-1f,0f,centre);
+            debris.DrawTint(Mathf.Clamp01(t/1.5f),heat,0f);
+            DomainDamage(dt);
+        }
+
+        private void Explode(Creature user)
+        {
+            // Premature end of the domain: the blast is the finale.
+            arrowHeld=false;
+            Camera blastCam=Camera.main;
+            Vector3 blastAim=blastCam?Vector3.ProjectOnPlane(blastCam.transform.forward,Vector3.up):user.transform.forward;
+            blast.Begin(centre+Vector3.up*1f,blastAim);
+            blastStart=ShrineNomad.ShrineFocusTime.Now;state=State.Blast;
+            ShrineSoundBank.Play(ShrineDomainConfig.BlastSound,ShrineFurnaceSpell.ModRoot,
+                blastCam?blastCam.transform.position:centre,1f);
+            Haptic(user.handLeft,1f);Haptic(user.handRight,1f);
+            Debug.Log("[SHRINE Domain] Furnace ignition released: blast");
+        }
+
+        private void BlastTick(float t)
+        {
+            float b=ShrineNomad.ShrineFocusTime.Now-blastStart;
+            float flash=blast.Update();
+            // Slashes are consumed by the flash immediately.
+            if(!domainExpired)slashes.Draw(t,Mathf.Clamp01(1f-b/.35f));
+            if(!domainExpired)model.Tick(t,Mathf.Clamp01(b/1f),Mathf.Clamp01((b-1.8f)/1.4f));
+            debris.Update(t,1f,b,blast.Fade,centre);
+            debris.DrawTint(0f,blast.Wash,flash);
+            if(b>=ShrineDomainConfig.ExplosionSeconds)End();
+        }
+
+        private bool endVortex,endInk;
+        private void EndingTick(float t)
+        {
+            float e=(ShrineNomad.ShrineFocusTime.Now-endStart)/ShrineDomainConfig.EndFadeSeconds;
+            if(e>=1f){End();return;}
+            slashes.Draw(t,1f-e);
+            // The opening played backwards: skulls/horns sink back, the jaw gapes then shuts, the shrine
+            // sinks into the ground; then the vortex unwinds and the ink pulls back to your head.
+            float s=e*ShrineDomainConfig.EndFadeSeconds,now=Time.unscaledTime;
+            model.TickIntro(Mathf.Clamp01(1f-s/2.6f));
+            if(ShrineDomainConfig.Closed)closedSpace.SetExpand(1f-Mathf.Clamp01((s-2.0f)/1.0f));
+            if(s>=1.6f)
+            {
+                if(!endVortex){endVortex=true;intro.BeginVortex(shrineCentre,ShrineDomainModel.Footprint*1.1f);}
+                intro.DrawVortex(1f-Mathf.Clamp01((s-1.6f)/1.3f),now,0);
+            }
+            // Closed: the black shell seals back round you before the chamber lets go.
+            if(ShrineDomainConfig.Closed && s>=1.6f)
+            {
+                Camera cam=Camera.main;
+                Vector3 head=cam?cam.transform.position:centre+Vector3.up*1.6f;
+                intro.DrawEnclosure(Mathf.Clamp01((s-1.6f)/1.1f),0f,head,6f,FeetY(head),0);
+            }
+            if(!ShrineDomainConfig.Closed && s>=2.3f)
+            {
+                if(!endInk)
+                {
+                    endInk=true;
+                    Camera cam=Camera.main;
+                    Vector3 head=cam?cam.transform.position:centre+Vector3.up*1.6f;
+                    intro.BeginInk(head,cam?Vector3.ProjectOnPlane(cam.transform.forward,Vector3.up).normalized:introLook);
+                }
+                intro.DrawInk(1f-Mathf.Clamp01((s-2.3f)/.7f),now,0);
+            }
+            debris.Update(t,Mathf.Clamp01(heatTimer/ShrineDomainConfig.HeatSeconds)*(1f-e),-1f,e,centre);
+            debris.DrawTint(1f-e,0f,0f);
+        }
+
+        private void End()
+        {
+            if(state==State.Intro){EndIntro();if(voice)Destroy(voice);voice=null;}
+            model.Despawn();debris.Destroy();blast.Stop();closedSpace.End();aura.End();
+            woundDebt.Clear();colliderCache.Clear();
+            state=State.Idle;SignHeld=false;
+            cooldownUntil=ShrineNomad.ShrineFocusTime.Now+ShrineDomainConfig.Cooldown;sealSince=-1f;
+            // Any domain ending locks Shrine/Furnace/Cleave out of the wheel for 20s.
+            ShrineRestoration.NoteDomain();
+            ShrineDomainLockout.Begin();
+            arrowHeld=false;
+            Debug.Log("[SHRINE Domain] Domain ended");
+        }
+
+        // ---------- damage / wounds ----------
+        private void DomainDamage(float dt)
+        {
+            ShrineDomainPieces.Scan(centre,ShrineDomainConfig.Radius);
+            tickAcc+=dt;
+            if(tickAcc<ShrineDomainConfig.TickInterval)return;
+            float step=tickAcc;tickAcc=0f;
+            float pct=ShrineDomainConfig.PercentPerSecond,flat=ShrineDomainConfig.FlatPerSecond*(SignHeld?1.25f:1f);
+            scratch.Clear();
+            try{scratch.AddRange(Creature.allActive);}catch(Exception){return;}
+            int woundsLeft=ShrineDomainConfig.MaxWoundsPerTick;
+            float r2=ShrineDomainConfig.Radius*ShrineDomainConfig.Radius;
+            foreach(Creature c in scratch)
+            {
+                if(!c||c.isPlayer)continue;
+                if((c.transform.position-centre).sqrMagnitude>r2)continue;
+                if(c.isKilled)
+                {
+                    // Anything that dies inside the domain, from any cause, is erased.
+                    if(!ShrineDomainVanish.Handled(c))ShrineDomainVanish.Begin(c);
+                    continue;
+                }
+                float hp=(pct*Mathf.Max(1f,c.maxHealth)+flat)*step;
+                ShrineTechniqueDamage.Domain(c,hp);
+                ShrineFurnaceMarks.MarkDomain(c);
+                if(c.isKilled){ShrineDomainVanish.Begin(c);continue;}
+                // ~9.5 skin-deep flesh wounds per second per creature.
+                float debt;woundDebt.TryGetValue(c,out debt);
+                debt+=ShrineDomainConfig.WoundsPerSecondPerCreature*step;
+                Collider[] cols;
+                // Mesh reconstruction and equipment can replace collider ownership.
+                cols=c.GetComponentsInChildren<Collider>(false);
+                while(debt>=1f&&woundsLeft>0)
+                {
+                    debt-=1f;woundsLeft--;
+                    bool marked=false;
+                    try{marked=ShrineDismantleBarrage.TryLightSlash(c,cols,true);}
+                    catch(Exception e){Debug.LogWarning("[SHRINE Domain] Wound: "+e.Message);}
+                    if(!marked){debt+=1f;break;} // retry on a later tick; do not silently lose the wound
+                }
+                woundDebt[c]=Mathf.Min(debt,3f);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            closedSpace.End();ShrineDomainPieces.Clear();
+            if(instance==this)instance=null;
+            if(state==State.Intro)EndIntro();
+            intro.Destroy();
+            slashes.Destroy();model.Despawn();debris.Destroy();
+            ShrineDomainShared.DestroyMaterials();
+        }
+    }
+}

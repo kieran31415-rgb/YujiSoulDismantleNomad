@@ -1,0 +1,46 @@
+name: Build SHRINE Beta
+on:
+  push:
+    branches: [shrine-r33-build]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile ShrineNomad.dll
+        working-directory: EditableSource
+        run: |
+          dotnet restore Shrine.csproj
+          dotnet build Shrine.csproj -c Release --no-restore -warnaserror- 2>&1 | tee build.log
+          test ${PIPESTATUS[0]} -eq 0
+          cp bin/Release/net472/ShrineNomad.dll ../ShrineBeta/ShrineNomad.dll
+      - name: Refresh checksums
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          root = os.path.abspath('ShrineBeta'); sums = {}
+          for d, _, files in os.walk(root):
+              for f in files:
+                  if f == 'SHA256SUMS.json': continue
+                  p = os.path.join(d, f)
+                  sums[os.path.relpath(p, root).replace(os.sep, '/')] = hashlib.sha256(open(p, 'rb').read()).hexdigest()
+          json.dump(dict(sorted(sums.items())), open(os.path.join(root, 'SHA256SUMS.json'), 'w'), indent=2)
+          PY
+      - name: Upload compiled mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: SHRINE-Beta-R33-compiled
+          path: ShrineBeta
+          if-no-files-found: error
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: EditableSource/build.log

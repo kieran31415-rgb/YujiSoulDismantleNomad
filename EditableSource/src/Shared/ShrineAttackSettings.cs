@@ -1,0 +1,77 @@
+using ThunderRoad;
+
+namespace ShrineNomad
+{
+    /// <summary>Which named attack a hit came from, so its BOOK damage mode can be applied.</summary>
+    internal enum ShrineAttack
+    {
+        None,
+        WeakDismantle,
+        StrongDismantle,
+        GripCut,
+        KarateDismantle,
+        HandSignDismantle,
+        Cleave
+    }
+
+    /// <summary>
+    /// BOOK &gt; Mods &gt; Shrine: every Dismantle and Cleave attack has its own damage mode.
+    ///  Regular   - the attack as it always was: its finger-scaled damage, and a killing blow slices the body.
+    ///  Skin Deep - the cut stays on the skin: it wounds and hurts but never kills and never cuts anything off
+    ///              (the enemy is left on at least 1 HP; corpses and loose pieces are marked, not recut).
+    ///  One Shot  - every hit is lethal and slices through.
+    /// </summary>
+    public static class ShrineAttackSettings
+    {
+        internal const string Category="Shrine";
+        internal const int CategoryOrder=1;
+        internal const int Regular=0,SkinDeep=1,OneShot=2;
+        public static ModOptionInt[] ModeValues()
+        { return new[]{ new ModOptionInt("Regular",Regular), new ModOptionInt("Skin Deep Only",SkinDeep), new ModOptionInt("One Shot",OneShot) }; }
+
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("Weak Dismantle (Barrage)","Palm-forward trigger stream. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: every slash kills and slices.",nameof(ModeValues))]
+        [ModOptionOrder(1)] public static int WeakDismantle=Regular;
+
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("Strong Dismantle (Flick)","Back-of-hand preview, then a flick. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
+        [ModOptionOrder(2)] public static int StrongDismantle=Regular;
+
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("Grip Cut Dismantle","Preview held + grip squeeze. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
+        [ModOptionOrder(3)] public static int GripCut=Regular;
+
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("Karate Dismantle","Grip + chop. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
+        [ModOptionOrder(4)] public static int KarateDismantle=Regular;
+
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("Hand Sign Dismantle","The 25m level slash from the Karate hand sign (Shrine's Appearance). Regular: 2000 damage. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices everything it crosses.",nameof(ModeValues))]
+        [ModOptionOrder(5)] public static int HandSignDismantle=Regular;
+
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("Cleave","Palm contact or swipe. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
+        [ModOptionOrder(6)] public static int Cleave=Regular;
+
+        /// <summary>The chosen mode for an attack (Regular for anything unnamed).</summary>
+        internal static int Mode(ShrineAttack attack)
+        {
+            int m;
+            switch(attack)
+            {
+                case ShrineAttack.WeakDismantle: m=WeakDismantle;break;
+                case ShrineAttack.StrongDismantle: m=StrongDismantle;break;
+                case ShrineAttack.GripCut: m=GripCut;break;
+                case ShrineAttack.KarateDismantle: m=KarateDismantle;break;
+                case ShrineAttack.HandSignDismantle: m=HandSignDismantle;break;
+                case ShrineAttack.Cleave: m=Cleave;break;
+                default: m=Regular;break;
+            }
+            if(m<Regular)return Regular;
+            if(m>OneShot)return Regular;
+            return m;
+        }
+        internal static bool IsSkinDeep(ShrineAttack attack){return Mode(attack)==SkinDeep;}
+        internal static bool IsOneShot(ShrineAttack attack){return Mode(attack)==OneShot;}
+    }
+}

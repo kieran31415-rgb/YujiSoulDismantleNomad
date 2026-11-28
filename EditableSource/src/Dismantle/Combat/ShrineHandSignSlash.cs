@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using CleaveNomad;
+using ThunderRoad;
+using UnityEngine;
+
+namespace ShrineNomad
+{
+    /// <summary>
+    /// Karate hand sign Dismantle (BOOK &gt; Shrine's Appearance &gt; Karate Hand Sign).
+    /// One level slash, 25m across at launch, that widens as it flies (0.4m wider per metre) along the gaze.
+    /// The cut line is always horizontal: the hand's tilt never changes it. It passes through walls (scarring
+    /// the faces it enters) and cuts every creature whose body it crosses, once each, for 2000 damage (CT Output
+    /// applies; the damage mode is Shrine &gt; Hand Sign Dismantle). A killing cut slices the body at the height
+    /// the slash crossed it.
+    /// Hit test: each creature's ragdoll collider bounds against the slash plane swept this frame, so distant
+    /// sleeping ragdolls (Quest physics LOD) are found exactly like awake ones.
+    /// </summary>
+    internal sealed class ShrineHandSignSlash : MonoBehaviour
+    {
+        internal const float BaseDamage=2000f;
+        internal const float StartWidth=25f;
+        private const float GrowthPerMetre=.4f;
+        private const float Speed=40f,Range=120f;
+        private const float PlaneHalfThickness=.18f;
+        private const int ScarRays=13,MaxScars=90;
+        private Vector3 origin,forward,cutAxis,normal,position;
+        private float travelled,damage;
+        private int scars;
+        private readonly HashSet<int> struck=new HashSet<int>();
+        private ShrineHandSignVisual visual;
+
+        internal static float Width(float distance){return StartWidth+GrowthPerMetre*Mathf.Max(0f,distance);}
+
+        internal static void Launch(Vector3 from,Vector3 direction,RagdollHand hand)
+        {
+            if(!ShrineRuntime.DismantleOn || direction.sqrMagnitude<.25f)return;
+            direction.Normalize();
+            // Level: the cut line is horizontal and square to the travel direction.
+            Vector3 axis=Vector3.Cross(Vector3.up,direction);
+            if(axis.sqrMagnitude<.01f)
+            {
+                // Looking straight up or down: fall back to the head's right.
+                Camera eye=Camera.main;
+                axis=eye?Vector3.ProjectOnPlane(eye.transform.right,direction):Vector3.zero;
+                if(axis.sqrMagnitude<.01f)axis=Vector3.Cross(direction,Vector3.forward);
+            }
+            axis.Normalize();
+            GameObject go=new GameObject("SHRINE Hand Sign Dismantle");
+            go.transform.position=from;
+            ShrineHandSignSlash slash=go.AddComponent<ShrineHandSignSlash>();
+            slash.origin=from;slash.position=from;
+            slash.forward=direction;slash.cutAxis=axis;
+            slash.normal=Vector3.Cross(direction,axis).normalized;
+            slash.damage=BaseDamage*ShrineIncarnationProgress.CtOutput;
+            slash.visual=go.AddComponent<ShrineHandSignVisual>();
+            slash.visual.Configure(axis,direction);
+            ShrineDismantleProjectile.LaunchSound(from,1f);
+            ShrineVfx.SignLaunch(from,direction,axis,hand);
+            Debug.Log("[SHRINE] Hand sign Dismantle launched: "+StartWidth+"m wide, "+slash.damage.ToString("F0")+
+                " damage, mode "+ShrineAttackSettings.Mode(ShrineAttack.HandSignDismantle));
+        }
+
+        private void Update()
+        {
+            if(!ShrineRuntime.DismantleOn){Destroy(gameObject);return;}
+            float dt=Mathf.Clamp(ShrineFocusTime.Delta,0f,.05f);
+            if(dt<=0f)return;
+            float step=Speed*dt;
+            float before=travelled;
+            Vector3 from=position;
+            position+=forward*step;
+            travelled+=step;
+            transform.position=position;
+            float width=Width(travelled);
+            try{Sweep(before,travelled,width);}
+            catch(Exception e){Debug.LogWarning("[SHRINE] Hand sign sweep: "+e.Message);}
+            if(ShrineDismantleVisibility.WallCuts)ScarWorld(from,step,Width(before));
+            if(visual)visual.Tick(position,width,Mathf.Clamp01((Range-travelled)/18f));
+            if(travelled>=Range)Destroy(gameObject);
+        }
+
+        /// <summary>Every creature whose ragdoll the slash plane crossed between d0 and d1 metres.</summary>
+        private void Sweep(float d0,float d1,float width)
+        {
+            List<Creature> all=Creature.allActive;
+            if(all==null)return;
+            float half=width*.5f;
+            for(int i=all.Count-1;i>=0;i--)
+            {
+                Creature c=all[i];
+                if(!c || c.isPlayer || !c.gameObject.activeInHierarchy || c.ragdoll==null)continue;
+                int id=c.GetInstanceID();
+                if(struck.Contains(id))continue;
+                // Cheap reject on the creature's root before touching its colliders.
+                Vector3 rel=c.transform.position-origin;
+                float along=Vector3.Dot(rel,forward);
+                if(along<d0-3f || along>d1+3f)continue;
+                if(Mathf.Abs(Vector3.Dot(rel,cutAxis))>half+3f)continue;
+                RagdollPart bestPart=null;Collider bestCollider=null;
+                float bestGap=float.MaxValue;Vector3 bestPoint=Vector3.zero;
+                foreach(RagdollPart part in c.ragdoll.parts)
+                {
+                    if(!part || part.isSliced || !part.colliderGroup || part.colliderGroup.colliders==null)continue;
+                    foreach(Collider col in part.colliderGroup.colliders)
+                    {
+                        if(!col || !col.enabled || col.isTrigger)continue;
+                        Bounds b=col.bounds;
+                        Vector3 r=b.center-origin,e=b.extents;
+                        float dn=Vector3.Dot(r,normal);
+                        float gap=Mathf.Abs(dn)-Reach(normal,e);
+                        if(gap>PlaneHalfThickness)continue;
+                        float a=Vector3.Dot(r,forward),ra=Reach(forward,e);
+                        if(a+ra<d0-.25f || a-ra>d1+.25f)continue;
+                        if(Mathf.Abs(Vector3.Dot(r,cutAxis))-Reach(cutAxis,e)>half)continue;
+                        if(gap<bestGap){bestGap=gap;bestPart=part;bestCollider=col;bestPoint=b.center-normal*dn;}
+                    }
+                }
+                if(!bestCollider)continue;
+                struck.Add(id);
+                Strike(c,bestPart,bestCollider,bestPoint);
+            }
+        }
+        private static float Reach(Vector3 axis,Vector3 extents)
+        {return Mathf.Abs(axis.x)*extents.x+Mathf.Abs(axis.y)*extents.y+Mathf.Abs(axis.z)*extents.z;}
+
+        private void Strike(Creature creature,RagdollPart part,Collider collider,Vector3 onPlane)
+        {
+            Vector3 point=onPlane;
+            try
+            {
+                MeshCollider mesh=collider as MeshCollider;
+                if(!mesh || mesh.convex)point=collider.ClosestPoint(onPlane);
+            }
+            catch(Exception){point=onPlane;}
+            CleaveHitInfo info=CleaveHitBus.Create(creature,part,collider,point,-forward,cutAxis,true);
+            if(!info.Valid)return;
+            info.visualLengthMultiplier=4.5f;
+            info.visualThicknessMultiplier=1.75f;
+            ShrineFurnaceMarks.MarkDismantle(creature);
+            ShrineTechniqueDamage.Hit(info,damage,false,true,true,ShrineAttack.HandSignDismantle);
+            CleaveV1Cosmetics.PlayCut(point);
+            Debug.Log("[SHRINE] Hand sign Dismantle crossed "+creature.name+" at "+part.name+
+                " ("+Vector3.Distance(origin,point).ToString("F1")+"m)");
+        }
+
+        /// <summary>Scars every world face the slash front enters (13 probes across its width).</summary>
+        private void ScarWorld(Vector3 from,float step,float width)
+        {
+            if(scars>=MaxScars)return;
+            float spacing=width/(ScarRays-1);
+            for(int k=0;k<ScarRays && scars<MaxScars;k++)
+            {
+                Vector3 start=from+cutAxis*((k/(float)(ScarRays-1)-.5f)*width);
+                RaycastHit h;
+                if(!Physics.Raycast(start,forward,out h,step+.05f,~0,QueryTriggerInteraction.Ignore))continue;
+                if(!ShrineTerrainScars.Scarrable(h.collider))continue;
+                ShrineTerrainScars.Line(h.point,h.normal,cutAxis,spacing*1.05f,.07f);
+                if(k%3==0)ShrineVfx.SurfaceCut(h.point,h.normal,cutAxis,spacing);
+                scars++;
+            }
+        }
+    }
+
+    /// <summary>The hand-sign slash's art: one long razor (white edge, ink core) turned to the viewer
+    /// round its own level cut line, growing with the slash and fading at the end of its flight.</summary>
+    internal sealed class ShrineHandSignVisual : MonoBehaviour
+    {
+        private static Mesh outer,inner;
+        private static Material white,black;
+        private MeshRenderer outerRenderer,innerRenderer;
+        private MaterialPropertyBlock whiteBlock,blackBlock;
+        private Vector3 along,forward;
+        private bool ready;
+        private static readonly int ColorId=Shader.PropertyToID("_Color");
+
+        internal void Configure(Vector3 axis,Vector3 travel)
+        {
+            along=axis.normalized;forward=travel.normalized;
+            if(!Prepare())return;
+            outerRenderer=Layer("Hand Sign White Edge",outer,white,0f);
+            innerRenderer=Layer("Hand Sign Ink Core",inner,black,.002f);
+            whiteBlock=new MaterialPropertyBlock();blackBlock=new MaterialPropertyBlock();
+            ready=true;
+        }
+        private static bool Prepare()
+        {
+            if(outer && inner && white && black)return true;
+            Shader shader=Shader.Find("Sprites/Default");
+            if(!shader)shader=Shader.Find("Unlit/Transparent");
+            if(!shader)return false;
+            if(!outer)outer=CleaveShrineSlashShape.Create(true);
+            if(!inner)inner=CleaveShrineSlashShape.Create(false);
+            if(!white){white=new Material(shader){name="SHRINE Hand Sign Edge",renderQueue=4000};white.color=Color.white;}
+            if(!black){black=new Material(shader){name="SHRINE Hand Sign Core",renderQueue=4001};black.color=Color.white;}
+            return true;
+        }
+        private MeshRenderer Layer(string name,Mesh mesh,Material material,float depth)
+        {
+            GameObject g=new GameObject(name);
+            g.transform.SetParent(transform,false);
+            g.transform.localPosition=new Vector3(0f,0f,depth);
+            g.transform.localRotation=Quaternion.identity;
+            g.AddComponent<MeshFilter>().sharedMesh=mesh;
+            MeshRenderer r=g.AddComponent<MeshRenderer>();
+            r.sharedMaterial=material;
+            r.receiveShadows=false;
+            r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            return r;
+        }
+
+        internal void Tick(Vector3 position,float width,float fade)
+        {
+            if(!ready || !outerRenderer || !innerRenderer)return;
+            // Visuals > Show Dismantle Slashes off: the slash flies unseen (its cuts still show on what it hits).
+            bool show=ShrineDismantleVisibility.VisibleInFlight;
+            outerRenderer.enabled=show;innerRenderer.enabled=show;
+            if(!show)return;
+            // Face the viewer by turning round the cut line only: the line itself stays level.
+            Camera cam=Camera.main;
+            Vector3 toCam=cam?Vector3.ProjectOnPlane(cam.transform.position-position,along):Vector3.zero;
+            Vector3 n=toCam.sqrMagnitude>.01f?toCam.normalized:-forward;
+            Vector3 vertical=Vector3.Cross(n,along);
+            if(vertical.sqrMagnitude>.01f)transform.rotation=Quaternion.LookRotation(n,vertical.normalized);
+            float thick=Mathf.Lerp(.11f,.2f,Mathf.InverseLerp(ShrineHandSignSlash.StartWidth,ShrineHandSignSlash.StartWidth+40f,width))*
+                ShrineVfx.Scale(1.25f,1.5f);
+            outerRenderer.transform.localScale=new Vector3(width,thick,1f);
+            innerRenderer.transform.localScale=new Vector3(width*.992f,thick*.62f,1f);
+            fade=Mathf.Clamp01(fade);
+            whiteBlock.SetColor(ColorId,ShrineDismantleVisibility.Rim(new Color(.88f,.92f,1f,.8f*fade)));
+            blackBlock.SetColor(ColorId,ShrineDismantleVisibility.Core(new Color(.008f,.009f,.014f,.97f*fade)));
+            outerRenderer.SetPropertyBlock(whiteBlock);
+            innerRenderer.SetPropertyBlock(blackBlock);
+            ShrineVfx.SignTrail(position,along,width,forward);
+        }
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "$type": "ThunderRoad.EffectGroupData, ThunderRoad",
+  "id": "Cleave",
+  "version": 0,
+  "groupId": null,
+  "globalVolumeDb": 0,
+  "globalMinPitch": 1,
+  "globalMaxPitch": 1
+}

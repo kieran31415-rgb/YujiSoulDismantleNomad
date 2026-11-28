@@ -1,0 +1,30 @@
+{
+  "$type": "ThunderRoad.ItemData, ThunderRoad",
+  "id": "SpellShrineSoulTransfer",
+  "sensitiveContent": "None",
+  "sensitiveFilterBehaviour": "Discard",
+  "version": 4,
+  "displayName": "Incarnation",
+  "description": "Only while The Fallen is active at 20F: charge either index finger black for 5 seconds, grip and pull free with the other hand. The cursed finger cannot stab.",
+  "author": "SHRINE development",
+  "valueType": "Gold",
+  "value": 0,
+  "rewardValue": 0,
+  "tier": 0,
+  "flags": "Spinnable",
+  "levelRequired": 0,
+  "type": "Spell",
+  "iconEffectId": "SpellOrbShrineVisible",
+  "pooledCount": 0,
+  "androidPooledCount": 0,
+  "mass": 1,
+  "drag": 1,
+  "angularDrag": 1,
+  "modules": [
+    {
+      "$type": "ThunderRoad.ItemModuleSpell, ThunderRoad",
+      "spellId": "ShrineSoulTransfer"
+    }
+  ],
+  "entityModules": []
+}

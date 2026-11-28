@@ -1,0 +1,328 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using CleaveNomad;
+using ThunderRoad;
+using UnityEngine;
+
+namespace ShrineNomad
+{
+    /// <summary>
+    /// Single HP authority for SHRINE's named attacks. Native collision effects
+    /// receive only an explicitly nonfatal portion of the hit. On a fatal hit
+    /// Zandatsu, not an unattributed synthetic CollisionInstance, owns the kill.
+    /// Every value is sampled from the existing test slider at cast time.
+    /// </summary>
+    internal static class ShrineTechniqueDamage
+    {
+        internal static float T { get { return (Mathf.Clamp(ShrineIncarnationProgress.Fingers,1,20)-1f)/19f; } }
+        internal static int WeakCount { get { return 10; } }
+        // Per-cut barrage damage scales with fingers like every other Dismantle mode:
+        // 1F ~3.6 HP/cut (36 per 10-cut barrage), 10F ~40, 20F 125.
+        internal static float WeakHP { get { return Mathf.Lerp(3f,25f,T)*ShrineIncarnationProgress.Spell*ShrineIncarnationProgress.CtOutput; } }
+        internal static float StrongHP { get { return Mathf.Lerp(20f,100f,T)*ShrineIncarnationProgress.Spell*ShrineIncarnationProgress.CtOutput; } }
+        internal static float GripHP { get { return Mathf.Lerp(20f/3f,30f,T)*ShrineIncarnationProgress.Spell*ShrineIncarnationProgress.CtOutput; } }
+        internal static float KarateHP { get { return Mathf.Lerp(30f,150f,T)*ShrineIncarnationProgress.Spell*ShrineIncarnationProgress.CtOutput; } }
+        internal static float CleaveFixed { get { return Mathf.Lerp(60f,200f,T)*ShrineIncarnationProgress.Spell*ShrineIncarnationProgress.CtOutput; } }
+        internal static float CleaveFraction { get { return Mathf.Lerp(.10f,.04f,T)*ShrineIncarnationProgress.Spell*ShrineIncarnationProgress.CtOutput; } }
+        internal static float CleaveHP(Creature target)
+        {
+            return CleaveFixed+(target?Mathf.Max(0f,target.maxHealth)*CleaveFraction:0f);
+        }
+
+        private static bool warnedWrite;
+        private static bool TrySetHealth(Creature creature,float desired)
+        {
+            if(!creature)return false;
+            try
+            {
+                // Writable currentHealth is confirmed in the game's 1.3.2
+                // SDK. Reflection allows for its property/field variants.
+                const BindingFlags f=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance;
+                for(Type t=creature.GetType();t!=null;t=t.BaseType)
+                {
+                    FieldInfo field=t.GetField("currentHealth",f);
+                    if(field!=null)
+                    {
+                        field.SetValue(creature,Convert.ChangeType(desired,field.FieldType));
+                        return true;
+                    }
+                    PropertyInfo p=t.GetProperty("currentHealth",f);
+                    if(p!=null && p.CanWrite)
+                    {
+                        p.SetValue(creature,Convert.ChangeType(desired,p.PropertyType),null);
+                        return true;
+                    }
+                }
+            }
+            catch(Exception e)
+            {
+                if(!warnedWrite){warnedWrite=true;Debug.LogWarning("[SHRINE COMBAT] Health setter: "+e.Message);}
+            }
+            return false;
+        }
+
+        /// <summary>Malevolent Shrine tick damage. Never uses a synthetic fatal sword
+        /// collision; a lethal tick is a native no-collision Kill (same fallback as above).</summary>
+        internal static bool Domain(Creature target,float hp)
+        {
+            if(!target || target.isPlayer || target.isKilled || hp<=0f)return false;
+            float before=target.currentHealth;
+            if(before<=0f || float.IsNaN(before))return false;
+            if(hp>=before-.0001f)
+            {
+                try{target.Kill();return true;}
+                catch(Exception e)
+                {
+                    Debug.LogWarning("[SHRINE Domain] Kill failed: "+e.Message);
+                    return TrySetHealth(target,0f);
+                }
+            }
+            return TrySetHealth(target,before-hp);
+        }
+
+        private static void Stagger(Creature target)
+        {
+            if(!target || target.isKilled || target.brain==null || target.brain.instance==null)return;
+            try
+            {
+                BrainModuleHitReaction reaction=target.brain.instance.GetModule<BrainModuleHitReaction>(false);
+                if(reaction!=null)reaction.SetStagger(.30f);
+            }
+            catch(Exception e){Debug.LogWarning("[SHRINE COMBAT] Weak stagger: "+e.Message);}
+        }
+
+        // Nominal damage is never handed to a fabricated fatal sword collision.
+        // Native wound painting and exact HP damage are separate authorities.
+        // `attack` selects the BOOK damage mode (Shrine > Regular / Skin Deep Only / One Shot).
+        internal static bool Hit(CleaveHitInfo hit,float nominal,bool weak,bool deep,bool showSlash=false,
+            ShrineAttack attack=ShrineAttack.None)
+        {
+            if(!hit.Valid || !hit.creature || hit.creature.isPlayer ||
+               nominal<=0f || !hit.creature.gameObject.activeInHierarchy)return false;
+            Creature target=hit.creature;
+            int mode=ShrineAttackSettings.Mode(attack);
+            if(target.isKilled)
+            {
+                // Corpses get the same black native cut a living enemy gets (also when the
+                // Dismantle slashes are invisible in flight), then the mesh recut.
+                try { CleaveNativeSwordSlash.TrySlash(ref hit,.5f,9f,2.5f,false); }
+                catch(Exception e){Debug.LogWarning("[SHRINE COMBAT] Corpse wound: "+e.Message);}
+                // Skin Deep: the corpse is marked, never cut apart.
+                if(mode==ShrineAttackSettings.SkinDeep){if(showSlash)CleaveHitBus.Strong(hit);return true;}
+                return ShrineTechniqueCutQueue.Request(hit,false);
+            }
+            float before=target.currentHealth;
+            if(before<=0f || float.IsNaN(before))return false;
+            if(mode==ShrineAttackSettings.OneShot)
+            {
+                // Always lethal: more than everything the target has left (and its whole pool).
+                nominal=Mathf.Max(nominal,before+Mathf.Max(1f,target.maxHealth)+1f);
+            }
+            else if(mode==ShrineAttackSettings.SkinDeep)
+            {
+                // Never lethal: the target keeps at least 1 HP (or what it has, if less), so the
+                // Zandatsu slice below is never requested - the cut stays on the skin.
+                nominal=Mathf.Min(nominal,Mathf.Max(0f,before-1f));
+                if(nominal<.0001f)
+                {
+                    if(weak)Stagger(target);
+                    if(showSlash)CleaveHitBus.Strong(hit);
+                    return true;
+                }
+            }
+            bool lethal=nominal>=before-.0001f;
+            // Quest logs show an exception in onCreatureKill/IsDoneByPlayer if
+            // this synthetic sword collision is allowed to be fatal.
+            float safe=lethal?Mathf.Min(.20f,Mathf.Max(0f,before-1f)):
+                Mathf.Min(nominal,Mathf.Max(0f,before-.8f));
+            bool wound=false;
+            if(safe>=.15f)
+            {
+                try { wound=CleaveNativeSwordSlash.TrySlash(ref hit,safe,
+                    9f,2.5f,false); } // Deep native flesh reveal even for Weak (NOT dismemberment).
+                catch(Exception e){Debug.LogWarning("[SHRINE COMBAT] Native wound failed: "+e.Message);}
+            }
+            if(weak)Stagger(target);
+            // Calculate from the HP captured immediately before this one
+            // contact. No second damage event and no dependence on decal state.
+            if(!lethal)
+            {
+                float wanted=Mathf.Max(.1f,before-nominal);
+                bool corrected=target.currentHealth<=wanted+.025f || TrySetHealth(target,wanted);
+                if(!corrected)return false;
+                if(showSlash)CleaveHitBus.Strong(hit);   // Cleave shows its slash on every cut, not only the killing one
+                Debug.Log("[SHRINE COMBAT] Nonlethal "+nominal.ToString("F2")+
+                    "HP "+before.ToString("F2")+" -> "+target.currentHealth.ToString("F2")+
+                    " nativeWound="+wound);
+                return true;
+            }
+            // Zandatsu's pending mesh cut remains entitled to a living,
+            // fully-skinned Creature. Reserve the last tenth of an HP for
+            // its own corpse/kill phase instead of raising the Quest crash.
+            if(!TrySetHealth(target,Mathf.Min(before,.1f)))
+            {
+                Debug.LogWarning("[SHRINE COMBAT] Cannot reserve lethal HP for mesh cut");
+                return false;
+            }
+            // Strong emits a gigantic cinematic ribbon. Weak's existing minor
+            // ribbon is sufficient even when this individual hit is lethal.
+            if(!weak)CleaveHitBus.Strong(hit);
+            bool accepted=ShrineTechniqueCutQueue.Request(hit,true);
+            Debug.Log("[SHRINE COMBAT] Lethal "+nominal.ToString("F2")+
+                "HP on "+target.name+"; meshRequest="+accepted+
+                " (completion is asynchronous)");
+            return accepted;
+        }
+
+        internal static bool Piece(Collider collider,Vector3 point,Vector3 cutAxis,Vector3 outward,
+            ShrineAttack attack=ShrineAttack.None)
+        {
+            if(!collider)return false;
+            // Skin Deep never cuts anything apart, loose pieces included.
+            if(ShrineAttackSettings.IsSkinDeep(attack))return false;
+            Component piece=ShrineZandatsuBridge.PieceOf(collider);
+            return piece && ShrineTechniqueCutQueue.RequestPiece(piece,point,cutAxis,outward);
+        }
+    }
+
+    /// <summary>Serializes Zandatsu cut requests and retries busy corpses.
+    /// The bridge's TryCleave return means QUEUED, not completed.</summary>
+    internal sealed class ShrineTechniqueCutQueue : MonoBehaviour
+    {
+        private struct Job
+        {
+            internal CleaveHitInfo hit;
+            internal bool finish;
+            internal float expires,next;
+            internal int retries;
+        }
+        private static ShrineTechniqueCutQueue current;
+        private readonly List<Job> jobs=new List<Job>();
+        private static float nextCorpseCut, nextLoosePieceCut;
+        private const float CorpseCutSpacing=.2f;
+        private const float LoosePieceSpacing=.25f;
+        // The latest loose-piece cut that arrived too soon: done as soon as allowed, not dropped.
+        private static Component pendingPiece;private static Vector3 pendingAt,pendingAxis,pendingNormal;private static float pendingUntil;
+        private const BindingFlags All=BindingFlags.NonPublic|BindingFlags.Public|
+            BindingFlags.Instance|BindingFlags.Static;
+
+        private static ShrineTechniqueCutQueue Ensure()
+        {
+            if(current)return current;
+            GameObject root=new GameObject("SHRINE Zandatsu Cut Queue");
+            DontDestroyOnLoad(root);
+            current=root.AddComponent<ShrineTechniqueCutQueue>();
+            return current;
+        }
+        internal static bool Request(CleaveHitInfo hit,bool lethal)
+        {
+            if(!hit.Valid)return false;
+            ShrineTechniqueCutQueue queue=Ensure();
+            if(hit.creature.isKilled)
+            {
+                // Rapid hits (Karate) on a corpse used to be dropped inside the spacing window, so some
+                // slashes never cut. Now the latest one waits for its turn instead (one per corpse).
+                if(ShrineNomad.ShrineFocusTime.Now<nextCorpseCut)
+                {
+                    for(int k=0;k<queue.jobs.Count;k++)
+                        if(queue.jobs[k].hit.creature==hit.creature && !queue.jobs[k].finish)
+                        {Job w=queue.jobs[k];w.hit=hit;w.expires=ShrineNomad.ShrineFocusTime.Now+1.5f;queue.jobs[k]=w;return true;}
+                    if(queue.jobs.Count>=14)queue.jobs.RemoveAt(0);
+                    queue.jobs.Add(new Job{hit=hit,finish=false,expires=ShrineNomad.ShrineFocusTime.Now+1.5f,next=nextCorpseCut,retries=0});
+                    return true;
+                }
+                nextCorpseCut=ShrineNomad.ShrineFocusTime.Now+CorpseCutSpacing;
+            }
+            foreach(Job j in queue.jobs)
+                if(j.hit.creature==hit.creature && j.finish && lethal)return true;
+            bool queued=false;
+            try { queued=ShrineZandatsuBridge.TryCleave(hit.creature,hit.part,
+                hit.position,hit.surfaceLine,hit.outward); }
+            catch(Exception e){Debug.LogWarning("[SHRINE COMBAT] Zandatsu request: "+e.Message);}
+            if(lethal || !queued)
+            {
+                if(queue.jobs.Count>=14)queue.jobs.RemoveAt(0);
+                queue.jobs.Add(new Job {hit=hit,finish=lethal,
+                    expires=ShrineNomad.ShrineFocusTime.Now+2.8f,next=ShrineNomad.ShrineFocusTime.Now+(queued?.7f:.24f),
+                    retries=queued?1:0});
+            }
+            return queued || lethal;
+        }
+
+        internal static bool RequestPiece(Component piece,Vector3 at,
+            Vector3 surfaceAxis,Vector3 normal)
+        {
+            if(!piece || ShrineZandatsuBridge.PieceDead(piece) || !ShrineZandatsuBridge.RecutPieces)return false;
+            if(ShrineNomad.ShrineFocusTime.Now<nextLoosePieceCut || !ShrineZandatsuBridge.PieceCanBeCut(piece,.23f))
+            {
+                Ensure();
+                pendingPiece=piece;pendingAt=at;pendingAxis=surfaceAxis;pendingNormal=normal;
+                pendingUntil=ShrineNomad.ShrineFocusTime.Now+1.2f;
+                return true;
+            }
+            if(pendingPiece==piece)pendingPiece=null;
+            // One expensive loose-piece mesh rebuild at a time. The Quest
+            // logs include 100-300+ms Zandatsu jobs, not frame-time tasks.
+            nextLoosePieceCut=ShrineNomad.ShrineFocusTime.Now+LoosePieceSpacing;
+            Vector3 outward=normal.sqrMagnitude>.01f?normal.normalized:Vector3.up;
+            Vector3 line=Vector3.ProjectOnPlane(surfaceAxis,outward);
+            if(line.sqrMagnitude<.001f)return false;
+            Vector3 plane=Vector3.Cross(line.normalized,outward);
+            if(plane.sqrMagnitude<.001f)return false;
+            // Vanilla Zandatsu's CutPiece schedules the actual mesh operation.
+            return ShrineZandatsuBridge.CutPiece(piece,at,plane.normalized);
+        }
+
+        private void Update()
+        {
+            if(pendingPiece)
+            {
+                float now=ShrineNomad.ShrineFocusTime.Now;
+                if(now>pendingUntil || ShrineZandatsuBridge.PieceDead(pendingPiece))pendingPiece=null;
+                else if(now>=nextLoosePieceCut && ShrineZandatsuBridge.PieceCanBeCut(pendingPiece,.23f))
+                {
+                    Component p=pendingPiece;pendingPiece=null;
+                    try{RequestPiece(p,pendingAt,pendingAxis,pendingNormal);}catch(Exception e){Debug.LogWarning("[SHRINE COMBAT] Piece retry: "+e.Message);}
+                }
+            }
+            for(int i=jobs.Count-1;i>=0;i--)
+            {
+                Job j=jobs[i];
+                Creature npc=j.hit.creature;
+                if(!npc || !npc.gameObject.activeInHierarchy || (npc.isKilled && j.finish))
+                {jobs.RemoveAt(i);continue;}
+                if(ShrineNomad.ShrineFocusTime.Now>=j.expires)
+                {
+                    if(j.finish && !npc.isKilled)
+                    {
+                        // Do NOT silently leave an enemy immortal at .1 HP
+                        // if slicing was unavailable. A native no-collision
+                        // Kill is safer than the proven bad synthetic hit.
+                        Debug.LogWarning("[SHRINE COMBAT] Mesh did not finish for "+
+                            npc.name+"; finishing death without fake limb detachment");
+                        try{npc.Kill();}catch(Exception ex){Debug.LogWarning("[SHRINE COMBAT] Death fallback: "+ex.Message);}
+                    }
+                    jobs.RemoveAt(i);continue;
+                }
+                if(ShrineNomad.ShrineFocusTime.Now<j.next)continue;
+                if(npc.isKilled)
+                {
+                    if(ShrineNomad.ShrineFocusTime.Now<nextCorpseCut)continue;
+                    nextCorpseCut=ShrineNomad.ShrineFocusTime.Now+CorpseCutSpacing;
+                }
+                bool queued=false;
+                if(j.hit.part && j.hit.part.ragdoll &&
+                   j.hit.part.ragdoll.creature==npc)
+                    try {queued=ShrineZandatsuBridge.TryCleave(npc,j.hit.part,
+                        j.hit.position,j.hit.surfaceLine,j.hit.outward);}
+                    catch(Exception e){Debug.LogWarning("[SHRINE COMBAT] Cut retry: "+e.Message);}
+                j.retries++;
+                j.next=ShrineNomad.ShrineFocusTime.Now+(queued?.75f:.35f);
+                if(queued && !j.finish){jobs.RemoveAt(i);continue;}
+                jobs[i]=j;
+            }
+        }
+        private void OnDestroy(){if(current==this)current=null;}
+    }
+}

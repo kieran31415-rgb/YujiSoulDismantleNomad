@@ -1,0 +1,107 @@
+{
+  "$type": "ThunderRoad.EffectData, ThunderRoad",
+  "id": "DismantleDeepFleshSlash",
+  "sensitiveContent": "None",
+  "sensitiveFilterBehaviour": "Discard",
+  "version": 0,
+  "groupId": "Cleave",
+  "volumeDb": 0,
+  "modules": [
+    {
+      "$type": "ThunderRoad.EffectModuleReveal, ThunderRoad",
+      "maskTextureContainerAddress": "Bas.TextureContainer.RevealMask.FleshSlash",
+      "applyOn": "Target",
+      "typeFilter": "Default, Body, Outfit",
+      "depth": 0.68,
+      "minSize": 0.18,
+      "maxSize": 0.29,
+      "penetrationSize": 0.27,
+      "minChannelMultiplier": {
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "w": 0
+      },
+      "maxChannelMultiplier": {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "w": 1
+      },
+      "penetrationChannelMultiplier": {
+        "x": 1,
+        "y": 1,
+        "z": 1,
+        "w": 1
+      },
+      "offsetDistance": 0.1,
+      "allowItem": false,
+      "allowRagdollPart": true,
+      "revealData": [
+        {
+          "$type": "ThunderRoad.Reveal.RevealData, ThunderRoad.Reveal",
+          "blendOp": "Add",
+          "colorMask": "Blue, Red",
+          "delay": 0,
+          "overTime": 0,
+          "deltaMultiplier": 0,
+          "widthMultiplier": 1.425,
+          "heightMultiplier": 13.5,
+          "overTimeRenderTextureFormat": "ARGB32",
+          "generateMipMaps": false,
+          "swizzleAlphaRed": false,
+          "overTimeSwizzleColorMask": "Red"
+        }
+      ],
+      "step": "Start",
+      "stepCustomId": null,
+      "loopCustomStep": false,
+      "platformFilter": "Windows, Android",
+      "sensitiveContent": "Blood",
+      "sensitiveFilterBehaviour": "Discard",
+      "damagerStateFilter": "Inactive, Active",
+      "damageTypeFilter": "Slash",
+      "penetrationFilter": "None, Pressure, Hit",
+      "reparentWithBreakable": true,
+      "imbuesFilterLogic": "AnyExcept",
+      "imbuesFilter": [
+        "Fire"
+      ],
+      "colliderGroupFilterLogic": "AnyExcept",
+      "colliderGroupsFilter": [],
+      "damagersFilterLogic": "AnyExcept",
+      "damagersFilter": [],
+      "intensityCurve": {
+        "$type": "UnityEngine.AnimationCurve, UnityEngine.CoreModule",
+        "keys": [
+          {
+            "$type": "UnityEngine.Keyframe, UnityEngine.CoreModule",
+            "time": 0,
+            "value": 0,
+            "inTangent": 0,
+            "outTangent": 1,
+            "inWeight": 0,
+            "outWeight": 0,
+            "weightedMode": "None",
+            "tangentMode": 0
+          },
+          {
+            "$type": "UnityEngine.Keyframe, UnityEngine.CoreModule",
+            "time": 1,
+            "value": 1,
+            "inTangent": 1,
+            "outTangent": 0,
+            "inWeight": 0,
+            "outWeight": 0,
+            "weightedMode": "None",
+            "tangentMode": 0
+          }
+        ],
+        "length": 2,
+        "preWrapMode": "ClampForever",
+        "postWrapMode": "ClampForever"
+      }
+    }
+  ],
+  "groupPath": null
+}

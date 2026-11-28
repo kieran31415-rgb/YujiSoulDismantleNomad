@@ -1,0 +1,246 @@
+using System;
+using ThunderRoad;
+using UnityEngine;
+
+namespace ShrineNomad
+{
+    /// <summary>
+    /// Keeps The Fallen visible, while Cleave, Dismantle and Furnace are hidden and
+    /// unusable until Incarnation (each unless its "Needs The Fallen" option is off).
+    /// Also reconciles skills from older saves, applies the Combined Shrine wheel entry,
+    /// and ticks the per-frame helpers (Combined Shrine grip switch, visual effects).
+    /// Does not depend on Sukuna fingers (combat-test progression is disabled).
+    /// </summary>
+    public sealed class ShrineAbilityGate : ThunderScript
+    {
+        private static ShrineAbilityGate loadedGate;
+        internal static void SuspendForBodySwitch()
+        {
+            if(loadedGate==null)return;
+            if(loadedGate.fallenStats!=null)loadedGate.fallenStats.Reset();
+            if(loadedGate.markings!=null)loadedGate.markings.Reset();
+        }
+        private const float ReconcileInterval = 1.0f;
+        private const float IconRefreshInterval = 2.0f;
+
+        private Creature player;
+        private ShrineFallenMarkings markings;
+        private ShrineFallenStats fallenStats;
+        private string modRoot;
+        private bool? appliedIncarnation;
+        private bool appliedLocked, appliedRestore;
+        private int appliedAccess=-1;
+        private float nextReconcile;
+        private float nextIconRefresh;
+
+        public override void ScriptLoaded(ModManager.ModData modData)
+        {
+            base.ScriptLoaded(modData);
+            loadedGate=this;
+            // Says in the log exactly which build is running, so a report can be matched to a release.
+            try{Debug.Log("[SHRINE] SHRINE Beta "+(modData!=null?modData.ModVersion:"?")+" loaded");}
+            catch(Exception){}
+            ShrineRuntime.Reset();
+            ShrineDomainLockout.Reset();
+            ShrineIncarnationProgress.SetFingerCount(ShrineFingerSettings.FingerCount);
+            if (markings != null) markings.Reset();
+            if (fallenStats != null) fallenStats.Reset();
+            markings = new ShrineFallenMarkings();
+            fallenStats = new ShrineFallenStats();
+            modRoot = modData != null ? modData.fullPath : null;
+            ShrineFallenActivationSound.Preload(modRoot);
+            ShrinePermanentIncarnation.StartSession();
+            ShrineFurnaceSpell.ModRoot=modRoot;
+            player = null;
+            appliedIncarnation = null;
+            nextReconcile = 0f;
+            nextIconRefresh = 0f;
+        }
+
+        public override void ScriptUpdate()
+        {
+            base.ScriptUpdate();
+            float now = Time.unscaledTime;
+            ShrineDistantPhysicsWake.ReleaseExpired();
+            // The book option is a live static field: reapply all finger-scaled
+            // native modifiers on this update, even during Incarnation.
+            int chosen = ShrineFingerSettings.FingerCount;
+            ShrineFingerSettings.FingerCount=chosen;
+            if(chosen != ShrineIncarnationProgress.Configured)
+            {
+                ShrineIncarnationProgress.SetFingerCount(chosen);
+                Debug.Log("[SHRINE] Finger slider applied live: "+chosen+
+                    "F movement x"+ShrineIncarnationProgress.Move.ToString("F2")+
+                    " lift x"+ShrineIncarnationProgress.Lift.ToString("F0")+
+                    " jump x"+ShrineIncarnationProgress.Jump.ToString("F2"));
+            }
+            if (now >= nextIconRefresh)
+            {
+                nextIconRefresh = now + IconRefreshInterval;
+                ShrineSpellIcons.Apply(modRoot);
+            }
+
+            Creature current = Player.local == null ? null : Player.local.creature;
+            if (current != player)
+            {
+                if (fallenStats != null) fallenStats.Reset();
+                player = current;
+                ShrineRuntime.Reset(); // Incarnation never leaks between characters.
+                if (markings != null) markings.Reset();
+                appliedIncarnation = null;
+                nextReconcile = 0f;
+            }
+            ShrinePermanentIncarnation.TickSelection(modRoot);
+            if (!player) return;
+            try { ShrinePermanentIncarnation.Tick(player); }
+            catch (Exception e) { Debug.LogWarning("[SHRINE Soul] Runtime tick error: "+e.Message); }
+
+            // The one-time vessel-save is authoritative. Every level reload
+            // and every player-creature rebind must restore Fallen abilities.
+            ShrineRuntime.EnforcePermanentIncarnation();
+            bool active = ShrineRuntime.IsActive;
+            bool permanentlyIncarnated = ShrinePermanentIncarnation.HasCompleted;
+            // Never allow modifier failure to break spell-wheel or marking updates.
+            // BOOK > The Fallen's Incarnation > Stat Increase: off = The Fallen changes no stats.
+            try { if (fallenStats != null) fallenStats.SetActive(player, active && ShrineFallenSettings.StatIncrease); }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[SHRINE] Fallen stats unavailable: " + exception.Message);
+            }
+            // One cosmetic owner inside the gameplay assembly, not a second
+            // mod or reflection bridge. Failures must not block spell gating.
+            try
+            {
+                // Fallen spell in hand but not active yet: build the markings hidden now, so the toggle is instant.
+                if (markings != null && !active && player && player.mana != null &&
+                    (player.mana.casterLeft?.spellInstance is ShrineIncarnationSpell ||
+                     player.mana.casterRight?.spellInstance is ShrineIncarnationSpell))
+                    markings.Prepare(player, modRoot);
+                if (markings != null) markings.SetActive(player, modRoot, active);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[SHRINE] Cosmetic markings unavailable: " + exception.Message);
+            }
+            ShrineRestoration.Tick();
+            ShrineHandLinkRepair.Tick(player);
+            ShrineIkGuard.Tick();
+            ShrineInputGuard.Update();
+            ShrineSlowTimeWatch.Tick(player);
+            if(ShrinePermanentIncarnation.RecordCompleted)ShrinePossessionWatch.Tick(player);
+            ShrineDismantleGuardDriver.Ensure();
+            try { ShrineCombinedTechnique.Tick(player); }
+            catch (Exception e) { Debug.LogWarning("[SHRINE] Combined Shrine tick: " + e.Message); }
+            ShrineVfx.EnsureDriver();
+            bool locked = ShrineDomainLockout.Locked;
+            bool restore = active && ShrineRestorationSettings.Enabled && locked;
+            bool dismantleOn = ShrineRuntime.DismantleOn, cleaveOn = ShrineRuntime.CleaveOn,
+                 furnaceOn = ShrineRuntime.FurnaceOn, combined = ShrineAppearanceSettings.CombinedTechnique;
+            int access = (dismantleOn ? 1 : 0) | (cleaveOn ? 2 : 0) | (furnaceOn ? 4 : 0) | (combined ? 8 : 0);
+            if (appliedIncarnation == active && appliedLocked == locked && appliedRestore == restore &&
+                appliedAccess == access && now < nextReconcile) return;
+            appliedRestore = restore;
+            appliedIncarnation = active;
+            appliedLocked = locked;
+            appliedAccess = access;
+            nextReconcile = now + ReconcileInterval;
+            ShrineCombinedTechnique.ApplyWheelName(combined);
+
+            // Real five-second spell exists ONLY at 20F and before the
+            // irreversible body transfer. Never repurpose Fallen's toggle.
+            // Incarnation's finger wheel item exists only while Fallen is
+            // ACTIVE, only at 20 fingers, and only before the irreversible swap.
+            if(active && !permanentlyIncarnated &&
+               ShrineFingerSettings.IncarnationAvailable)
+                ShrineSoulTransferGrant.Ensure(player);
+            else ShrineSoulTransferGrant.Clear(player);
+
+            // Cursed Technique Restoration: opt-in, and only on the wheel while technique-burnout (the post-domain lockout) lasts.
+            if(restore)ShrineTechniqueRestorationGrant.Ensure(player);
+            else ShrineTechniqueRestorationGrant.Clear(player);
+
+            if(permanentlyIncarnated)
+            {
+                // Never clear Cleave, Dismantle, Furnace or Crystal Hunt:
+                // only remove the now-meaningless Fallen toggle from wheel.
+                RemoveSkill("ShrineIncarnation");
+                ShrinePermanentWheel.RemoveFallenToggle(player);
+            }
+            else AddSkill("ShrineIncarnation");
+            if (locked)
+            {
+                // Post-domain lockout (20s): Shrine, Furnace and Cleave leave the wheel
+                // (also when a technique was unlinked from The Fallen).
+                RemoveSkill("CleaveNomad");
+                RemoveSkill("ShrineDismantle");
+                ShrineFurnaceGrant.ClearNow(player);
+                ShrineDomainLockout.ForceUnload(player);
+            }
+            else
+            {
+                // Each technique is on the wheel while it is usable: with The Fallen on, or
+                // always when its "Needs The Fallen" option is off. Anything not usable is
+                // removed (this also clears skills left by v0.7.7 or another save system).
+                // Combined Shrine: one wheel entry (Dismantle's) holds both Dismantle and Cleave;
+                // a double grip tap switches the hand between them.
+                bool showDismantle = combined ? (dismantleOn || cleaveOn) : dismantleOn;
+                bool showCleave = !combined && cleaveOn;
+                if (showDismantle) AddSkill("ShrineDismantle"); else RemoveSkill("ShrineDismantle");
+                if (showCleave) AddSkill("CleaveNomad"); else RemoveSkill("CleaveNomad");
+                if (furnaceOn) ShrineFurnaceGrant.Ensure(player); else ShrineFurnaceGrant.Clear(player);
+            }
+        }
+
+        private void AddSkill(string id)
+        {
+            try {
+                if(!player.container)return;
+                // Reconciliation is periodic; AddSpellContent always appends.
+                // Retain one native SpellContent and remove stale/duplicate grants.
+                bool found=false;
+                foreach(var content in player.container.contents.ToArray())
+                {
+                    if(content.referenceID!=id)continue;
+                    if(content is SpellContent && !found){found=true;continue;}
+                    player.container.RemoveContent(content);
+                }
+                if(!found)player.container.AddSpellContent(id);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[SHRINE] Could not grant " + id + ": " + exception.Message);
+            }
+        }
+
+        private void RemoveSkill(string id)
+        {
+            try {
+                if(!player.container)return;
+                // Only touch the container when the entry is really there: a removal can drop
+                // the spell from a hand (Combined Shrine keeps Cleave loaded without a wheel entry).
+                bool present=false;
+                foreach(var content in player.container.contents)
+                    if(content!=null && content.referenceID==id){present=true;break;}
+                if(present)player.container.RemoveContent(id);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[SHRINE] Could not hide " + id + ": " + exception.Message);
+            }
+        }
+
+        public override void ScriptUnload()
+        {
+            if(loadedGate==this)loadedGate=null;
+            ShrineDistantPhysicsWake.ReleaseExpired(true);
+            ShrinePermanentIncarnation.StopSession();
+            ShrineRuntime.Reset();
+            if (fallenStats != null) fallenStats.Reset();
+            fallenStats = null;
+            if (markings != null) markings.Reset();
+            markings = null;
+            player = null;
+            base.ScriptUnload();
+        }
+    }
+}
