@@ -159,9 +159,11 @@ namespace CleaveNomad
                     CleaveScissorCut.Spawn(centre, direction, outward, length);
                     return;
                 }
-                // Visual Intensity: longer, bolder, longer-lasting slashes (Impact / High VFX).
-                length *= ShrineNomad.ShrineVfx.Scale(1.15f, 1.3f);
-                float lifeScale = ShrineNomad.ShrineVfx.Scale(1.2f, 1.35f);
+                // Visual Intensity (Impact and High VFX): a landed Cleave stays 2x as long and is 80% longer;
+                // a Dismantle's cut on the body stays 80% longer (its length grows only a little).
+                bool impact = ShrineNomad.ShrineVfx.IsImpact;
+                float lifeScale = !impact ? 1f : cleave ? 2f : 1.8f;
+                length *= cleave && impact ? 1.8f : ShrineNomad.ShrineVfx.Scale(1.15f, 1.3f);
 
                 Camera camera = Camera.main;
                 Vector3 view = camera

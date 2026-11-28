@@ -40,7 +40,8 @@ namespace ShrineNomad
         /// outline is false).
         /// </summary>
         internal static void Scissors(List<Vector3> v,List<Color> c,List<int> t,Vector3 pivot,Vector3 fwd,Vector3 up,
-            float size,float snip,bool flat,Vector3 eye,Color fill,Color outline,bool drawOutline,int ringSegments=6)
+            float size,float snip,bool flat,Vector3 eye,Color fill,Color outline,bool drawOutline,int ringSegments=6,
+            float stroke=0f)
         {
             if(fwd.sqrMagnitude<1e-6f || up.sqrMagnitude<1e-6f)return;
             fwd.Normalize();up.Normalize();
@@ -48,7 +49,9 @@ namespace ShrineNomad
             if(side.sqrMagnitude<1e-6f)return;
             side.Normalize();
             float open=Mathf.Lerp(.08f,.42f,Mathf.Clamp01(snip));
-            float blade=size*.075f,arm=size*.05f,ring=size*.045f;
+            // stroke > 0: fixed line widths (blade width in metres) whatever the glyph size, matching the
+            // thin scissors drawn on enemies.
+            float blade=stroke>0f?stroke:size*.075f,arm=stroke>0f?stroke*.82f:size*.05f,ring=stroke>0f?stroke*.73f:size*.045f;
             for(int pass=drawOutline?0:1;pass<2;pass++)
             {
                 bool rim=pass==0;

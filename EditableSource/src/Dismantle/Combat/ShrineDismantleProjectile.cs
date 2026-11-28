@@ -189,7 +189,7 @@ namespace ShrineNomad
             previous=start;
             origin=start;
             passedThrough=null;
-            speed=strong?32f:46f;   // R10 speeds restored
+            speed=(strong?32f:46f)*ShrineDismantleVisibility.SpeedScale;   // R10 speeds x Visuals > Dismantle Speed (default 150%)
             expiry=ShrineNomad.ShrineFocusTime.Now+LifeSeconds;
             weakLastPhysicsAt=ShrineNomad.ShrineFocusTime.Now;
             weakNextPhysicsAt=ShrineNomad.ShrineFocusTime.Now+

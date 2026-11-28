@@ -21,28 +21,43 @@ namespace ShrineNomad
         { return new[]{ new ModOptionInt("Regular",0), new ModOptionInt("Impact",1), new ModOptionInt("High VFX",2) }; }
 
         [ModOptionCategory(Category, CategoryOrder)]
+        [ModOption("Hand Shockwave",
+            "On (default): with High VFX, a shockwave ring and flash burst from your hand when a Dismantle, the hand sign or Furnace leaves it. Off: no shockwave on your hand (everything else in High VFX stays).")]
+        [ModOptionOrder(2)]
+        public static bool HandShockwave = true;
+
+        [ModOptionCategory(Category, CategoryOrder)]
+        [ModOption("Dismantle Speed",
+            "How fast every flying Dismantle travels (barrage, Karate and the hand sign), as a % of the original R32 speed. Default 150% (50% faster).")]
+        [ModOptionIntValues(50, 300, 10)] [ModOptionSlider]
+        [ModOptionOrder(3)]
+        public static int DismantleSpeed = 150;
+        /// <summary>Multiplier for every flying Dismantle's speed.</summary>
+        internal static float SpeedScale { get { return UnityEngine.Mathf.Clamp(DismantleSpeed, 50, 300) / 100f; } }
+
+        [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Show Dismantle Slashes",
             "On: show moving slashes in the air. Off: slashes move invisibly and appear on enemies only when they hit.")]
-        [ModOptionOrder(2)]
+        [ModOptionOrder(4)]
         public static bool VisibleInFlight = true;
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Dismantle Surface Cuts",
             "On (default): a Dismantle that hits a wall or the floor leaves its cut mark there. Off: no marks. (It never runs along the floor.)")]
-        [ModOptionOrder(3)]
+        [ModOptionOrder(5)]
         public static bool WallCuts = true;
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Cleave Scissor Preview",
             "Off (default). On: while Cleave's hand is on a target, a dashed cut line wraps round what it would cut and little scissors run round it. Purely visual. (Always on with Yuji Visuals.)")]
-        [ModOptionOrder(4)]
+        [ModOptionOrder(6)]
         public static bool CleaveScissorPreview = false;
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Slash Colour",
             "Every slash (domain, Cleave, Dismantle, surface cuts). Default: black core with a thin white edge. Pure Black. Pure White.",
             nameof(SlashColourValues))]
-        [ModOptionOrder(5)]
+        [ModOptionOrder(7)]
         public static int SlashColour = 0;
         public static ModOptionInt[] SlashColourValues()
         { return new[]{ new ModOptionInt("Default",0), new ModOptionInt("Pure Black",1), new ModOptionInt("Pure White",2) }; }

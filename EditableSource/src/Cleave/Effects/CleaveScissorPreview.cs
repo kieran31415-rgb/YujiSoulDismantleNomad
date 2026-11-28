@@ -190,9 +190,9 @@ namespace CleaveNomad
     /// </summary>
     internal sealed class CleaveScissorCut : MonoBehaviour
     {
-        private const float Run=.24f,Life=.46f;
+        private const float BaseRun=.24f,BaseLife=.46f;
         private Vector3 centre,along,outward;
-        private float length,born;
+        private float length,born,Run=BaseRun,Life=BaseLife;
         private Mesh mesh;private static Material mat;
         private readonly List<Vector3> v=new List<Vector3>(512);
         private readonly List<Color> c=new List<Color>(512);
@@ -205,7 +205,10 @@ namespace CleaveNomad
             GameObject go=new GameObject("SHRINE Yuji scissor cut");
             CleaveScissorCut cut=go.AddComponent<CleaveScissorCut>();
             cut.centre=centre;cut.along=along.normalized;cut.outward=outward.normalized;
-            cut.length=length*ShrineNomad.ShrineVfx.Scale(1.1f,1.25f);
+            // Impact / High VFX: like the regular Cleave flash, 80% longer and twice as long-lasting.
+            bool impact=ShrineNomad.ShrineVfx.IsImpact;
+            cut.length=length*(impact?1.8f:1f);
+            cut.Run=BaseRun*(impact?2f:1f);cut.Life=BaseLife*(impact?2f:1f);
             cut.born=ShrineNomad.ShrineFocusTime.Now;
             live++;
         }

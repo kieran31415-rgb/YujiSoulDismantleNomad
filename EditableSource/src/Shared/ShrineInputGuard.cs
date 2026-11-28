@@ -17,6 +17,7 @@ namespace ShrineNomad
     {
         private static readonly object TkKey=new object();
         private static readonly bool[] latched=new bool[2];
+        private static readonly bool[] claw=new bool[2];
         private static readonly bool[] tkOff=new bool[2];
         private static readonly SpellTelekinesis[] tkSeen=new SpellTelekinesis[2];
         private static int frame=-1;
@@ -62,6 +63,9 @@ namespace ShrineNomad
             frame=Time.frameCount;
             Creature me=Player.local?Player.local.creature:null;
             if(!me)return;
+            // Claw sign held (Dismantle, palm up): that hand's wheel button fires a volley instead of opening
+            // the wheel. Both hands first, so a wheel it closes never locks the other hand either.
+            for(int i=0;i<2;i++)claw[i]=ShrineClawVolley.Intercept(i==0?me.handLeft:me.handRight,i);
             for(int i=0;i<2;i++)
             {
                 RagdollHand hand=i==0?me.handLeft:me.handRight;
@@ -74,7 +78,8 @@ namespace ShrineNomad
                     {use=hand.playerHand.controlHand.useAxis;grip=hand.playerHand.controlHand.gripAxis;}
                 }
                 catch(Exception){}
-                if(MenuOpen(side)){latched[i]=true;}
+                if(claw[0]||claw[1]){}
+                else if(MenuOpen(side)){latched[i]=true;}
                 else if(latched[i] && use<.15f && grip<.25f)latched[i]=false;
                 Telekinesis(hand,i);
             }

@@ -20,12 +20,13 @@ namespace ShrineNomad
         private bool sealPose;
         private bool twoFingerSign;
         private float pinchBlend;
+        private bool clawSign;
         private int lastFrame = -1;
 
         /// <summary>pinch 0..1: the Karate hand sign (thumb and index pinched together, the other fingers
         /// loose), blended in from the open palm as it forms.</summary>
         internal void Request(RagdollHand target, bool active, bool heavy, bool domainSeal=false, bool twoFingers=false,
-            float pinch=0f)
+            float pinch=0f, bool claw=false)
         {
             if (hand != target) { Release(); hand = target; }
             requested = active;
@@ -33,6 +34,7 @@ namespace ShrineNomad
             sealPose = domainSeal;
             twoFingerSign = twoFingers;
             pinchBlend = Mathf.Clamp01(pinch);
+            clawSign = claw;
             lastFrame = Time.frameCount;
             if (!requested) Release();
         }
@@ -70,6 +72,16 @@ namespace ShrineNomad
                 // The relaxed thumb is never intentionally curled in Weak.
                 // Strong: every finger extends. Weak: only ring and little curl.
                 hand.poser.SetTargetWeight(0.95f, false);
+                if (clawSign && !sealPose)
+                {
+                    // Claw sign: every finger spread and bent at the middle like a hook, thumb out wide.
+                    hand.poser.UpdatePoseThumb(0.18f);
+                    hand.poser.UpdatePoseIndex(0.42f);
+                    hand.poser.UpdatePoseMiddle(0.48f);
+                    hand.poser.UpdatePoseRing(0.52f);
+                    hand.poser.UpdatePoseLittle(0.56f);
+                    return;
+                }
                 if (pinchBlend > 0f && !sealPose && !twoFingerSign)
                 {
                     // Karate hand sign: thumb and index pinched together, middle/ring/little loosely curled.

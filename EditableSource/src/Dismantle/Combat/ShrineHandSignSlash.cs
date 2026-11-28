@@ -19,20 +19,30 @@ namespace ShrineNomad
     internal sealed class ShrineHandSignSlash : MonoBehaviour
     {
         internal const float BaseDamage=2000f;
-        internal const float StartWidth=25f;
-        private const float GrowthPerMetre=.4f;
-        private const float Speed=40f,Range=120f;
+        internal const float StartWidth=25f;   // the width of a 1s sign (reference for growth and art)
+        private const float GrowthPerMetre=.4f;   // at 25m; scales with the sign's own width
+        private const float BaseSpeed=40f,Range=120f;
         private const float PlaneHalfThickness=.18f;
-        private const int ScarRays=13,MaxScars=90;
+        private const int MaxScars=120;
         private Vector3 origin,forward,cutAxis,normal,position;
-        private float travelled,damage;
+        private float travelled,damage,startWidth=StartWidth,thickness=1f,speed=BaseSpeed;
         private int scars;
         private readonly HashSet<int> struck=new HashSet<int>();
         private ShrineHandSignVisual visual;
 
-        internal static float Width(float distance){return StartWidth+GrowthPerMetre*Mathf.Max(0f,distance);}
+        private float Width(float distance)
+        {return startWidth+GrowthPerMetre*(startWidth/StartWidth)*Mathf.Max(0f,distance);}
 
-        internal static void Launch(Vector3 from,Vector3 direction,RagdollHand hand)
+        /// <summary>Launch width for how long the sign was held: 0.5s 7.5m, 1s 25m, 2.5s 100m.</summary>
+        internal static float WidthForHold(float seconds)
+        {
+            if(seconds<=1f)return Mathf.Lerp(7.5f,25f,Mathf.InverseLerp(.5f,1f,seconds));
+            return Mathf.Lerp(25f,100f,Mathf.InverseLerp(1f,2.5f,seconds));
+        }
+        /// <summary>Blade thickness factor: x1 up to 1s, rising to x1.5 at 2.5s.</summary>
+        internal static float ThicknessForHold(float seconds){return Mathf.Lerp(1f,1.5f,Mathf.InverseLerp(1f,2.5f,seconds));}
+
+        internal static void Launch(Vector3 from,Vector3 direction,RagdollHand hand,float width=StartWidth,float thickness=1f)
         {
             if(!ShrineRuntime.DismantleOn || direction.sqrMagnitude<.25f)return;
             direction.Normalize();
@@ -53,11 +63,14 @@ namespace ShrineNomad
             slash.forward=direction;slash.cutAxis=axis;
             slash.normal=Vector3.Cross(direction,axis).normalized;
             slash.damage=BaseDamage*ShrineIncarnationProgress.CtOutput;
+            slash.startWidth=Mathf.Clamp(width,1f,150f);
+            slash.thickness=Mathf.Clamp(thickness,.5f,3f);
+            slash.speed=BaseSpeed*ShrineDismantleVisibility.SpeedScale;
             slash.visual=go.AddComponent<ShrineHandSignVisual>();
             slash.visual.Configure(axis,direction);
             ShrineDismantleProjectile.LaunchSound(from,1f);
             ShrineVfx.SignLaunch(from,direction,axis,hand);
-            Debug.Log("[SHRINE] Hand sign Dismantle launched: "+StartWidth+"m wide, "+slash.damage.ToString("F0")+
+            Debug.Log("[SHRINE] Hand sign Dismantle launched: "+slash.startWidth.ToString("F1")+"m wide, "+slash.damage.ToString("F0")+
                 " damage, mode "+ShrineAttackSettings.Mode(ShrineAttack.HandSignDismantle));
         }
 
@@ -66,7 +79,7 @@ namespace ShrineNomad
             if(!ShrineRuntime.DismantleOn){Destroy(gameObject);return;}
             float dt=Mathf.Clamp(ShrineFocusTime.Delta,0f,.05f);
             if(dt<=0f)return;
-            float step=Speed*dt;
+            float step=speed*dt;
             float before=travelled;
             Vector3 from=position;
             position+=forward*step;
@@ -76,7 +89,7 @@ namespace ShrineNomad
             try{Sweep(before,travelled,width);}
             catch(Exception e){Debug.LogWarning("[SHRINE] Hand sign sweep: "+e.Message);}
             if(ShrineDismantleVisibility.WallCuts)ScarWorld(from,step,Width(before));
-            if(visual)visual.Tick(position,width,Mathf.Clamp01((Range-travelled)/18f));
+            if(visual)visual.Tick(position,width,Mathf.Clamp01((Range-travelled)/18f),thickness);
             if(travelled>=Range)Destroy(gameObject);
         }
 
@@ -148,10 +161,12 @@ namespace ShrineNomad
         private void ScarWorld(Vector3 from,float step,float width)
         {
             if(scars>=MaxScars)return;
-            float spacing=width/(ScarRays-1);
-            for(int k=0;k<ScarRays && scars<MaxScars;k++)
+            // About one probe every 2m across the slash (7 to 41 probes).
+            int rays=Mathf.Clamp(Mathf.RoundToInt(width/2f)+1,7,41);
+            float spacing=width/(rays-1);
+            for(int k=0;k<rays && scars<MaxScars;k++)
             {
-                Vector3 start=from+cutAxis*((k/(float)(ScarRays-1)-.5f)*width);
+                Vector3 start=from+cutAxis*((k/(float)(rays-1)-.5f)*width);
                 RaycastHit h;
                 if(!Physics.Raycast(start,forward,out h,step+.05f,~0,QueryTriggerInteraction.Ignore))continue;
                 if(!ShrineTerrainScars.Scarrable(h.collider))continue;
@@ -209,7 +224,7 @@ namespace ShrineNomad
             return r;
         }
 
-        internal void Tick(Vector3 position,float width,float fade)
+        internal void Tick(Vector3 position,float width,float fade,float thicknessScale)
         {
             if(!ready || !outerRenderer || !innerRenderer)return;
             // Visuals > Show Dismantle Slashes off: the slash flies unseen (its cuts still show on what it hits).
@@ -223,7 +238,7 @@ namespace ShrineNomad
             Vector3 vertical=Vector3.Cross(n,along);
             if(vertical.sqrMagnitude>.01f)transform.rotation=Quaternion.LookRotation(n,vertical.normalized);
             float thick=Mathf.Lerp(.11f,.2f,Mathf.InverseLerp(ShrineHandSignSlash.StartWidth,ShrineHandSignSlash.StartWidth+40f,width))*
-                ShrineVfx.Scale(1.25f,1.5f);
+                ShrineVfx.Scale(1.25f,1.5f)*thicknessScale;
             outerRenderer.transform.localScale=new Vector3(width,thick,1f);
             innerRenderer.transform.localScale=new Vector3(width*.992f,thick*.62f,1f);
             fade=Mathf.Clamp01(fade);

@@ -12,7 +12,7 @@ namespace ShrineNomad
     public sealed class ShrineDismantleSpell : SpellCastCharge
     {
         // Gameplay is selected by gesture. Visibility is a BOOK setting.
-        private enum CastMode { Idle, Aiming, Barrage, Karate, Spent, Blocked }
+        private enum CastMode { Idle, Aiming, Barrage, Karate, Spent, Blocked, Claw }
         private CastMode mode;
         private ShrineDismantleSelectionDriver driver;
         private ShrineDismantleHandPose pose;
@@ -32,8 +32,11 @@ namespace ShrineNomad
         private float karateBegan;
         private bool signAnchorSet, signFailed, signFormed;
         private Vector3 signAnchor;
-        private const float SignHoldSeconds = 1f;
+        // R33: the sign forms after 0.5s of stillness and keeps charging while held, up to 2.5s
+        // (0.5s = 7.5m wide, 1s = 25m, 2.5s = 100m and 50% thicker; it releases itself at 2.5s).
+        private const float SignFormSeconds = .5f, SignMaxSeconds = 2.5f;
         private const float SignStillTolerance = .07f;   // metres the hand may drift (body-relative) while forming
+        private float nextSignBuzz;
         private bool gripWasDown;
         private static bool loggedGripMissing;
         private float lastTickTime, nextLightAt, nextStrongAt;
@@ -240,6 +243,13 @@ namespace ShrineNomad
                     Vector3 palmFace=hand.PalmDir;
                     if(palmFace.sqrMagnitude<.5f)return;
                     palmFace.Normalize();
+                    // Palm facing up: the claw sign (wheel button fires 3 Weak Dismantles).
+                    if(Vector3.Dot(palmFace,Vector3.up)>.6f)
+                    {
+                        mode=CastMode.Claw;
+                        Debug.Log("[SHRINE] Claw sign: press the spell-wheel button to fire 3 Weak Dismantles");
+                        return;
+                    }
                     Collider found;
                     Vector3 contact;
                     Creature npc;
@@ -284,7 +294,8 @@ namespace ShrineNomad
             // palm pose. Weak remains trigger/palm forward; Strong aim
             // still uses its target-locked preview and damage paths.
             if(pose)pose.Request(hand,true,true,false,mode==CastMode.Aiming,
-                mode==CastMode.Karate ? SignPinch(now) : 0f);
+                mode==CastMode.Karate ? SignPinch(now) : 0f, mode==CastMode.Claw);
+            if(mode==CastMode.Claw){ShrineClawVolley.Hold(hand);return;}
             // Visibility is applied at the projectile spawn, not as a
             // separate casting mode. Both attacks retain their controls.
             if(mode==CastMode.Karate)
@@ -578,8 +589,8 @@ namespace ShrineNomad
         {
             if(signFormed)return 1f;
             if(signFailed || !ShrineAppearanceSettings.KarateHandSign)return 0f;
-            // The fingers start drawing together over the second half of the hold.
-            return Mathf.Clamp01(((now-karateBegan)/SignHoldSeconds-.5f)*2f)*.85f;
+            // The fingers draw together over the half second it takes to form.
+            return Mathf.Clamp01((now-karateBegan)/SignFormSeconds)*.85f;
         }
 
         /// <summary>Karate's first second: a still hand forms the sign; any real movement makes it an ordinary chop.</summary>
@@ -587,17 +598,30 @@ namespace ShrineNomad
         {
             if(!ShrineAppearanceSettings.KarateHandSign){signFailed=true;signFormed=false;return;}
             Vector3 sign=SignPoint(hand);
-            if(signFormed){ShrineVfx.SignArmed(sign,hand.PalmDir);return;}
+            float held=now-karateBegan;
+            if(signFormed)
+            {
+                // Still charging: the rumble climbs to 100% at 2.5s, where it releases itself.
+                if(now>=nextSignBuzz)
+                {
+                    nextSignBuzz=now+.08f;
+                    ShrineVfx.Haptic(hand,Mathf.Lerp(.2f,1f,Mathf.InverseLerp(SignFormSeconds,SignMaxSeconds,held)));
+                }
+                ShrineVfx.SignArmed(sign,hand.PalmDir);
+                if(held>=SignMaxSeconds)FireHandSign(hand,now);
+                return;
+            }
             if(signFailed)return;
             // Body-relative, so walking or turning with the hand held still still counts as still.
             Vector3 local=Quaternion.Inverse(user.transform.rotation)*(handAt-user.transform.position);
             if(!signAnchorSet){signAnchor=local;signAnchorSet=true;}
             if((local-signAnchor).magnitude>SignStillTolerance){signFailed=true;return;}
-            float progress=(now-karateBegan)/SignHoldSeconds;
+            float progress=held/SignFormSeconds;
             if(progress<1f){ShrineVfx.SignCharge(sign,hand.PalmDir,progress,hand);return;}
             signFormed=true;
+            nextSignBuzz=0f;
             ShrineVfx.SignFormed(sign,hand);
-            Debug.Log("[SHRINE] Karate hand sign formed: chop or let go of the grip to release it");
+            Debug.Log("[SHRINE] Karate hand sign formed: keep holding to grow it (max 2.5s), chop or let go to release");
         }
 
         /// <summary>Between the thumb and index tips (the pinch), else the palm.</summary>
@@ -617,6 +641,7 @@ namespace ShrineNomad
         /// <summary>Releases the hand sign: a level 25m Dismantle along the gaze (never tilted by the hand).</summary>
         private void FireHandSign(RagdollHand hand,float now)
         {
+            float held=Mathf.Clamp(now-karateBegan,SignFormSeconds,SignMaxSeconds);
             signFormed=false;signFailed=true;
             Creature user=Player.local==null?null:Player.local.creature;
             Camera eye=Camera.main;
@@ -624,11 +649,13 @@ namespace ShrineNomad
             if(travel.sqrMagnitude<.2f)return;
             travel.Normalize();
             Vector3 origin=eye?eye.transform.position:hand.playerHand.transform.position;
-            ShrineHandSignSlash.Launch(origin+travel*1.1f,travel,hand);
+            ShrineHandSignSlash.Launch(origin+travel*1.1f,travel,hand,
+                ShrineHandSignSlash.WidthForHold(held),ShrineHandSignSlash.ThicknessForHold(held));
             nextKarateAt=now+.9f;
             mode=CastMode.Spent;
             if(pose)pose.Release();
-            Debug.Log("[SHRINE] Karate hand sign released: 25m level Dismantle along "+travel.ToString("F2"));
+            Debug.Log("[SHRINE] Karate hand sign released after "+held.ToString("F2")+"s: "+
+                ShrineHandSignSlash.WidthForHold(held).ToString("F1")+"m level Dismantle along "+travel.ToString("F2"));
         }
 
         private static bool TryAcquire(Vector3 palm,Vector3 facing,

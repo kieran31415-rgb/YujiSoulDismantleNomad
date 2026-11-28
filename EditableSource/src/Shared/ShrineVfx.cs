@@ -177,8 +177,11 @@ namespace ShrineNomad
             if(tier<High || forward.sqrMagnitude<.01f)return;
             forward.Normalize();
             ShrineVfxDriver d=D;
-            d.Flash(at,heavy?.36f:.14f,heavy?.09f:.06f,new Color(1f,1f,1f,.8f));
-            d.AddRing(at,forward,.04f,heavy?1.3f:.3f,heavy?.05f:.016f,heavy?.24f:.13f,new Color(1f,1f,1f,.55f),0f);
+            if(ShrineDismantleVisibility.HandShockwave)
+            {
+                d.Flash(at,heavy?.36f:.14f,heavy?.09f:.06f,new Color(1f,1f,1f,.8f));
+                d.AddRing(at,forward,.04f,heavy?1.3f:.3f,heavy?.05f:.016f,heavy?.24f:.13f,new Color(1f,1f,1f,.55f),0f);
+            }
             int n=heavy?8:2;
             for(int i=0;i<n;i++)
             {
@@ -210,8 +213,7 @@ namespace ShrineNomad
             progress=Mathf.Clamp01(progress);
             ShrineVfxDriver d=D;
             Vector3 n=facing.sqrMagnitude>.01f?facing.normalized:ViewNormal(at,Vector3.up);
-            d.ImmediateRing(at,n,Mathf.Lerp(.24f,.05f,progress),.006f+.008f*progress,new Color(0f,0f,0f,.25f+.6f*progress));
-            d.ImmediateRing(at,n,Mathf.Lerp(.26f,.07f,progress),.003f+.003f*progress,new Color(1f,1f,1f,.2f+.5f*progress));
+            // R33: no rings round the hand while it forms; the pose and the rumble show the charge.
             if(Time.unscaledTime>=nextSignTick)
             {
                 nextSignTick=Time.unscaledTime+.12f;
@@ -229,9 +231,6 @@ namespace ShrineNomad
         {
             ShrineVfxDriver d=D;
             Vector3 n=facing.sqrMagnitude>.01f?facing.normalized:ViewNormal(at,Vector3.up);
-            float pulse=.5f+.5f*Mathf.Sin(Time.unscaledTime*9f);
-            d.ImmediateRing(at,n,.05f+.01f*pulse,.012f,new Color(0f,0f,0f,.85f));
-            d.ImmediateRing(at,n,.07f+.01f*pulse,.004f,new Color(1f,1f,1f,.55f+.3f*pulse));
             if(IsHigh && UnityEngine.Random.value<.15f)
                 d.AddStreak(at+UnityEngine.Random.onUnitSphere*.06f,UnityEngine.Random.onUnitSphere*.8f,.03f,.003f,.2f,1f,0f,Spark,0f);
         }
@@ -241,8 +240,6 @@ namespace ShrineNomad
             Haptic(hand,1f);
             ShrineVfxDriver d=D;
             Vector3 view=ViewNormal(at,Vector3.up);
-            d.AddRing(at,view,.04f,.42f,.02f,.22f,new Color(1f,1f,1f,.85f),0f);
-            d.AddRing(at,view,.05f,.55f,.03f,.3f,new Color(0f,0f,0f,.6f),.03f);
             if(IsImpact)Sound("impact-thump.wav",at,.45f);
             if(IsHigh){d.Flash(at,.3f,.08f,White);d.Sparks(at,view,Vector3.up,8,1.5f,4f,Spark);}
         }
@@ -258,9 +255,12 @@ namespace ShrineNomad
             Sound("impact-thump.wav",at,.9f);
             if(tier<High)return;
             ShrineVfxDriver d=D;
-            d.Flash(at,1.2f,.12f,new Color(1f,1f,1f,.85f));
-            d.AddRing(at,forward,.2f,4.5f,.08f,.35f,new Color(1f,1f,1f,.6f),0f);
-            d.AddRing(at,forward,.3f,6f,.12f,.45f,new Color(0f,0f,0f,.45f),.04f);
+            if(ShrineDismantleVisibility.HandShockwave)
+            {
+                d.Flash(at,1.2f,.12f,new Color(1f,1f,1f,.85f));
+                d.AddRing(at,forward,.2f,4.5f,.08f,.35f,new Color(1f,1f,1f,.6f),0f);
+                d.AddRing(at,forward,.3f,6f,.12f,.45f,new Color(0f,0f,0f,.45f),.04f);
+            }
             for(int i=0;i<16;i++)
             {
                 Vector3 side=axis*UnityEngine.Random.Range(-6f,6f);
@@ -336,10 +336,13 @@ namespace ShrineNomad
             BothHands(tier>=High?.9f:.75f);
             if(tier<High)return;
             ShrineVfxDriver d=D;
-            d.Flash(at,.55f,.1f,new Color(1f,.6f,.2f,.85f));
             if(forward.sqrMagnitude<.01f)return;
             forward.Normalize();
-            d.AddRing(at,forward,.05f,.9f,.04f,.22f,new Color(1f,.55f,.15f,.6f),0f);
+            if(ShrineDismantleVisibility.HandShockwave)
+            {
+                d.Flash(at,.55f,.1f,new Color(1f,.6f,.2f,.85f));
+                d.AddRing(at,forward,.05f,.9f,.04f,.22f,new Color(1f,.55f,.15f,.6f),0f);
+            }
             for(int i=0;i<8;i++)
                 d.AddStreak(at,(-forward+UnityEngine.Random.insideUnitSphere*.6f)*UnityEngine.Random.Range(2f,4f),
                     .06f,.006f,.4f,1.5f,-1f,Ember,0f);
