@@ -16,6 +16,10 @@ namespace ShrineNomad {
   [ModOption("Enable Incarnation Ritual","Off by default. Turns on the 20-finger body-swap ritual and its permanent Fallen lock. Off: a completed incarnation stays saved but dormant, and The Fallen is toggled normally.")]
   [ModOptionOrder(8)]
   public static bool EnableIncarnation=false;
+  [ModOptionCategory(Category,CategoryOrder)]
+  [ModOption("Unlimited Incarnation","Off (default): the soul transfer works once per character. On: you can tear out and feed the finger again after a transfer, as many times as you like (needs Enable Incarnation Ritual and 20 fingers).")]
+  [ModOptionOrder(9)]
+  public static bool UnlimitedIncarnation=false;
   internal static bool PermanentLockAllowed { get { return EnableIncarnation; } }
   internal static bool IncarnationAvailable { get { return Mathf.Clamp(FingerCount,1,20)==20 && EnableIncarnation; } }
  }

@@ -282,6 +282,39 @@ namespace ShrineNomad
                     UnityEngine.Random.insideUnitSphere*1.5f,.12f,.008f,.3f,1.2f,1f,Spark,0f);
         }
 
+        // ---- Omnidirectional Dismantle ------------------------------------------------------------------
+        /// <summary>Every tier (it is the attack itself): a wave of slashes bursting out in every direction -
+        /// stacked horizontal rings, upright rings at several angles, and a burst of long ink streaks.</summary>
+        internal static void OmniWave(Vector3 at,float radius,float speed)
+        {
+            ShrineVfxDriver d=D;
+            float life=radius/Mathf.Max(1f,speed);
+            Color ink=new Color(0f,0f,0f,.85f),edge=new Color(1f,1f,1f,.6f);
+            foreach(float h in new[]{-1f,-.2f,.6f,1.6f,3f})
+            {
+                d.AddRing(at+Vector3.up*h,Vector3.up,.5f,radius,.35f,life,ink,0f);
+                d.AddRing(at+Vector3.up*h,Vector3.up,.6f,radius*1.01f,.08f,life,edge,0f);
+            }
+            for(int k=0;k<6;k++)
+            {
+                float a=k*Mathf.PI/6f+UnityEngine.Random.Range(-.2f,.2f);
+                Vector3 n=new Vector3(Mathf.Cos(a),UnityEngine.Random.Range(-.3f,.3f),Mathf.Sin(a));
+                d.AddRing(at,n,.5f,radius*.8f,.3f,life*.8f,ink,.02f*k);
+            }
+            int streaks=IsHigh?140:90;
+            for(int i=0;i<streaks;i++)
+            {
+                Vector3 dir=UnityEngine.Random.onUnitSphere;
+                dir.y*=.45f;
+                if(dir.sqrMagnitude<.01f)dir=Vector3.forward;
+                dir.Normalize();
+                d.AddStreak(at+dir*.6f,dir*speed*UnityEngine.Random.Range(.85f,1.05f),UnityEngine.Random.Range(4f,9f),
+                    UnityEngine.Random.Range(.03f,.06f),life,0f,0f,new Color(.02f,.02f,.03f,.9f),0f);
+            }
+            if(IsImpact)d.Flash(at,3f,.15f,new Color(1f,1f,1f,.8f));
+            BothHands(1f);
+        }
+
         // ---- Spiderweb -------------------------------------------------------------------------------
         /// <summary>The web completing (turning black): a ground shockwave across the whole web.</summary>
         internal static void WebFire(Vector3 centre,float radius)

@@ -19,6 +19,10 @@ namespace ShrineNomad
         private static readonly RagdollHand[] armedHand=new RagdollHand[2];
         private static readonly bool[] castWas=new bool[2];
         private static readonly float[] lastFired={-10f,-10f};
+        // While the sign is held, that hand's spell wheel is disabled through the game's own handler, so the
+        // wheel button only fires volleys and the wheel never opens (R35).
+        private static readonly object WheelKey=new object();
+        private static readonly SpellCaster[] wheelOff=new SpellCaster[2];
 
         private static int Index(Side side){return side==Side.Left?0:1;}
 
@@ -34,6 +38,18 @@ namespace ShrineNomad
             }
             armedFrame[i]=Time.frameCount;
             armedHand[i]=hand;
+            if(wheelOff[i]!=hand.caster && hand.caster!=null)
+            {
+                ReleaseWheel(i);
+                try{hand.caster.DisableSpellWheel(WheelKey);wheelOff[i]=hand.caster;}
+                catch(Exception e){Debug.LogWarning("[SHRINE] Claw sign wheel lock: "+e.GetBaseException().Message);}
+            }
+        }
+        private static void ReleaseWheel(int i)
+        {
+            if(wheelOff[i]==null)return;
+            try{wheelOff[i].AllowSpellWheel(WheelKey);}catch(Exception){}
+            wheelOff[i]=null;
         }
         internal static bool Armed(int i){return armedHand[i] && armedFrame[i]>=Time.frameCount-2;}
 
@@ -41,7 +57,7 @@ namespace ShrineNomad
         /// True when the claw owns this hand's wheel button this frame (fired and/or closed the wheel).</summary>
         internal static bool Intercept(RagdollHand hand,int i)
         {
-            if(!hand || !Armed(i) || armedHand[i]!=hand){castWas[i]=false;return false;}
+            if(!hand || !Armed(i) || armedHand[i]!=hand){castWas[i]=false;ReleaseWheel(i);return false;}
             bool cast=false;
             try{cast=hand.playerHand!=null && hand.playerHand.controlHand!=null && hand.playerHand.controlHand.castPressed;}
             catch(Exception){}

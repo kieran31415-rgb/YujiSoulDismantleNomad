@@ -61,12 +61,14 @@ namespace ShrineNomad
         internal static bool RecordCompleted { get { return current!=null && current.record!=null && current.record.complete; } }
         /// <summary>A completed incarnation only takes effect while the sandbox option is on.</summary>
         internal static bool HasCompleted { get { return RecordCompleted && ShrineFingerSettings.PermanentLockAllowed; } }
+        /// <summary>A completed incarnation blocks another one, unless Unlimited Incarnation is on.</summary>
+        private bool Locked { get { return record!=null && record.complete && !ShrineFingerSettings.UnlimitedIncarnation; } }
         // The markings draw in AFTER the black screen lifts (they used to run mostly inside the blackout).
         internal static bool Transitioning { get { return current!=null && current.transitioning; } }
         internal static bool TransferFadeActive { get { return current!=null && (current.transitioning || (current.fadeStartedAt>0f && Time.unscaledTime-current.fadeStartedAt<3f)); } }
         internal static float TransferFadeAlpha { get { return current==null?1f:current.transitioning?0f:current.fadeStartedAt<0f?1f:Mathf.Clamp01((Time.unscaledTime-current.fadeStartedAt)/3f); } }
         private float fadeStartedAt=-1f;
-        internal static bool CanExtract { get { return current!=null && !HasCompleted && ShrineRuntime.IsActive && !current.invalidRecord && ShrineFingerSettings.IncarnationAvailable && !current.transitioning && current.finger==null; } }
+        internal static bool CanExtract { get { return current!=null && (!HasCompleted || ShrineFingerSettings.UnlimitedIncarnation) && ShrineRuntime.IsActive && !current.invalidRecord && ShrineFingerSettings.IncarnationAvailable && !current.transitioning && current.finger==null; } }
         internal static bool ArmExtraction(bool left)
         {
             if(!CanExtract)return false;
@@ -209,7 +211,7 @@ namespace ShrineNomad
                     }
                 }
                 if(appearanceApplied && wardrobeMonitoring)MonitorWardrobe();
-                return;
+                if(!ShrineFingerSettings.UnlimitedIncarnation)return;   // Unlimited: the finger can be torn out again
             }
             if(invalidRecord)return; // A corrupt old record must not allow reincarnation.
             if(!ShrineFingerSettings.IncarnationAvailable)return;
@@ -477,7 +479,7 @@ namespace ShrineNomad
         }
         private void SpawnCursedFinger(Vector3 at,Creature owner,RagdollHand pulling)
         {
-            if(spawning || finger || (record!=null&&record.complete))return;
+            if(spawning || finger || Locked)return;
             ItemData prefab=Catalog.GetData<ItemData>(FingerPrefab);
             if(prefab==null){Warn("Grabbable finger base prefab missing: "+FingerPrefab);retryTime=Time.unscaledTime+4f;return;}
             spawning=true;
@@ -486,7 +488,7 @@ namespace ShrineNomad
             {
                 prefab.SpawnAsync(item=>
                 {
-                    if(item==null || player!=owner || (record!=null&&record.complete))
+                    if(item==null || player!=owner || Locked)
                     {if(item)item.Despawn();spawning=false;return;}
                     try
                     {
@@ -567,7 +569,7 @@ namespace ShrineNomad
                 if(!item || !owner || player!=owner || !pulling || !pulling.playerHand ||
                    pulling.playerHand.controlHand==null ||
                    pulling.playerHand.controlHand.gripAxis<.65f || pulling.grabbedHandle ||
-                   (record!=null&&record.complete))break;
+                   Locked)break;
                 try
                 {
                     Vector3 gripPoint=pulling.palmCollider?pulling.palmCollider.bounds.center:pulling.transform.position;
@@ -837,7 +839,7 @@ namespace ShrineNomad
                 ShrineFeedVideo.Begin(ShrineFurnaceSpell.ModRoot);
                 veil=CreateBlackout();
                 yield return new WaitForSecondsRealtime(1f);
-                if(!ValidVessel(npc,p) || !p || Player.local.creature!=p || SaveKey()!=characterId || record!=null&&record.complete)
+                if(!ValidVessel(npc,p) || !p || Player.local.creature!=p || SaveKey()!=characterId || Locked)
                 {Warn("Target invalidated during blackout. No state was committed.");yield break;}
                 Identity source=CaptureIdentity(p),vessel=CaptureIdentity(npc);
                 Debug.Log("[SHRINE Soul] Swallow confirmed; player identity="+

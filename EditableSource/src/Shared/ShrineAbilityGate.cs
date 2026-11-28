@@ -150,7 +150,7 @@ namespace ShrineNomad
             // irreversible body transfer. Never repurpose Fallen's toggle.
             // Incarnation's finger wheel item exists only while Fallen is
             // ACTIVE, only at 20 fingers, and only before the irreversible swap.
-            if(active && !permanentlyIncarnated &&
+            if(active && (!permanentlyIncarnated || ShrineFingerSettings.UnlimitedIncarnation) &&
                ShrineFingerSettings.IncarnationAvailable)
                 ShrineSoulTransferGrant.Ensure(player);
             else ShrineSoulTransferGrant.Clear(player);

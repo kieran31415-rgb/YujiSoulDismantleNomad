@@ -201,6 +201,8 @@ namespace ShrineNomad
                     pose.Request(hand,true,false,true);
                 return;
             }
+            // Both hands' Grip + Trigger held on two Dismantle hands: the omnidirectional Dismantle stance.
+            if(ShrineOmniDismantle.Suppress(hand)){ResetCasting();return;}
             if (trackedHand!=hand) { ResetCasting();trackedHand=hand; }
             float now=Time.unscaledTime;
             // Karate is ALWAYS available from an empty-hand swing when

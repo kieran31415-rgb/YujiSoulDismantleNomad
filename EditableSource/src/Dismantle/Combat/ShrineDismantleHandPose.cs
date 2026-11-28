@@ -77,8 +77,8 @@ namespace ShrineNomad
                     // Held-up barrage sign (R34): broad open palm, thumb straight out, index and middle
                     // extended and splayed, ring bending slightly at the middle knuckle, pinky curving in at the tip.
                     hand.poser.UpdatePoseThumb(0f);
-                    hand.poser.UpdatePoseIndex(0.04f);
-                    hand.poser.UpdatePoseMiddle(0.06f);
+                    hand.poser.UpdatePoseIndex(0f);    // index and middle fully extended
+                    hand.poser.UpdatePoseMiddle(0f);
                     hand.poser.UpdatePoseRing(0.24f);
                     hand.poser.UpdatePoseLittle(0.34f);
                     return;
@@ -90,8 +90,8 @@ namespace ShrineNomad
                     // and slightly curved, pinky at the bottom of the fan gently curled in.
                     float k = pinchBlend;
                     hand.poser.UpdatePoseThumb(Mathf.Lerp(0.06f, 0.34f, k));
-                    hand.poser.UpdatePoseIndex(Mathf.Lerp(0f, 0.26f, k));
-                    hand.poser.UpdatePoseMiddle(Mathf.Lerp(0f, 0.1f, k));
+                    hand.poser.UpdatePoseIndex(0f);    // index and middle fully extended
+                    hand.poser.UpdatePoseMiddle(0f);
                     hand.poser.UpdatePoseRing(Mathf.Lerp(0f, 0.3f, k));
                     hand.poser.UpdatePoseLittle(Mathf.Lerp(0f, 0.46f, k));
                     return;

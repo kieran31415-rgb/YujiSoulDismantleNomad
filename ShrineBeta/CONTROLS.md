@@ -47,6 +47,13 @@ selecting on the spell wheel never casts.
 - While it is held, each press of the spell-wheel button fires 3 Weak Dismantles where you look (the wheel does not
   open). No cooldown.
 - It ends when you twist the hand palm-down or press the trigger again.
+- While the sign is held, that hand's spell wheel cannot open.
+
+**Omnidirectional Dismantle : Dismantle on BOTH hands + Grip AND Trigger held on both + hands resting at your sides, 0.6s**
+- Hold both Grips and both Triggers with the hands down by your sides (small movement is fine). The controllers rumble
+  up; after 0.6s a wave of slashes bursts out in every direction (after Yuji's Soul Dismantle on Mahito).
+- The ground out to 110m is cut into a lattice of rectangles as the wave passes, walls it reaches get rectangle grids,
+  and every creature on the map is cut apart and then diced with horizontal and downward cuts. 8s cooldown.
 
 **Combined Shrine (option: BOOK > Mods > Shrine's Appearance > Combined Shrine) : double-tap Grip**
 - Cleave and Dismantle become one wheel entry ("Shrine"). Double-tap the Grip quickly (within 0.35s, Trigger released,
@@ -120,9 +127,8 @@ selecting on the spell wheel never casts.
 - Tap again for the next shot. Tapping while it is lit puts it out.
 - Turn Simplistic Furnace off for the full ritual below.
 
-**Without Conditions (BOOK > Mods > Furnace Functionality) : Sandbox Only by default**
-- Removes the conditions below: no Cleave/Dismantle hits needed, any number of enemies on you, Binding Vow or not.
-- Sandbox Only: lifted in Sandbox, kept in the regular game. On: lifted everywhere. Off: kept everywhere.
+**Without Conditions (BOOK > Mods > Furnace Functionality) : Yes by default**
+- Yes removes the conditions below: no Cleave/Dismantle hits needed, any number of enemies on you, Binding Vow or not.
 
 **Conditions — both versions (unless Without Conditions applies):**
 - A **Cleave** and a **Dismantle** must both have landed on any enemy **within the last 30 seconds**.
@@ -176,7 +182,7 @@ selecting on the spell wheel never casts.
 
 **Feed it : put the finger in a living NPC's mouth and hold it there 0.75s**
 - Bring the finger to the mouth (within about 13cm) and hold. The screen goes black, the clip plays, and you wake up in that body.
-- This is one-way: the spell disappears afterwards.
+- This is one-way: the spell disappears afterwards (unless The Fallen's Incarnation > Unlimited Incarnation is on).
 
 ---
 
