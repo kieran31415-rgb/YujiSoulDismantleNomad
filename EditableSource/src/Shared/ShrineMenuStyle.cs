@@ -21,7 +21,8 @@ namespace ShrineNomad
     {
         private static readonly Color Blood=new Color(.72f,.02f,.02f,1f);
         private static readonly Color Header=new Color(.95f,.06f,.04f,1f);
-        private const string BackgroundName="SHRINE_MenuBackground",CircleName="SHRINE_MenuDomain";
+        private const string BackgroundName="SHRINE_MenuBackground",CircleName="SHRINE_MenuDomain",ClipName="SHRINE_MenuDomainClip";
+        private static RectTransform clipFrame;
         private const float Wait=1f,CircleEnd=1.8f,ArtEnd=2.9f,TextStart=2.6f,TextSlide=.55f,TextStagger=.035f;
 
         private sealed class Label { internal Component text; internal object font; internal Color color; internal Vector4 margin; internal bool header; internal int order; }
@@ -99,7 +100,21 @@ namespace ShrineNomad
             if(!LoadArt())return false;
             Transform area=menu.contentArea.transform;
             bgRect=Layer(area,BackgroundName,background,true);
-            circleRect=Layer(area,CircleName,circle,false);
+            // The circle lives in a clip frame the size of the page (RectMask2D), so the domain never spills past
+            // the options panel (R38 test 4).
+            Transform clip=area.Find(ClipName);
+            if(!clip)
+            {
+                var go=new GameObject(ClipName,typeof(RectTransform));go.layer=area.gameObject.layer;
+                clip=go.transform;clip.SetParent(area,false);
+                Type mask=Type.GetType("UnityEngine.UI.RectMask2D, UnityEngine.UI");
+                if(mask!=null)go.AddComponent(mask);else Debug.LogWarning("[SHRINE Menu] RectMask2D not found: the circle is not clipped");
+            }
+            var clipRect=(RectTransform)clip;
+            clipRect.anchorMin=Vector2.zero;clipRect.anchorMax=Vector2.one;clipRect.offsetMin=Vector2.zero;clipRect.offsetMax=Vector2.zero;
+            clip.gameObject.SetActive(true);
+            circleRect=Layer(clip,CircleName,circle,false);
+            clipFrame=clipRect;
             bgRaw=bgRect.GetComponent(rawImageType);circleRaw=circleRect.GetComponent(rawImageType);
             LoadFont(area);
             return true;
@@ -145,7 +160,7 @@ namespace ShrineNomad
             if(circleRect.gameObject.activeSelf!=circleOn)circleRect.gameObject.SetActive(circleOn);
             if(circleOn)
             {
-                circleRect.SetAsLastSibling();
+                if(clipFrame)clipFrame.SetAsLastSibling();
                 float e=grow*grow*(3f-2f*grow);
                 circleRect.sizeDelta=Vector2.one*Mathf.Max(1f,diag*e);
                 pRawColor.SetValue(circleRaw,new Color(0f,0f,0f,1f-fade*fade),null);

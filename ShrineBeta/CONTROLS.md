@@ -168,6 +168,7 @@ selecting on the spell wheel never casts.
 - A mouth opens on your belly: your own skin forms its lips, with the Sukuna model's teeth, tongue and mouth inside, and the
   face growth with its two eyes covers the right of your face; both are fitted to your body's own shape.
 - Arm and wrist markings become single, thicker bands; the forehead and stomach marks go.
+- You stand seven feet tall (BOOK > Incarnation > True Form Height, on by default); your own height comes back after.
 - Turning The Fallen off (or dropping below 20 fingers) folds the lower arms back in and removes it all.
 
 **Hyperfocus (the game's own slow-motion spell) : as normal**
@@ -207,7 +208,7 @@ rises out of it, and the options slide up in blood red in the Jujutsu Kaisen fon
 
 - **The Fallen** — Stat Increase, Mark Visibility, Shrine Without The Fallen (Dismantle, Cleave and Furnace usable
   without The Fallen), Binding Vow: Furnace Trade Off.
-- **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form.
+- **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form, True Form Height.
 - **Shrine Appearance** — Yuji's Shrine, Combined Shrine.
 - **Visuals** — Visual Style (Simple / Impact / High VFX), Visible Dismantles, Dismantle Surface Cuts, Big Cleave
   Effect, Slash Colour, Hand Shockwave.

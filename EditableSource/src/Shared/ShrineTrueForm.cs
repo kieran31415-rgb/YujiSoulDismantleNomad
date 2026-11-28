@@ -339,6 +339,8 @@ namespace ShrineNomad
             return (torso.localToWorldMatrix*r.sharedMesh.bindposes[t]).inverse.MultiplyPoint3x4(bone.position);
         }
 
+        private static float Ellipse(float x,float y,float a,float b){return (x/a)*(x/a)+(y/b)*(y/b);}
+
         internal static int Index(SkinnedMeshRenderer r,Transform bone)
         {
             Transform[] b=r.bones;if(b==null)return -1;
@@ -432,8 +434,12 @@ namespace ShrineNomad
                 int o=i*8;float x=data[o],y=data[o+1],h=data[o+2];
                 // The model's mouth runs 20cm deep (the tongue came out of the player's back, R38 test 3): keep it
                 // shallow, and draw the deep back teeth in toward the middle so they stay inside the body.
-                if(name.StartsWith("stomach") && h<0f){x*=1f-.3f*Mathf.Clamp01(-h/.06f);h=Mathf.Max(h*.4f,-.055f);}
-                pos[i]=f.Rest(x,y,h+grid.Depth(x,y));
+                if(name.StartsWith("stomach") && h<0f)h*=.5f;
+                // Teeth and tongue are rigid (one depth for the whole set: conforming each vertex bent them, R38
+                // test 4), and a touch smaller so the back teeth stay inside the curve of the belly.
+                bool rigid=name=="stomach_teeth" || name=="stomach_tongue";
+                if(rigid){x*=.88f;y=MouthHeight+(y-MouthHeight)*.88f;h*=.88f;}
+                pos[i]=f.Rest(x,y,h+(rigid?grid.Depth(0f,MouthHeight):grid.Depth(x,y)));
                 nrm[i]=(f.right*data[o+3]+f.up*data[o+4]+f.forward*data[o+5]).normalized;
                 uv[i]=new Vector2(data[o+6],data[o+7]);
                 int v=grid.Vertex(x,y);
@@ -449,7 +455,9 @@ namespace ShrineNomad
             {
                 var inside=new List<int>(tris.Length);
                 for(int t=0;t+2<tris.Length;t+=3)
-                    if(data[tris[t]*8+2]<-.002f && data[tris[t+1]*8+2]<-.002f && data[tris[t+2]*8+2]<-.002f)
+                    if(data[tris[t]*8+2]<-.002f && data[tris[t+1]*8+2]<-.002f && data[tris[t+2]*8+2]<-.002f &&
+                       Ellipse((data[tris[t]*8]+data[tris[t+1]*8]+data[tris[t+2]*8])/3f,
+                               (data[tris[t]*8+1]+data[tris[t+1]*8+1]+data[tris[t+2]*8+1])/3f-MouthHeight,.13f,.06f)<1f)
                     {inside.Add(tris[t]);inside.Add(tris[t+1]);inside.Add(tris[t+2]);}
                 tris=inside.ToArray();
             }
@@ -725,7 +733,7 @@ namespace ShrineNomad
             // Sculpt the lips out of the body's own skin: it rolls inward at the opening, rises in a soft lip ridge
             // just outside it, and settles back into the belly by LipBand radii (no foreign skin, no visible edge).
             Vector3 inward=toReference.inverse.MultiplyVector(f.forward*f.k);   // one model metre forward, in this mesh
-            var sculpted=new List<int>();
+            var sculpted=new List<int>();var moved=new Dictionary<int,float>();
             for(int i=0;i<h.pos.Count;i++)
             {
                 Vector3 m=h.model[i];
@@ -736,7 +744,7 @@ namespace ShrineNomad
                 float roll=-.013f*(1f-Mathf.SmoothStep(0f,.38f,t));
                 float ridge=.0042f*Mathf.Exp(-((t-.22f)/.14f)*((t-.22f)/.14f));
                 h.pos[i]+=inward*(roll+ridge);
-                sculpted.Add(i);
+                sculpted.Add(i);moved[i]=roll+ridge;
             }
             var holed=new Mesh{name=mesh.name+" (SHRINE stomach mouth)"};
             if(h.pos.Count>65535)holed.indexFormat=IndexFormat.UInt32;
@@ -757,7 +765,13 @@ namespace ShrineNomad
             {
                 var probe=UnityEngine.Object.Instantiate(holed);probe.RecalculateNormals();
                 var fresh=new List<Vector3>();probe.GetNormals(fresh);UnityEngine.Object.Destroy(probe);
-                foreach(int i in sculpted)h.nrm[i]=fresh[i];
+                // Blend toward the fresh normal only as far as the skin actually moved, so the sculpt fades into
+                // the body's own shading with no visible ring (R38 test 4: "weird skin difference").
+                foreach(int i in sculpted)
+                {
+                    float w=Mathf.Clamp01(Mathf.Abs(moved[i])/.004f);
+                    h.nrm[i]=Vector3.Slerp(h.nrm[i],fresh[i],w*w*(3f-2f*w)).normalized;
+                }
                 holed.SetNormals(h.nrm);
             }
             owned.Add(holed);

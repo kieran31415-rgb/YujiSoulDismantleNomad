@@ -61,6 +61,11 @@ namespace ShrineNomad {
   [ModOptionOrder(3)]
   public static bool TrueForm=false;
 
+  [ModOptionCategory(ShrineFingerSettings.IncarnationCategory,ShrineFingerSettings.IncarnationOrder)]
+  [ModOption("True Form Height","On (default): Sukuna's True Form makes you seven feet tall (2.13 m) while it lasts. Off: your normal height.")]
+  [ModOptionOrder(4)]
+  public static bool TrueFormHeight=true;
+
 
  }
 }
