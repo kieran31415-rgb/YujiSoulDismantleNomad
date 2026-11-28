@@ -730,9 +730,9 @@ namespace ShrineNomad
             {
                 Vector3 m=h.model[i];
                 if(m.z<belly.Depth(m.x,m.y)-.06f)continue;
-                float r=Mathf.Sqrt(ell(m));
-                if(r>=LipBand)continue;
-                float t=Mathf.Clamp01((r-1f)/(LipBand-1f));
+                float rr=Mathf.Sqrt(ell(m));
+                if(rr>=LipBand)continue;
+                float t=Mathf.Clamp01((rr-1f)/(LipBand-1f));
                 float roll=-.013f*(1f-Mathf.SmoothStep(0f,.38f,t));
                 float ridge=.0042f*Mathf.Exp(-((t-.22f)/.14f)*((t-.22f)/.14f));
                 h.pos[i]+=inward*(roll+ridge);
