@@ -170,7 +170,9 @@ selecting on the spell wheel never casts.
   (skin, sleeves and gloves included).
 - The real 3D stomach mouth from the Sukuna model opens on your belly (lips, mouth, teeth, tongue), and the
   face growth with its two eyes covers the right of your face; both are fitted to your body's own shape.
-- Arm and wrist markings become single, thicker bands; the forehead mark goes.
+- Arm and wrist markings become single, thicker bands; the forehead and stomach marks go.
+- An extra eye (your own in-game eye, smaller and tilted) sits under your left eye whenever True Form is on with
+  20 fingers: its lids stay shut while The Fallen is off and open when you turn it on.
 - Turning The Fallen off (or dropping below 20 fingers) folds the lower arms back in and removes it all.
 
 **Hyperfocus (the game's own slow-motion spell) : as normal**

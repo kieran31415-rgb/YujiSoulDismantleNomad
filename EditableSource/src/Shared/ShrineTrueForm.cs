@@ -287,7 +287,7 @@ namespace ShrineNomad
             SyncBones();
         }
 
-        private static Transform PartBone(Creature c,RagdollPart.Type type)
+        internal static Transform PartBone(Creature c,RagdollPart.Type type)
         {
             Transform top=null;
             foreach(RagdollPart p in c.ragdoll.parts)
@@ -298,7 +298,7 @@ namespace ShrineNomad
             return top;
         }
 
-        private static int Index(SkinnedMeshRenderer r,Transform bone)
+        internal static int Index(SkinnedMeshRenderer r,Transform bone)
         {
             Transform[] b=r.bones;if(b==null)return -1;
             for(int i=0;i<b.Length;i++)if(b[i]==bone)return i;

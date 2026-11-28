@@ -121,8 +121,11 @@ Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `Y
   carried) is cut in every renderer through the torso bone (new mesh swapped in,
   `ShrineTrueForm.Unwrap` keeps the markings from reading it as a wardrobe change). Markings swap to
   `arms_single_thick_trueform.png` / `face_no_forehead_trueform.png` / `front_no_stomach_trueform.png`.
-  Lip patch texture skin is normalised to grey 0.55; runtime tint = body skin median / 0.55. The left extra
-  eye is raised 4mm proud of the skin (no eyelid patch). Extraction scripts are not in the repo; the
+  Lip patch texture skin is normalised to grey 0.55; runtime tint = body skin median / 0.55. The left extra eye
+  is `Shared/ShrineExtraEye.cs`: the player's own left CreatureEye geometry (skinned tris >=35% on eye-part bones,
+  other bones remapped rigidly to the offset head space; plus MeshRenderers under eye bones) copied onto bones
+  under a head-child offset (x0.72, 22deg roll, 21mm down, 7mm out, cheek lift). Shown whenever True Form + 20
+  fingers; lids slerp to `curves.TimeToQuaternion(1)` (closed) while The Fallen is off. Extraction scripts are not in the repo; the
   model was `sukuna_no_wheel_no_weapons.glb`. Untested in game: check `[SHRINE TrueForm] built:` log line.
 
 ## 5. Hand poses (poser can only CURL fingers 0..1, not spread them)
