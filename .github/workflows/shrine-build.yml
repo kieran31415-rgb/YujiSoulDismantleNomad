@@ -4,7 +4,7 @@ on:
     branches: [shrine-r33-build]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,7 +17,7 @@ jobs:
         working-directory: EditableSource
         run: |
           dotnet restore Shrine.csproj
-          dotnet build Shrine.csproj -c Release --no-restore -warnaserror- 2>&1 | tee build.log
+          dotnet build Shrine.csproj -c Release --no-restore 2>&1 | tee build.log
           test ${PIPESTATUS[0]} -eq 0
           cp bin/Release/net472/ShrineNomad.dll ../ShrineBeta/ShrineNomad.dll
       - name: Refresh checksums
@@ -32,15 +32,13 @@ jobs:
                   sums[os.path.relpath(p, root).replace(os.sep, '/')] = hashlib.sha256(open(p, 'rb').read()).hexdigest()
           json.dump(dict(sorted(sums.items())), open(os.path.join(root, 'SHA256SUMS.json'), 'w'), indent=2)
           PY
-      - name: Upload compiled mod
-        uses: actions/upload-artifact@v4
-        with:
-          name: SHRINE-Beta-R33-compiled
-          path: ShrineBeta
-          if-no-files-found: error
-      - name: Upload build log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log
-          path: EditableSource/build.log
+      - name: Commit compiled DLL back to the branch
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -f ShrineBeta/ShrineNomad.dll ShrineBeta/SHA256SUMS.json EditableSource/build.log
+          git commit -m "CI: compiled ShrineNomad.dll [skip ci]" || echo "nothing to commit"
+          git push
+      - name: Show build log on failure
+        if: failure()
+        run: cat EditableSource/build.log || true
