@@ -604,7 +604,8 @@ namespace ShrineNomad
             if(nrm==null || nrm.Length!=v.Length)return;
             BoneWeight[] bw=hm.boneWeights;
             var mx=new float[v.Length];var my=new float[v.Length];var mf=new float[v.Length];var ok=new bool[v.Length];
-            var capOk=new bool[v.Length];
+            float k=f.k;
+            var shell=new Vector3[v.Length];var dh=new float[v.Length];
             for(int i=0;i<v.Length;i++)
             {
                 f.Model(v[i],out mx[i],out my[i],out mf[i]);
@@ -612,52 +613,60 @@ namespace ShrineNomad
                 float hairline=Mathf.Lerp(.075f,-.055f,t);   // 7.5cm above the eyes at the front, 5.5cm below at the back
                 bool ear=Mathf.Abs(mx[i])>.055f && my[i]<.03f && mf[i]>-.11f;
                 ok[i]=my[i]>hairline-.004f && Vector3.Dot(nrm[i].normalized,f.up)>-.3f && !ear;
-                capOk[i]=ok[i] && my[i]>hairline+.016f;
+                // The hair's body: a shell over the scalp, thin at the hairline and the sides, ~2cm thick on top.
+                float d=Mathf.SmoothStep(0f,1f,Mathf.Clamp01((my[i]-hairline)/.06f));dh[i]=d;
+                float sidef=Mathf.Clamp01((Mathf.Abs(mx[i])-.045f)/.03f)*Mathf.Clamp01((.11f-my[i])/.05f);
+                shell[i]=v[i]+nrm[i].normalized*((.003f+.020f*d*(1f-.7f*sidef))*k);
             }
             var scalp=new List<int>();for(int i=0;i<v.Length;i++)if(ok[i])scalp.Add(i);
             if(scalp.Count<8)return;
             var pos=new List<Vector3>();var uv=new List<Vector2>();var w=new List<BoneWeight>();var tris=new List<int>();
-            var rng=new System.Random(5);
-            float k=f.k,cell=.024f*k;var taken=new HashSet<long>();
+            var rng=new System.Random(7);
+            float cell=.030f*k;var taken=new HashSet<long>();
             Vector3 up=f.up,fwd=f.forward,right=Vector3.Cross(up,fwd);
-            const int Steps=7,Sec=6;
-            var path=new Vector3[Steps];var pn=new Vector3[Steps];
+            const int Steps=10,Sec=8;
+            var path=new Vector3[Steps];
             foreach(int i in scalp)
             {
-                long key=((long)Mathf.FloorToInt(v[i].x/cell)*73856093L)^((long)Mathf.FloorToInt(v[i].y/cell)*19349663L)^((long)Mathf.FloorToInt(v[i].z/cell)*83492791L);
+                Vector3 kp=shell[i]+new Vector3(.37f,.61f,.19f)*cell;
+                long key=((long)Mathf.FloorToInt(kp.x/cell)*73856093L)^((long)Mathf.FloorToInt(kp.y/cell)*19349663L)^((long)Mathf.FloorToInt(kp.z/cell)*83492791L);
                 if(!taken.Add(key))continue;
-                if(Mathf.Abs(mx[i])>.06f && my[i]<.035f && mf[i]>-.07f)continue;   // keep the temples above the ears clear
-                float r0=(float)rng.NextDouble(),r1=(float)rng.NextDouble(),r2=(float)rng.NextDouble(),r3=(float)rng.NextDouble();
-                float front=Mathf.Clamp01((mf[i]+.01f)/.07f),side=Mathf.Clamp01((Mathf.Abs(mx[i])-.045f)/.04f);
+                if(Mathf.Abs(mx[i])>.05f && my[i]<.05f)continue;   // nothing sprouts above the ears
+                float r0=(float)rng.NextDouble(),r1=(float)rng.NextDouble(),r2=(float)rng.NextDouble(),r3=(float)rng.NextDouble(),r4=(float)rng.NextDouble();
+                float front=Mathf.Clamp01(mf[i]/.07f),side=Mathf.Clamp01((Mathf.Abs(mx[i])-.045f)/.04f);
                 float back=Mathf.Clamp01((-mf[i]-.04f)/.06f),top=Mathf.Clamp01((my[i]-.08f)/.06f);
-                // Up and back on top and at the fringe, back along the sides, down at the back: Sukuna's swept-up cut.
-                Vector3 sweep=up*(1.8f*front+.7f*top)-fwd*(.75f-.35f*front+.3f*side)-up*(1.1f*back)
-                             +right*Mathf.Sign(mx[i])*.35f*side+right*((r0-.5f)*.4f);
-                float L=(.055f+.02f*r1)*(1f-.45f*side)*(1f-.3f*back)*(1f+.2f*front)*k;
-                float lift=(.55f*front+.30f*top+.05f)*(1f-back*.7f)*(1f-.75f*side)*(.85f+.3f*r2);
-                float W=(.038f+.012f*r3)*k,TH=.011f*k;
-                Vector3 q=v[i];BoneWeight bone=bw[i];
+                Vector3 lat=right*Mathf.Sign(mx[i]);
+                // Each lock lies along the hair shell first, then lifts up and back into a tapered point.
+                Vector3 sweep=up*(1f+.6f*front+.8f*back)-fwd*(.6f-.4f*front+.3f*side-.2f*back)+lat*(.1f*side)+right*((r0-.5f)*.3f);
+                Vector3 d1=(up*(1.6f+1f*front+.3f*top)-fwd*(.75f-.35f*front+.2f*side)+lat*(.25f*side)+right*((r1-.5f)*.45f)).normalized;
+                float L=(.10f+.04f*r2)*(1f+.45f*front+.2f*top)*(1f-.5f*side)*(1f-.15f*back)*k;
+                float hug=Mathf.Min(.9f,.18f+.2f*side+.3f*back-.1f*front);
+                float Wd=(.042f+.014f*r3)*k*(1f-.3f*side),TH=(.011f+.004f*r4)*k;
+                Vector3 sp,sn;Surface(shell[i],shell,nrm,scalp,out sp,out sn);
+                Vector3 q=sp-sn*(.004f*k);
                 for(int st=0;st<Steps;st++)
                 {
-                    float t=st/(float)(Steps-1);
-                    Vector3 sp,sn;Surface(q,v,nrm,scalp,out sp,out sn);
-                    float off=.002f*k+.006f*k*top+lift*L*Mathf.Pow(t,1.6f);
-                    path[st]=sp+sn*off;pn[st]=sn;
-                    Vector3 tang=(sweep-sn*Vector3.Dot(sweep,sn)).normalized;
-                    q=sp+tang*(L/(Steps-1));
+                    float t=st/(float)(Steps-1);path[st]=q;
+                    Surface(q,shell,nrm,scalp,out sp,out sn);
+                    Vector3 along=(sweep-sn*Vector3.Dot(sweep,sn)).normalized;
+                    float u=Mathf.Pow(Mathf.Clamp01((t-hug)/(1f-hug)),1.3f);
+                    q+=(along*(1f-u)+d1*u).normalized*(L/(Steps-1));
+                    Surface(q,shell,nrm,scalp,out sp,out sn);
+                    float h=Vector3.Dot(q-sp,sn),mn=(-.004f+.012f*t)*k;
+                    if(h<mn)q+=sn*(mn-h);
                 }
-                int start=pos.Count;
+                int start=pos.Count;BoneWeight bone=bw[i];
                 for(int st=0;st<Steps;st++)
                 {
                     float t=st/(float)(Steps-1);
                     Vector3 tg=(path[Mathf.Min(st+1,Steps-1)]-path[Mathf.Max(st-1,0)]).normalized;
-                    Vector3 nn=(pn[st]-tg*Vector3.Dot(pn[st],tg)).normalized;
-                    Vector3 sd=Vector3.Cross(tg,nn);
-                    float wd=W*Mathf.Pow(1f-Mathf.Pow(t,1.6f),.8f)+.004f*k,th=TH*Mathf.Pow(1f-Mathf.Pow(t,1.4f),.7f)+.0015f*k;
+                    Surface(path[st],shell,nrm,scalp,out sp,out sn);
+                    Vector3 nn=(sn-tg*Vector3.Dot(sn,tg)).normalized,sd=Vector3.Cross(tg,nn);
+                    float wd=Wd*Mathf.Min(1f,.45f+t/.18f*.55f)*Mathf.Pow(1f-t,.85f)+.0008f*k,th=TH*Mathf.Pow(1f-t,.7f)+.0006f*k;
                     for(int a2=0;a2<Sec;a2++)
                     {
-                        float ang=2f*Mathf.PI*a2/Sec;
-                        pos.Add(path[st]+sd*(Mathf.Cos(ang)*wd*.5f)+nn*(Mathf.Sin(ang)*th*.5f));
+                        float ang=2f*Mathf.PI*a2/Sec,c=Mathf.Cos(ang),si=Mathf.Sin(ang);
+                        pos.Add(path[st]+sd*(c*wd*.5f)+nn*(si*th*.5f-c*c*th*.35f));   // flattened, slightly cupped lock
                         uv.Add(new Vector2(a2/(float)Sec,t));w.Add(bone);
                     }
                 }
@@ -670,19 +679,19 @@ namespace ShrineNomad
                         tris.Add(i0+n2);tris.Add(i0+Sec+a2);tris.Add(i0+Sec+n2);
                     }
             }
-            // The hair-textured cap under the clumps (6mm proud of the scalp), kept inside the clumps' hairline.
+            // The shell itself, hair-textured with strands running up from the hairline.
             var map=new Dictionary<int,int>();
             for(int t=0;t+2<tri.Length;t+=3)
             {
-                if(!capOk[tri[t]] || !capOk[tri[t+1]] || !capOk[tri[t+2]])continue;
+                if(!ok[tri[t]] || !ok[tri[t+1]] || !ok[tri[t+2]])continue;
                 for(int c=0;c<3;c++)
                 {
                     int vi=tri[t+c],m;
                     if(!map.TryGetValue(vi,out m))
                     {
-                        m=pos.Count;map[vi]=m;
-                        pos.Add(v[vi]+nrm[vi].normalized*.006f*k);
-                        uv.Add(new Vector2(Mathf.Repeat(mx[vi]*7f,1f),.15f));w.Add(bw[vi]);
+                        m=pos.Count;map[vi]=m;pos.Add(shell[vi]);
+                        float az=Mathf.Atan2(mx[vi],mf[vi]+.02f);
+                        uv.Add(new Vector2(Mathf.Repeat(az/Mathf.PI*9f,1f),Mathf.Min(.6f,.1f+dh[vi]*.5f)));w.Add(bw[vi]);
                     }
                     tris.Add(m);
                 }
