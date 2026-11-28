@@ -126,6 +126,14 @@ Current version: **R37 (ModVersion 0.9.0.37)**. Branch: `shrine-r33-build` of `Y
   fingers; lids slerp to `curves.TimeToQuaternion(1)` (closed) while The Fallen is off. Extraction scripts are not in the repo; the
   model was `sukuna_no_wheel_no_weapons.glb`. Untested in game: check `[SHRINE TrueForm] built:` log line.
 
+- **BOOK menu (R38 layout, user-specified order):** The Fallen (0) / Incarnation (1) / Shrine Appearance (2) /
+  Visuals (3) / CE Reinforcement & Output (4) / Barrier Settings (5) / Sandbox (6: Finger Count, Furnace options, then
+  the six damage modes) / Voice Lines (7). Removed options keep their fields as fixed defaults (Movement..Jump, RCT,
+  Perception=CE Reinforcement, Dismantle Speed 150, Karate Hand Sign, Scissor Spiderweb, Restoration always on).
+  Three "Needs The Fallen" became one "Shrine Without The Fallen". `Shared/ShrineMenuStyle.cs` restyles only our
+  page via `UIModsMenu.OnModMenuOpened` + reflection (no UnityEngine.UI/TMP references): RawImage background
+  (Assets/UI/menu_background.jpg, darkened + vignette), large panels -> 20% black, all text blood red.
+
 ## 5. Hand poses (poser can only CURL fingers 0..1, not spread them)
 
 - Claw sign: thumb 0, index 0, middle 0 (index and middle fully extended), ring .24, little .34.

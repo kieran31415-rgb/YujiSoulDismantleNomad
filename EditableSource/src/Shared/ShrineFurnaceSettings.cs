@@ -13,17 +13,17 @@ namespace ShrineNomad
     /// </summary>
     public static class ShrineFurnaceSettings
     {
-        internal const string Category="Furnace Functionality";
-        internal const int CategoryOrder=4;
+        internal const string Category=ShrineAttackSettings.Category;
+        internal const int CategoryOrder=ShrineAttackSettings.CategoryOrder;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Simplistic Furnace","On (default): no gestures. Tap the trigger and the ready fire appears on that hand (tap again to put it out). Grip the fire with your other hand, pull back like a bowstring and let go to fire. Tap again for the next one. Off: the full Fuga ritual (tap, stack hands, extend, compress, draw).")]
-        [ModOptionOrder(1)]
+        [ModOptionOrder(2)]
         public static bool Simplistic=true;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Without Conditions","Yes (default): Furnace has no conditions - no Cleave and Dismantle need to land first, and it works with any number of enemies on you, Binding Vow or not. No: those conditions apply.")]
-        [ModOptionOrder(2)]
+        [ModOptionOrder(3)]
         public static bool WithoutConditions=true;
 
         /// <summary>True when Furnace's conditions are lifted.</summary>

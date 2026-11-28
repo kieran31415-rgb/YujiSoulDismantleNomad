@@ -23,35 +23,35 @@ namespace ShrineNomad
     /// </summary>
     public static class ShrineAttackSettings
     {
-        internal const string Category="Shrine";
-        internal const int CategoryOrder=1;
+        internal const string Category="Sandbox";
+        internal const int CategoryOrder=6;
         internal const int Regular=0,SkinDeep=1,OneShot=2;
         public static ModOptionInt[] ModeValues()
         { return new[]{ new ModOptionInt("Regular",Regular), new ModOptionInt("Skin Deep Only",SkinDeep), new ModOptionInt("One Shot",OneShot) }; }
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Weak Dismantle (Barrage)","Palm-forward trigger stream. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: every slash kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(1)] public static int WeakDismantle=Regular;
+        [ModOptionOrder(4)] public static int WeakDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Strong Dismantle (Flick)","Back-of-hand preview, then a flick. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(2)] public static int StrongDismantle=Regular;
+        [ModOptionOrder(5)] public static int StrongDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Grip Cut Dismantle","Preview held + grip squeeze. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(3)] public static int GripCut=Regular;
+        [ModOptionOrder(6)] public static int GripCut=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Karate Dismantle","Grip + chop. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(4)] public static int KarateDismantle=Regular;
+        [ModOptionOrder(7)] public static int KarateDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Hand Sign Dismantle","The 25m level slash from the Karate hand sign (Shrine's Appearance). Regular: 2000 damage. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices everything it crosses.",nameof(ModeValues))]
-        [ModOptionOrder(5)] public static int HandSignDismantle=Regular;
+        [ModOption("Hand Sign Dismantle","The 25m level slash from the Karate hand sign. Regular: 2000 damage. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices everything it crosses.",nameof(ModeValues))]
+        [ModOptionOrder(8)] public static int HandSignDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Cleave","Palm contact or swipe. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(6)] public static int Cleave=Regular;
+        [ModOptionOrder(9)] public static int Cleave=Regular;
 
         /// <summary>The chosen mode for an attack (Regular for anything unnamed).</summary>
         internal static int Mode(ShrineAttack attack)

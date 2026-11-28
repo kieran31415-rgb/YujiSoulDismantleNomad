@@ -53,6 +53,7 @@ namespace ShrineNomad
             fallenStats = new ShrineFallenStats();
             modRoot = modData != null ? modData.fullPath : null;
             ShrineFallenActivationSound.Preload(modRoot);
+            ShrineMenuStyle.Hook(modRoot);
             ShrinePermanentIncarnation.StartSession();
             ShrineFurnaceSpell.ModRoot=modRoot;
             player = null;
@@ -65,6 +66,7 @@ namespace ShrineNomad
         {
             base.ScriptUpdate();
             float now = Time.unscaledTime;
+            ShrineMenuStyle.Tick();
             ShrineDistantPhysicsWake.ReleaseExpired();
             // The book option is a live static field: reapply all finger-scaled
             // native modifiers on this update, even during Incarnation.
@@ -248,6 +250,7 @@ namespace ShrineNomad
         public override void ScriptUnload()
         {
             if(loadedGate==this)loadedGate=null;
+            ShrineMenuStyle.Unhook();
             ShrineDistantPhysicsWake.ReleaseExpired(true);
             ShrinePermanentIncarnation.StopSession();
             ShrineRuntime.Reset();

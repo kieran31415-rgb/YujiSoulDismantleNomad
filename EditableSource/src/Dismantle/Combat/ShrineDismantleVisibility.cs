@@ -23,34 +23,30 @@ namespace ShrineNomad
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Big Cleave Effect",
             "Off (default). On: every Cleave's slash lasts 2x longer and is drawn 2x longer and 2x thicker (stacks with Impact / High VFX).")]
-        [ModOptionOrder(2)]
+        [ModOptionOrder(4)]
         public static bool BigCleave = false;
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Hand Shockwave",
             "On (default): with High VFX, a shockwave ring and flash burst from your hand when a Dismantle, the hand sign or Furnace leaves it. Off: no shockwave on your hand (everything else in High VFX stays).")]
-        [ModOptionOrder(3)]
+        [ModOptionOrder(6)]
         public static bool HandShockwave = true;
 
-        [ModOptionCategory(Category, CategoryOrder)]
-        [ModOption("Dismantle Speed",
-            "How fast every flying Dismantle travels (barrage, Karate and the hand sign), as a % of the original R32 speed. Default 150% (50% faster).")]
-        [ModOptionIntValues(50, 300, 10)] [ModOptionSlider]
-        [ModOptionOrder(4)]
+        // Fixed at 150% since R38 (no longer a BOOK option).
         public static int DismantleSpeed = 150;
         /// <summary>Multiplier for every flying Dismantle's speed.</summary>
         internal static float SpeedScale { get { return UnityEngine.Mathf.Clamp(DismantleSpeed, 50, 300) / 100f; } }
 
         [ModOptionCategory(Category, CategoryOrder)]
-        [ModOption("Show Dismantle Slashes",
+        [ModOption("Visible Dismantles",
             "On: show moving slashes in the air. Off: slashes move invisibly and appear on enemies only when they hit.")]
-        [ModOptionOrder(5)]
+        [ModOptionOrder(2)]
         public static bool VisibleInFlight = true;
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Dismantle Surface Cuts",
             "On (default): a Dismantle that hits a wall or the floor leaves its cut mark there. Off: no marks. (It never runs along the floor.)")]
-        [ModOptionOrder(6)]
+        [ModOptionOrder(3)]
         public static bool WallCuts = true;
 
         // R34: no longer its own BOOK option - the scissor preview comes with Shrine's Appearance > Yuji Visuals.
@@ -60,7 +56,7 @@ namespace ShrineNomad
         [ModOption("Slash Colour",
             "Every slash (domain, Cleave, Dismantle, surface cuts). Default: black core with a thin white edge. Pure Black. Pure White.",
             nameof(SlashColourValues))]
-        [ModOptionOrder(7)]
+        [ModOptionOrder(5)]
         public static int SlashColour = 0;
         public static ModOptionInt[] SlashColourValues()
         { return new[]{ new ModOptionInt("Default",0), new ModOptionInt("Pure Black",1), new ModOptionInt("Pure White",2) }; }

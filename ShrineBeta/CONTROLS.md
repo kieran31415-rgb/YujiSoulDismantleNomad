@@ -31,7 +31,7 @@ selecting on the spell wheel never casts.
 - Chop the empty hand through the air: at least 0.92 m/s, 15cm of travel, roughly straight.
 - The slash flies where you LOOK, oriented along the direction you chopped. About 0.7s between chops.
 
-**Karate Hand Sign (on by default; BOOK > Mods > Shrine's Appearance > Karate Hand Sign) : Grip held + hand still, then let go**
+**Karate Hand Sign : Grip held + hand still, then let go**
 - Start a Karate Dismantle (Grip held, Trigger released) and keep that hand still (it may drift about 7cm).
   The hand forms the sign after 0.5s (pulse). Keep holding to grow it; the rumble climbs to full at 2.5s, where the
   completion effect plays and it stays at full size.
@@ -49,7 +49,7 @@ selecting on the spell wheel never casts.
 - It ends when you twist the hand palm-down or press the trigger again.
 - While the sign is held, that hand's spell wheel cannot open.
 
-**Combined Shrine (option: BOOK > Mods > Shrine's Appearance > Combined Shrine) : double-tap Grip**
+**Combined Shrine (option: BOOK > Mods > Shrine Appearance > Combined Shrine) : double-tap Grip**
 - Cleave and Dismantle become one wheel entry ("Shrine"). Double-tap the Grip quickly (within 0.35s, Trigger released,
   nothing held) to switch that hand between Dismantle and Cleave. A ring flashes on the palm: black = Dismantle,
   white = Cleave. Furnace stays separate.
@@ -71,7 +71,7 @@ selecting on the spell wheel never casts.
 - The hand sign locks the regular Dismantle out while you hold it. The opening then plays by itself.
 - 20s of domain, then a 45s cooldown. A domain ending locks Shrine, Furnace and Cleave out of the wheel for 20s.
 
-**Domain shape and where the shrine lands : BOOK > Mods > Domain**
+**Domain shape and where the shrine lands : BOOK > Mods > Barrier Settings**
 - Closed / open, open radius, and Shrine Position (Auto, on top, in the mouth, behind you).
 
 **Domain Furnace (Binding Vow ON only) : both hands Furnace + both Triggers → T-pose → hands together → draw → release**
@@ -97,7 +97,7 @@ selecting on the spell wheel never casts.
 **Cleave scissor preview : comes with Yuji Visuals (Shrine's Appearance)**
 - When on, a dashed cut line and little scissors show round what the hand would cut.
 
-**Yuji Visuals (option: BOOK > Mods > Shrine's Appearance)**
+**Yuji's Shrine (option: BOOK > Mods > Shrine Appearance)**
 - Cleave is drawn with scissor symbols: the scissor preview while touching, and a landed cut is a dashed line that a
   pair of scissors snips along. Spiderweb keeps its web shape but is laid out in scissors on the floor.
 - Scissor Spiderweb (same page) gives the scissor web on its own.
@@ -115,23 +115,23 @@ selecting on the spell wheel never casts.
 
 ## FURNACE (Fuga)
 
-**Simplistic Furnace (BOOK > Mods > Furnace Functionality, ON by default) : no gestures**
+**Simplistic Furnace (BOOK > Mods > Sandbox, ON by default) : no gestures**
 - Select Furnace and tap the Trigger: the ready fire appears on that hand (when its conditions are met).
 - With your other hand, Grip the fire (within about 45cm), pull back at least 30cm like a bowstring, and let go.
 - Tap again for the next shot. Tapping while it is lit puts it out.
 - Turn Simplistic Furnace off for the full ritual below.
 
-**Without Conditions (BOOK > Mods > Furnace Functionality) : Yes by default**
+**Without Conditions (BOOK > Mods > Sandbox) : Yes by default**
 - Yes removes the conditions below: no Cleave/Dismantle hits needed, any number of enemies on you, Binding Vow or not.
 
 **Conditions — both versions (unless Without Conditions applies):**
 - A **Cleave** and a **Dismantle** must both have landed on any enemy **within the last 30 seconds**.
-- **Binding Vow ON** (BOOK > Mods > Binding Vow > Furnace Trade Off): at most **one hostile** may be on you.
+- **Binding Vow ON** (BOOK > Mods > The Fallen > Binding Vow: Furnace Trade Off): at most **one hostile** may be on you.
   A hostile is a living NPC actively targeting you **from within 30m**; anything further than 30m does not count,
   however many there are. A second hostile inside 30m blocks a new Furnace and cancels one in progress.
   In exchange, the Domain Furnace works inside the open domain.
 - **Binding Vow OFF**: the number of enemies does not matter. The Domain Furnace does not work.
-- Requires The Fallen to be active (unless BOOK > The Fallen's Incarnation > Furnace Needs The Fallen is off).
+- Requires The Fallen to be active (unless BOOK > The Fallen > Shrine Without The Fallen is on).
 
 **The full ritual (Simplistic Furnace OFF)**
 
@@ -157,11 +157,11 @@ selecting on the spell wheel never casts.
 - Markings bloom across the body, and Cleave, Dismantle and Furnace become usable.
 - While active: movement x3, lifting force x200, jump height x5, double jumps, and 20% max HP per second
   regeneration after 0.5s (all at 20 fingers and 100% CE Reinforcement).
-- Finger strength is set in BOOK > Mods > The Fallen's Incarnation > Finger Count (1–20); everything scales with it.
-- Same page: Stat Increase (off = The Fallen changes no stats), Mark Visibility (With The Fallen / Hidden / Always),
-  and Dismantle / Cleave / Furnace Needs The Fallen (off = that technique is always on the wheel).
+- Finger strength is set in BOOK > Mods > Sandbox > Finger Count (1–20); everything scales with it.
+- BOOK > Mods > The Fallen: Stat Increase (off = The Fallen changes no stats), Mark Visibility (With The Fallen /
+  Hidden / Always), and Shrine Without The Fallen (on = Dismantle, Cleave and Furnace always on the wheel).
 
-**Sukuna's True Form : BOOK > The Fallen's Incarnation > Sukuna's True Form = On, Finger Count 20, then turn The Fallen on**
+**Sukuna's True Form : BOOK > Incarnation > Sukuna's True Form = On, Finger Count 20, then turn The Fallen on**
 - A second pair of arms grows out below yours over 0.7s and copies every move of your own arms and hands
   (skin, sleeves and gloves included).
 - The real 3D stomach mouth from the Sukuna model opens on your belly (lips, mouth, teeth, tongue), and the
@@ -172,7 +172,7 @@ selecting on the spell wheel never casts.
 - Turning The Fallen off (or dropping below 20 fingers) folds the lower arms back in and removes it all.
 
 **Hyperfocus (the game's own slow-motion spell) : as normal**
-- While Incarnation is on it is stronger and leaves cleanly; strength is set in BOOK > Mods > CE Reinforcement & Output > Perception.
+- While Incarnation is on it is stronger and leaves cleanly; strength is set in BOOK > Mods > CE Reinforcement & Output > CE Reinforcement.
 
 ---
 
@@ -197,25 +197,26 @@ selecting on the spell wheel never casts.
 - Used back to back it costs you: uses 2–4 bleed your nose, and the **5th use burns you out for 5 minutes**
   (heavy nosebleed, healing 8x slower, every stat down to a third). Nothing is disabled and it reverts by itself.
 - **Three minutes without using it resets the count to zero.**
-- Can be switched off entirely in BOOK > Mods > Cursed Technique Restoration.
+- Always on.
 
 ---
 
 ## SETTINGS (BOOK > Mods > SHRINE Beta)
 
-- **The Fallen's Incarnation** — Finger Count (1–20), Stat Increase, Mark Visibility, Dismantle / Cleave / Furnace
-  Needs The Fallen, Sukuna's True Form, Enable Incarnation Ritual.
-- **Shrine** — a damage mode for every attack: Weak Dismantle (Barrage), Strong Dismantle (Flick), Grip Cut Dismantle,
-  Karate Dismantle, Hand Sign Dismantle, Cleave. Each: Regular / Skin Deep Only (wounds, never kills or cuts anything
-  off) / One Shot (every hit kills and slices).
-- **Shrine's Appearance** — Combined Shrine, Yuji Visuals, Scissor Spiderweb, Karate Hand Sign.
-- **Visuals** — Visual Style (Simple / Impact / High VFX, default High VFX), Big Cleave Effect, Hand Shockwave,
-  Dismantle Speed (default 150%), Show Dismantle Slashes, Dismantle Surface Cuts, Slash Colour.
-- **Furnace Functionality** — Simplistic Furnace (on), Without Conditions (Sandbox Only / On / Off).
-- **CE Reinforcement & Output** — CE Reinforcement master (0–100%, scales every body boost), Movement Speed, Strength,
-  Punch, Punch Knockback, Kick, Jump (each 0–100%), Double Jumps, RCT Output, Perception, CT Output,
-  Amplified Spell Output.
-- **Binding Vow** — Furnace Trade Off (see the Furnace conditions above).
+The page has its own look: the Malevolent Shrine artwork behind the options and blood-red text.
+
+- **The Fallen** — Stat Increase, Mark Visibility, Shrine Without The Fallen (Dismantle, Cleave and Furnace usable
+  without The Fallen), Binding Vow: Furnace Trade Off.
+- **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form.
+- **Shrine Appearance** — Yuji's Shrine, Combined Shrine.
+- **Visuals** — Visual Style (Simple / Impact / High VFX), Visible Dismantles, Dismantle Surface Cuts, Big Cleave
+  Effect, Slash Colour, Hand Shockwave.
+- **CE Reinforcement & Output** — CE Reinforcement (every body boost and Hyperfocus perception), Double Jumps,
+  CT Output, Amplified Spell Output.
 - **Barrier Settings** — closed/open, open radius, Shrine Position.
-- **Cursed Technique Restoration** — on/off.
+- **Sandbox** — Finger Count (1–20), Simplistic Furnace, Without Conditions, then a damage mode for every attack
+  (Weak Dismantle, Strong Dismantle, Grip Cut, Karate, Hand Sign, Cleave): Regular / Skin Deep Only / One Shot.
 - **Voice Lines** — Fuga, Domain Expansion.
+
+Fixed now (no longer options): Karate Hand Sign on, Scissor Spiderweb only with Yuji's Shrine, Dismantle Speed 150%,
+Cursed Technique Restoration always on.

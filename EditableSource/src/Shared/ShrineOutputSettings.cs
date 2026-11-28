@@ -16,7 +16,7 @@ namespace ShrineNomad
     public static class ShrineOutputSettings
     {
         internal const string Category="CE Reinforcement & Output";
-        internal const int CategoryOrder=5;
+        internal const int CategoryOrder=4;
 
         public static ModOptionInt[] Percent()
         {
@@ -27,38 +27,24 @@ namespace ShrineNomad
 
         // ---- CE Reinforcement (body boosts) ------------------------------------------------------
         [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("CE Reinforcement","Master for every body boost The Fallen gives: movement, strength, punch, knockback, kick, jump and double jumps all scale with it. 100% (default) = full finger value, 0% = no boost at all (your normal body).")]
+        [ModOption("CE Reinforcement","Every body boost The Fallen gives: movement, strength, punch, knockback, kick, jump and double jumps, and Hyperfocus perception, all scale with it. 100% (default) = full finger value, 0% = no boost at all (your normal body).")]
         [ModOptionIntValues(0,100,5)] [ModOptionSlider] [ModOptionOrder(1)]
         public static int CeReinforcement=100;
-        [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Movement Speed","% of the finger movement boost (times CE Reinforcement). 0% = normal speed.")] [ModOptionIntValues(0,100,5)] [ModOptionSlider] [ModOptionOrder(2)] public static int Movement=100;
-        [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Strength","% of the finger lifting/holding strength boost (times CE Reinforcement). 0% = normal strength.")] [ModOptionIntValues(0,100,5)] [ModOptionSlider] [ModOptionOrder(3)] public static int Strength=100;
-        [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Punch","% of the finger punch damage boost (times CE Reinforcement). 0% = normal punches.")] [ModOptionIntValues(0,100,5)] [ModOptionSlider] [ModOptionOrder(4)] public static int Punch=100;
-        [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Punch Knockback","% of the finger punch knockback boost (times CE Reinforcement). 0% = normal knockback.")] [ModOptionIntValues(0,100,5)] [ModOptionSlider] [ModOptionOrder(5)] public static int Knockback=100;
-        [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Kick","% of the finger kick boost (times CE Reinforcement). 0% = normal kicks.")] [ModOptionIntValues(0,100,5)] [ModOptionSlider] [ModOptionOrder(6)] public static int Kick=100;
-        [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Jump","% of the finger jump and double-jump height boost (times CE Reinforcement). 0% = normal jump height.")] [ModOptionIntValues(0,100,5)] [ModOptionSlider] [ModOptionOrder(7)] public static int Jump=100;
+        // Fixed at 100% since R38 (only CE Reinforcement is a BOOK option); kept so each boost has its own share.
+        public static int Movement=100, Strength=100, Punch=100, Knockback=100, Kick=100, Jump=100;
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Double Jumps","On (default): with The Fallen on you can jump again in mid-air. Off: no mid-air jumps (your ground jump keeps its boost).")]
-        [ModOptionOrder(8)] public static bool DoubleJumps=true;
+        [ModOptionOrder(2)] public static bool DoubleJumps=true;
 
         // ---- Outputs -----------------------------------------------------------------------------
-        [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("RCT Output","Regeneration speed (Reverse Cursed Technique), as a % of what your fingers allow.")] [ModOptionIntValues(10,100,5)] [ModOptionSlider]
-        [ModOptionOrder(9)] public static int RctOutput=100;
-        [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Perception","Hyperfocus strength (how far the world slows), as a % of what your fingers allow.")] [ModOptionIntValues(10,100,5)] [ModOptionSlider]
-        [ModOptionOrder(10)] public static int Perception=100;
+        // R38: RCT stays at the full finger value; Perception now follows CE Reinforcement.
+        public static int RctOutput=100, Perception=100;
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("CT Output","All Shrine technique damage (Dismantle, Cleave fixed and % damage, Furnace, the domain), as a % of what your fingers allow.")] [ModOptionIntValues(10,100,5)] [ModOptionSlider]
-        [ModOptionOrder(11)] public static int CtOutput=100;
+        [ModOptionOrder(3)] public static int CtOutput=100;
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Amplified Spell Output","Off (default): the game's own spells are unchanged. On: the Fallen amplifies them by your finger count.")]
-        [ModOptionOrder(12)] public static bool AmplifiedSpellOutput=false;
+        [ModOptionOrder(4)] public static bool AmplifiedSpellOutput=false;
 
         /// <summary>An output share (RCT, Perception, CT): never below 10%.</summary>
         internal static float P(int pct){return Mathf.Clamp(pct,10,100)/100f;}
