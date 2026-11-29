@@ -22,7 +22,7 @@ namespace ShrineNomad
         private static readonly Color Blood=new Color(.72f,.02f,.02f,1f);
         private static readonly Color Header=new Color(.95f,.06f,.04f,1f);
         private const string BackgroundName="SHRINE_MenuBackground",CircleName="SHRINE_MenuDomain",ClipName="SHRINE_MenuDomainClip";
-        private static RectTransform clipFrame;
+        private static RectTransform clipFrame,host;
         private const float Wait=1f,CircleEnd=2.4f,ArtEnd=3.5f;
 
         private sealed class Label { internal Component text; internal object font; internal Color color; internal Vector4 margin; internal bool header; internal int order; internal float changedAt=-1f; }
@@ -100,22 +100,14 @@ namespace ShrineNomad
             if(!LoadArt())return false;
             Transform area=menu.contentArea.transform;
             bgRect=Layer(area,BackgroundName,background,true);
-            // The circle lives in a clip frame the size of the page (RectMask2D), so the domain never spills past
-            // the options panel (R38 test 4).
-            Transform clip=area.Find(ClipName);
-            if(!clip)
-            {
-                var go=new GameObject(ClipName,typeof(RectTransform));go.layer=area.gameObject.layer;
-                clip=go.transform;clip.SetParent(area,false);
-                Type mask=Type.GetType("UnityEngine.UI.RectMask2D, UnityEngine.UI");
-                if(mask!=null)go.AddComponent(mask);else Debug.LogWarning("[SHRINE Menu] RectMask2D not found: the circle is not clipped");
-            }
-            IgnoreLayout(clip.gameObject);IgnoreLayout(bgRect.gameObject);
-            var clipRect=(RectTransform)clip;
-            clipRect.anchorMin=Vector2.zero;clipRect.anchorMax=Vector2.one;clipRect.offsetMin=Vector2.zero;clipRect.offsetMax=Vector2.zero;
-            clip.gameObject.SetActive(true);
-            circleRect=Layer(clip,CircleName,circle,false);
-            clipFrame=clipRect;
+            // R49: the circle lives in the page's viewport (the content's parent), behind the whole option list and
+            // stretched over the visible page; it is clipped by drawing it through its own texture coordinates (no
+            // mask: the R38 RectMask2D frame, then the layout, hid it). Pure black.
+            Transform old=area.Find(ClipName);if(old)UnityEngine.Object.Destroy(old.gameObject);
+            host=area.parent?(RectTransform)area.parent:(RectTransform)area;
+            circleRect=Layer(host,CircleName,circle,true);
+            IgnoreLayout(circleRect.gameObject);IgnoreLayout(bgRect.gameObject);
+            LogHierarchy(host);
             bgRaw=bgRect.GetComponent(rawImageType);circleRaw=circleRect.GetComponent(rawImageType);
             LoadFont(area);
             return true;
@@ -168,31 +160,31 @@ namespace ShrineNomad
             Rect r=area.rect;
             if(Time.unscaledTime>=nextScan){nextScan=Time.unscaledTime+.5f;Scan();}
 
-            // Behind everything: the domain (black circle, clipped to this page), then the shrine art, then the words.
-            if(clipFrame)
-            {
-                clipFrame.SetAsFirstSibling();if(!clipFrame.gameObject.activeSelf)clipFrame.gameObject.SetActive(true);
-                clipFrame.anchorMin=Vector2.zero;clipFrame.anchorMax=Vector2.one;clipFrame.offsetMin=Vector2.zero;clipFrame.offsetMax=Vector2.zero;
-                clipFrame.pivot=new Vector2(.5f,.5f);clipFrame.localScale=Vector3.one;
-            }
-            if(bgRect)bgRect.SetSiblingIndex(clipFrame?1:0);
+            // Behind everything: the domain (black circle over the visible page), then the shrine art, then the words.
+            RectTransform page=host?host:area;
+            Rect pr=page.rect;
+            if(circleRect.parent!=page)circleRect.SetParent(page,false);
+            circleRect.SetAsFirstSibling();
+            circleRect.anchorMin=Vector2.zero;circleRect.anchorMax=Vector2.one;circleRect.offsetMin=Vector2.zero;circleRect.offsetMax=Vector2.zero;
+            if(bgRect && bgRect.parent==area)bgRect.SetAsFirstSibling();
 
-            // 1. The domain expands from the middle to the page's corners (never past the page: RectMask2D).
-            float full=Mathf.Sqrt(r.width*r.width+r.height*r.height)*.5f+4f;
+            // 1. The domain expands from the middle of the page to its corners.
+            float full=Mathf.Sqrt(pr.width*pr.width+pr.height*pr.height)*.5f+4f;
             float grow=Mathf.Clamp01((t-Wait)/(CircleEnd-Wait));
             float radius=full*(grow*grow*(3f-2f*grow));
             if(!circleRect.gameObject.activeSelf)circleRect.gameObject.SetActive(true);
-            circleRect.sizeDelta=Vector2.one*Mathf.Max(1f,radius*2f);
-            pRawColor.SetValue(circleRaw,Color.black,null);
+            float R=Mathf.Max(1f,radius);
+            pRawUv.SetValue(circleRaw,new Rect(.5f-pr.width/(4f*R),.5f-pr.height/(4f*R),pr.width/(2f*R),pr.height/(2f*R)),null);
+            pRawColor.SetValue(circleRaw,new Color(0f,0f,0f,1f),null);
 
             // 2. Each label turns blood red, in the Jujutsu Kaisen font, as the circle's edge passes it.
-            Vector2 centre=r.center;
+            Vector2 centre=pr.center;
             foreach(Label l in ordered)
             {
                 if(!l.text)continue;
                 if(l.changedAt<0f)
                 {
-                    Vector2 at=(Vector2)area.InverseTransformPoint(l.text.transform.position)-centre;
+                    Vector2 at=(Vector2)page.InverseTransformPoint(l.text.transform.position)-centre;
                     if(at.magnitude>radius)continue;
                     l.changedAt=t;
                     if(jjkFont!=null)pFont.SetValue(l.text,jjkFont,null);
@@ -228,6 +220,7 @@ namespace ShrineNomad
             found.AddRange(open.contentArea.GetComponentsInChildren(tmpType,true));
             var toggle=typeof(UIModsMenu.ModMenu).GetField("toggle")?.GetValue(open) as Component;
             if(toggle)found.AddRange(toggle.GetComponentsInChildren(tmpType,true));
+            try{PlaceClips(found);}catch(Exception e){if(!warned){warned=true;Debug.LogWarning("[SHRINE Menu] clips: "+e.Message);}}
             bool added=false;
             foreach(Component c in found)
             {
@@ -244,6 +237,90 @@ namespace ShrineNomad
                 ordered.Sort((a,b)=>b.text.transform.position.y.CompareTo(a.text.transform.position.y));
                 for(int i=0;i<ordered.Count;i++)ordered[i].order=i;
             }
+        }
+
+        // ---- Controls page clips (R49) ------------------------------------------------------------------------
+        private static readonly Dictionary<string,Texture2D> clips=new Dictionary<string,Texture2D>();
+        private static PropertyInfo pText;
+        /// <summary>Under each Controls entry (found by its name), the clip for it, as its own row in the list.</summary>
+        private static void PlaceClips(List<Component> found)
+        {
+            if(pText==null)pText=tmpType.GetProperty("text");
+            Type layoutGroup=Type.GetType("UnityEngine.UI.LayoutGroup, UnityEngine.UI");
+            Type layoutElement=Type.GetType("UnityEngine.UI.LayoutElement, UnityEngine.UI");
+            if(pText==null || layoutGroup==null || layoutElement==null)return;
+            foreach(Component c in found)
+            {
+                if(!c)continue;
+                string label=(pText.GetValue(c,null) as string)??"";
+                foreach(string[] clip in ShrineControlsSettings.Clips)
+                {
+                    if(label.Trim()!=clip[0])continue;
+                    // The list row holding this label: the ancestor whose parent lays the rows out.
+                    Transform row=c.transform;
+                    while(row.parent && !row.parent.GetComponent(layoutGroup))row=row.parent;
+                    if(!row.parent)break;
+                    string name="SHRINE_Clip_"+clip[1];
+                    if(row.parent.Find(name))break;
+                    Texture2D tex=Clip(clip[1]);
+                    if(!tex)break;
+                    var holder=new GameObject(name,typeof(RectTransform));holder.layer=row.gameObject.layer;
+                    holder.transform.SetParent(row.parent,false);
+                    holder.transform.SetSiblingIndex(row.GetSiblingIndex()+1);
+                    Component le=holder.AddComponent(layoutElement);
+                    layoutElement.GetProperty("minHeight").SetValue(le,310f,null);
+                    layoutElement.GetProperty("preferredHeight").SetValue(le,310f,null);
+                    var pic=new GameObject("Clip",typeof(RectTransform));pic.layer=row.gameObject.layer;
+                    pic.transform.SetParent(holder.transform,false);
+                    var rt=(RectTransform)pic.transform;rt.anchorMin=rt.anchorMax=new Vector2(.5f,.5f);rt.sizeDelta=new Vector2(171f,304f);
+                    Component raw=pic.AddComponent(rawImageType);
+                    pRawTexture.SetValue(raw,tex,null);pRaycast.SetValue(raw,false,null);
+                    Debug.Log("[SHRINE Menu] clip placed under "+clip[0]);
+                    break;
+                }
+            }
+        }
+        private static Texture2D Clip(string key)
+        {
+            Texture2D t;
+            if(clips.TryGetValue(key,out t))return t;
+            t=null;
+            try
+            {
+                string path=Path.Combine(root,"Assets","UI","Controls",key+".png");
+                if(File.Exists(path))
+                {
+                    t=new Texture2D(2,2,TextureFormat.RGB24,false){name="SHRINE control "+key,wrapMode=TextureWrapMode.Clamp};
+                    if(!ImageConversion.LoadImage(t,File.ReadAllBytes(path),false)){UnityEngine.Object.Destroy(t);t=null;}
+                }
+            }
+            catch(Exception e){Debug.LogWarning("[SHRINE Menu] clip "+key+": "+e.Message);}
+            clips[key]=t;
+            return t;
+        }
+
+        private static bool loggedTree;
+        /// <summary>Once: the page's structure in the log (for menu problems on a given game version).</summary>
+        private static void LogHierarchy(Transform t)
+        {
+            if(loggedTree || !t)return;
+            loggedTree=true;
+            try
+            {
+                var sb=new System.Text.StringBuilder("[SHRINE Menu] page: ");
+                Dump(t,0,sb);
+                Debug.Log(sb.ToString());
+            }
+            catch(Exception){}
+        }
+        private static void Dump(Transform t,int depth,System.Text.StringBuilder sb)
+        {
+            if(depth>2)return;
+            sb.Append(" | ").Append(new string('>',depth)).Append(t.name).Append('[');
+            foreach(Component c in t.GetComponents<Component>())if(c)sb.Append(c.GetType().Name).Append(',');
+            sb.Append(']');
+            int n=Mathf.Min(t.childCount,6);
+            for(int i=0;i<n;i++)Dump(t.GetChild(i),depth+1,sb);
         }
 
         /// <summary>Puts every label back exactly as the game drew it and hides our layers.</summary>

@@ -34,7 +34,7 @@ namespace ShrineNomad
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Slash After-images",
-            "On (default): with High VFX, every flying Dismantle (barrage, karate, claw volley, the charged hand sign) leaves dark after-images of itself behind as it flies. Off: no after-images.")]
+            "On (default): with High VFX, flying Dismantles leave dark after-images behind them (strongest on Karate). Off: no after-images.")]
         [ModOptionOrder(7)]
         public static bool AfterImages = true;
 

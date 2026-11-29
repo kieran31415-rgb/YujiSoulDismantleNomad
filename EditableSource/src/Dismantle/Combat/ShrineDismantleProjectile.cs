@@ -90,7 +90,7 @@ namespace ShrineNomad
                 // A loose piece of the dead: cut it again along the chop.
                 ShrineTechniqueDamage.Piece(hit.collider,hit.point,cut,hit.normal.sqrMagnitude>.01f?hit.normal:-direction,ShrineAttack.KarateDismantle);
                 CleaveV1Cosmetics.PlayCut(hit.point);
-                LaunchSound(hit.point,KarateVolume);
+                ShrineVfx.StrikeSound(hit.point);
                 return true;
             }
             if(hit.kind!=ShrineCollisionResolver.Kind.Creature)return false;
@@ -112,7 +112,7 @@ namespace ShrineNomad
             ShrineFurnaceMarks.MarkDismantle(resolved.creature);
             ShrineTechniqueDamage.Hit(resolved,ShrineTechniqueDamage.KarateHP,false,true,false,ShrineAttack.KarateDismantle);
             CleaveV1Cosmetics.PlayCut(resolved.position);
-            LaunchSound(resolved.position,KarateVolume);
+            ShrineVfx.StrikeSound(resolved.position);
             Debug.Log("[SHRINE] Karate DISTANT native ragdoll hit "+npc.name+
                 " part="+part.name+" metres="+
                 Vector3.Distance(start,contact).ToString("F1"));
@@ -167,8 +167,8 @@ namespace ShrineNomad
             projectile.Begin(start,direction.normalized,cut.normalized,style,hp);
             // Launch sound (the R11 cut from your clip, made heavier). Karate louder than the weak barrage;
             // weak ones overlap.
-            // R46: Karate's slice sound plays where it strikes (a creature or a wall), never on a miss.
-            if(!cutting)LaunchSound(start,WeakVolume);
+            // R49: the Dismantle launch sound plays at launch again; only the slicing sound waits for contact.
+            LaunchSound(start,cutting?KarateVolume:WeakVolume);
             go.SetActive(true);
         }
 
@@ -249,7 +249,7 @@ namespace ShrineNomad
                 previous,forward,distance,.19f,.035f,true,
                 width,cutAxis,true,passedThrough);
             if(strong && hit.kind!=ShrineCollisionResolver.Kind.Miss && hit.kind!=ShrineCollisionResolver.Kind.Overflow && !impactSounded)
-            {impactSounded=true;LaunchSound(hit.point,KarateVolume);ShrineVfx.StrikeSound(hit.point);}
+            {impactSounded=true;ShrineVfx.StrikeSound(hit.point);}
             if(hit.kind==ShrineCollisionResolver.Kind.Creature)
             {
                 Creature victim=hit.creature;

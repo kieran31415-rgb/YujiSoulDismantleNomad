@@ -68,6 +68,7 @@ namespace ShrineNomad
             slash.startWidth=Mathf.Clamp(width,1f,150f);
             slash.thickness=Mathf.Clamp(thickness,.5f,3f);
             slash.speed=BaseSpeed*ShrineDismantleVisibility.SpeedScale;
+            ShrineDismantleProjectile.LaunchSound(from,1f);   // R49: launch sound back at launch
             slash.visual=go.AddComponent<ShrineHandSignVisual>();
             slash.visual.Configure(axis,direction);
             ShrineVfx.SignLaunch(from,direction,axis,hand);
@@ -137,7 +138,7 @@ namespace ShrineNomad
         }
         private bool sounded;
         /// <summary>R46: the slice sound plays once, where the slash first strikes something (never on a miss).</summary>
-        private void Sounded(Vector3 at){if(sounded)return;sounded=true;ShrineDismantleProjectile.LaunchSound(at,1f);ShrineVfx.StrikeSound(at);}
+        private void Sounded(Vector3 at){if(sounded)return;sounded=true;ShrineVfx.StrikeSound(at);}
         private static float Reach(Vector3 axis,Vector3 extents)
         {return Mathf.Abs(axis.x)*extents.x+Mathf.Abs(axis.y)*extents.y+Mathf.Abs(axis.z)*extents.z;}
 

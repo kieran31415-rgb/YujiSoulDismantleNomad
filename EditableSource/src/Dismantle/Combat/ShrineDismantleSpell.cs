@@ -645,7 +645,7 @@ namespace ShrineNomad
             if(signFormed)
             {
                 ShrineHandSignState.Charging(hand,held,AimingForward(hand),true);
-                if(held>=SignMaxSeconds && ShrineAppearanceSettings.WorldCuttingSlash)
+                if(held>=SignMaxSeconds && ShrineAttackSettings.WorldSlashAllowed)
                 {
                     // The second charge: three chant beats (Scale of the Dragon, Recoil, Twin Meteors), the hand
                     // shaking harder and harder; at 5s the space round the hand starts to split.
@@ -732,7 +732,7 @@ namespace ShrineNomad
         {
             float rawHeld=now-karateBegan;
             float held=Mathf.Clamp(rawHeld,SignFormSeconds,SignMaxSeconds);
-            bool world=worldReady && ShrineAppearanceSettings.WorldCuttingSlash && rawHeld>=WorldSlashSeconds;
+            bool world=worldReady && ShrineAttackSettings.WorldSlashAllowed && rawHeld>=WorldSlashSeconds;
             signFormed=false;signFailed=true;worldReady=false;chantBeat=0;
             ShrineHandSignState.Stop();
             if(world)ShrineWorldWarp.Release();else ShrineWorldWarp.End();

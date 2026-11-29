@@ -8,11 +8,11 @@ namespace ShrineNomad
     /// </summary>
     public static class ShrineVoiceSettings
     {
-        [ModOptionCategory("Voice Lines", 7)]
+        [ModOptionCategory("Voice Lines", 8)]
         [ModOption("Fuga", "On (default): Sukuna says \"Fuga\" when the Furnace is lit. Off: no line, the fire is unchanged.")]
         [ModOptionOrder(1)] public static bool Fuga = true;
 
-        [ModOptionCategory("Voice Lines", 7)]
+        [ModOptionCategory("Voice Lines", 8)]
         [ModOption("Domain Expansion", "On (default): Sukuna says \"Ryouiki Tenkai, Fukuma Mizushi\" as the domain opens. Off: no line, the opening is unchanged.")]
         [ModOptionOrder(2)] public static bool DomainExpansion = true;
     }

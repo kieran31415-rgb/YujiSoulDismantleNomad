@@ -120,7 +120,6 @@ namespace ShrineNomad
             }
             RagdollHand h=RecentCaster();
             if(h)Haptic(h,tier>=High?.7f:.5f);
-            Sound("impact-thump.wav",p,tier>=High?1f:.8f);
         }
 
         /// <summary>A Weak Dismantle (barrage) slash landing on a body.</summary>
@@ -167,7 +166,7 @@ namespace ShrineNomad
         // ---- casts ---------------------------------------------------------------------------------
         /// <summary>A Dismantle slash leaving the hand (weak barrage shot or karate chop).</summary>
         /// <summary>R46: the heavy slash sound, played where a karate or hand-sign slash strikes (not at launch).</summary>
-        internal static void StrikeSound(Vector3 at){if(Tier>=Impact)Sound("slash-heavy-low.wav",at,.8f);}
+        internal static void StrikeSound(Vector3 at){Sound("slash-heavy-low.wav",at,.8f);}   // R49: every tier
         internal static void Launch(Vector3 at,Vector3 forward,bool heavy,RagdollHand hand)
         {
             Caster(hand);
@@ -198,16 +197,10 @@ namespace ShrineNomad
             if(!IsHigh || axis.sqrMagnitude<.01f)return;
             axis.Normalize();
             ShrineVfxDriver d=D;
-            // R46: the karate after-image on every flying Dismantle, and stronger (Visuals > Slash After-images).
+            // R49: back to the original after-image (karate stronger, the others faint); Visuals > Slash After-images.
             if(ShrineDismantleVisibility.AfterImages)
-            {
-                d.AddLine(to-axis*length*.5f,to+axis*length*.5f,heavy?.03f:.022f,heavy?.16f:.14f,
-                    new Color(0f,0f,0f,.55f),true,0f);
-                Vector3 trail=from-to;
-                if(trail.sqrMagnitude>1e-4f)
-                    d.AddLine(from-axis*length*.47f,from+axis*length*.47f,heavy?.022f:.016f,heavy?.22f:.18f,
-                        new Color(0f,0f,0f,.3f),true,.03f);
-            }
+                d.AddLine(to-axis*length*.5f,to+axis*length*.5f,heavy?.024f:.012f,heavy?.11f:.08f,
+                    new Color(0f,0f,0f,.42f),true,0f);
             if((++flightTick&(heavy?1:3))!=0)return;
             Vector3 back=from-to;
             Vector3 v=(back.sqrMagnitude>1e-4f?back.normalized*2f:Vector3.zero)+UnityEngine.Random.insideUnitSphere*1.4f;
@@ -249,7 +242,6 @@ namespace ShrineNomad
             Haptic(hand,1f);
             ShrineVfxDriver d=D;
             Vector3 view=ViewNormal(at,Vector3.up);
-            if(IsImpact)Sound("impact-thump.wav",at,.45f);
             if(IsHigh){d.Flash(at,.3f,.08f,White);d.Sparks(at,view,Vector3.up,8,1.5f,4f,Spark);}
         }
         /// <summary>The 25m hand-sign slash leaving.</summary>
@@ -260,7 +252,6 @@ namespace ShrineNomad
             int tier=Tier;
             if(tier==Regular)return;
             BothHands(.6f);
-            Sound("impact-thump.wav",at,.9f);
             if(tier<High)return;
             ShrineVfxDriver d=D;
             if(ShrineDismantleVisibility.HandShockwave)
@@ -284,7 +275,7 @@ namespace ShrineNomad
             if(!IsHigh || Time.unscaledTime<nextSignTrail)return;
             nextSignTrail=Time.unscaledTime+.03f;
             ShrineVfxDriver d=D;
-            if(ShrineDismantleVisibility.AfterImages)d.AddLine(at-axis*width*.5f,at+axis*width*.5f,.09f,.2f,new Color(0f,0f,0f,.5f),true,0f);
+            if(ShrineDismantleVisibility.AfterImages)d.AddLine(at-axis*width*.5f,at+axis*width*.5f,.07f,.14f,new Color(0f,0f,0f,.38f),true,0f);
             for(int i=0;i<3;i++)
                 d.AddStreak(at+axis*UnityEngine.Random.Range(-.5f,.5f)*width,-forward*UnityEngine.Random.Range(2f,5f)+
                     UnityEngine.Random.insideUnitSphere*1.5f,.12f,.008f,.3f,1.2f,1f,Spark,0f);
@@ -325,13 +316,11 @@ namespace ShrineNomad
         internal static void WorldChant(Vector3 at,RagdollHand hand,int beat)
         {
             BothHands(Mathf.Clamp01(.5f+.15f*beat));
-            Sound("impact-thump.wav",at,Mathf.Clamp01(.35f+.2f*beat));
             Debug.Log("[SHRINE] World Cutting Slash chant "+beat+"/3: "+(beat==1?"Scale of the Dragon":beat==2?"Recoil":"Twin Meteors"));
         }
         internal static void WorldReady(Vector3 at,RagdollHand hand)
         {
             BothHands(1f);
-            Sound("impact-thump.wav",at,1f);
         }
         /// <summary>The release: no blast, no flight - the world goes quiet for an instant.</summary>
         internal static void WorldRelease(Vector3 at,Vector3 forward,Vector3 axis,RagdollHand hand)
@@ -348,7 +337,6 @@ namespace ShrineNomad
             Sound("heavy-slash.wav",front,1f);
             Sound("slash-heavy-low.wav",front,1f);
             Sound("nuke-bomb.wav",origin+forward*20f,.5f);
-            Sound("impact-thump.wav",front,1f);
         }
         /// <summary>Where the cut crosses a surface.</summary>
         internal static void WorldScar(Vector3 p,Vector3 n,Vector3 line,float span)
@@ -406,7 +394,6 @@ namespace ShrineNomad
         internal static void StrongCleaveReady(Vector3 at,RagdollHand hand)
         {
             Haptic(hand,1f);
-            Sound("impact-thump.wav",at,.6f);
             if(!IsImpact)return;
             ShrineVfxDriver d=D;
             Vector3 view=ViewNormal(at,Vector3.up);
@@ -418,7 +405,6 @@ namespace ShrineNomad
             Caster(hand);
             BothHands(1f);
             Sound("heavy-slash.wav",at,1f);
-            Sound("impact-thump.wav",at,1f);
             if(!IsImpact)return;
             ShrineVfxDriver d=D;
             d.ImpactFrame(at,ViewNormal(at,travel),1.6f,12,.2f);
@@ -436,7 +422,6 @@ namespace ShrineNomad
             int tier=Tier;
             if(tier==Regular)return;
             BothHands(tier>=High?.85f:.7f);
-            Sound("impact-thump.wav",centre,1f);
             ShrineVfxDriver d=D;
             Vector3 c=centre+Vector3.up*.03f;
             d.AddRing(c,Vector3.up,.3f,radius*1.05f,.22f,.5f,new Color(0f,0f,0f,.6f),0f);
@@ -516,7 +501,6 @@ namespace ShrineNomad
             }
             RagdollHand h=RecentCaster();
             if(h)Haptic(h,.5f);
-            Sound("impact-thump.wav",at,1f);
         }
 
         // ---- Combined Shrine -------------------------------------------------------------------------

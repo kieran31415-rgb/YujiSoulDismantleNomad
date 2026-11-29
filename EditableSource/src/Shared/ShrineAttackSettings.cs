@@ -24,7 +24,7 @@ namespace ShrineNomad
     public static class ShrineAttackSettings
     {
         internal const string Category="Sandbox";
-        internal const int CategoryOrder=6;
+        internal const int CategoryOrder=7;
         internal const int Regular=0,SkinDeep=1,OneShot=2;
         public static ModOptionInt[] ModeValues()
         { return new[]{ new ModOptionInt("Regular",Regular), new ModOptionInt("Skin Deep Only",SkinDeep), new ModOptionInt("One Shot",OneShot) }; }
@@ -52,6 +52,14 @@ namespace ShrineNomad
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Cleave","Palm contact or swipe. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
         [ModOptionOrder(9)] public static int Cleave=Regular;
+
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("WCS Without True Form","On (default): the World Cutting Slash (hand sign held to 5s) works in any form. Off: it needs Sukuna's True Form (The Fallen on, 20 fingers, True Form on); outside it the charge stops at the 50m slash.")]
+        [ModOptionOrder(10)] public static bool WcsWithoutTrueForm=true;
+
+        /// <summary>The World Cutting Slash is available now (its own switch, and True Form unless the sandbox lifts it).</summary>
+        internal static bool WorldSlashAllowed
+        {get{return ShrineAppearanceSettings.WorldCuttingSlash && (WcsWithoutTrueForm || ShrineTrueForm.Wanted(ShrineRuntime.IsActive));}}
 
         /// <summary>The chosen mode for an attack (Regular for anything unnamed).</summary>
         internal static int Mode(ShrineAttack attack)

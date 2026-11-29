@@ -43,7 +43,8 @@ selecting on the spell wheel never casts.
 - The slice sound plays where it strikes something, never on a miss (the same for ordinary Karate chops).
 
 **World Cutting Slash : keep holding the hand sign past 2.5s, to 5s, then let go**
-- BOOK > Shrine's Appearance > World Cutting Slash (on by default).
+- BOOK > Shrine's Appearance > World Cutting Slash (on by default). Needs Sukuna's True Form unless
+  BOOK > Sandbox > WCS Without True Form is on (on by default).
 - From 2.5s a second charge begins: three chant beats (Scale of the Dragon, Recoil, Twin Meteors), the controller
   shaking harder and harder, and a thin white line across your view at exactly the angle of your hand - the line the
   cut will take. It lies on the nearest enemy in your sights (just in front of them), otherwise a few metres out, and
@@ -240,8 +241,11 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
   CT Output, Amplified Spell Output, Amplified Strength (lift, punches, knockback, kicks), Amplified Movement
   (speed and jumps), Amplified Reaction (Hyperfocus slowing time).
 - **Barrier Settings** — closed/open, open radius, Shrine Position.
+- **Controls** — Preview Dismantle, Grip Dismantle, Cleave, Spiderweb, Furnace, Granite Bla-, Domain Amped Furnace,
+  Combined Shrine: each with a short explanation and a clip.
 - **Sandbox** — Finger Count (1–20), Simplistic Furnace, Without Conditions, then a damage mode for every attack
-  (Weak Dismantle, Strong Dismantle, Grip Cut, Karate, Hand Sign, Cleave): Regular / Skin Deep Only / One Shot.
+  (Weak Dismantle, Strong Dismantle, Grip Cut, Karate, Hand Sign, Cleave): Regular / Skin Deep Only / One Shot,
+  and WCS Without True Form (on by default; off = the World Cutting Slash needs Sukuna's True Form).
 - **Voice Lines** — Fuga, Domain Expansion.
 
 Fixed now (no longer options): Karate Hand Sign on, Scissor Spiderweb only with Yuji's Shrine, Dismantle Speed 150%,
