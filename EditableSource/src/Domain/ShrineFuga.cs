@@ -33,7 +33,7 @@ namespace ShrineNomad
         private float reach;   // R58: how far the blast reaches (the domain's radius, or 200m without a domain)
         private readonly List<Vector3[]> veinPts=new List<Vector3[]>();
         private readonly List<float> veinWidth=new List<float>(), veinDelay=new List<float>();
-        private bool impacted, roarPlayed, foldPlayed;
+        private bool impacted, roarPlayed;
         private GameObject lightObject; private Light light;
         private Material overlay;
         // kill wave
@@ -74,7 +74,7 @@ namespace ShrineNomad
             right=Vector3.Cross(Vector3.up,fwd).normalized;
             flight=0f;
             startTime=ShrineFocusTime.Now;
-            impacted=roarPlayed=foldPlayed=false;
+            impacted=roarPlayed=false;
             BuildVeins();
             Running=true;
             Debug.Log("[SHRINE Fuga] impact "+Vector3.Distance(viewer,epi).ToString("F1")+"m away (scale "+U.ToString("F0")+"m)");
@@ -136,7 +136,6 @@ namespace ShrineNomad
             if(tau>=0f && !impacted){impacted=true;Impact();}
             if(impacted)Kill(tau);
             if(!roarPlayed && tau>=.35f){roarPlayed=true;Flat("fuga-roar.wav",.75f);}
-            if(!foldPlayed && tau>=Fold+.05f){foldPlayed=true;Flat("fuga-fold.wav",.9f);}
             fx.Begin(eye);
             try{Build(t,tau);}catch(Exception e){Debug.LogWarning("[SHRINE Fuga] build: "+e.Message);}
             fx.Draw();
