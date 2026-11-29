@@ -68,7 +68,10 @@ namespace ShrineNomad
                             Component controller=target as Component;
                             if(!controller)continue;
                             Renderer renderer=controller.GetComponent<Renderer>();
-                            if(renderer && renderer.enabled && renderer.sharedMaterial)targetReady=true;
+                            // R58: not "enabled" - away from you the creature shows a lower LOD, so its full-detail
+                            // renderer is switched off and every domain cut was dropped unless you stood close. The cut
+                            // is painted into the reveal mask either way and shows on whichever LOD is drawn.
+                            if(renderer && renderer.sharedMaterial)targetReady=true;
                         }
                     }
                 }

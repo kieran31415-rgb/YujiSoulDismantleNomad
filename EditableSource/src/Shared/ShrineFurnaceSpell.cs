@@ -171,6 +171,10 @@ namespace ShrineNomad
             // Inside the Malevolent Shrine the regular Furnace is disabled; the domain
             // drives its own two-handed Furnace using these spell instances' triggers.
             if(ShrineDomainController.Active){Stop();return;}
+            // R58: Sandbox > Domain Furnace Without Conditions: Furnace on both hands is the Domain Furnace (anywhere),
+            // so the regular Furnace stands aside instead of lighting/dismissing a fire on each hand.
+            ShrineDomainController.Ensure();
+            if(ShrineDomainController.FurnaceClaimed){Stop();return;}
 
             RagdollHand hand=caster.ragdollHand;
             if(!hand || !hand.playerHand || hand.playerHand.controlHand==null ||

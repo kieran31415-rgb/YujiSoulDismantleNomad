@@ -1,4 +1,5 @@
 using ThunderRoad;
+using UnityEngine;
 
 namespace ShrineNomad
 {
@@ -29,33 +30,47 @@ namespace ShrineNomad
         public static ModOptionInt[] ModeValues()
         { return new[]{ new ModOptionInt("Regular",Regular), new ModOptionInt("Skin Deep Only",SkinDeep), new ModOptionInt("One Shot",OneShot) }; }
 
+        // R58: how long the Karate hand sign must be held for the World Cutting Slash (tenths of a second).
+        internal const int WcsTimeDefault=75;
+        public static ModOptionInt[] WcsTimeValues()
+        {
+            var v=new ModOptionInt[16];
+            for(int i=0;i<16;i++)v[i]=new ModOptionInt((i*.5f).ToString("0.0")+"s"+(i==15?" (default)":i==0?" (any Karate)":""),i*5);
+            return v;
+        }
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("Time Needed For WCS","How long the Karate hand sign (grip held, hand still) must be held before letting go releases the World Cutting Slash. 7.5s by default. Lower it to make it faster; at 0s any Karate Dismantle - a chop or a tap of the grip - is a World Cutting Slash.",nameof(WcsTimeValues))]
+        [ModOptionOrder(4)] public static int WcsTime=WcsTimeDefault;
+        /// <summary>Seconds of hand-sign hold for the World Cutting Slash.</summary>
+        internal static float WcsSeconds{get{return Mathf.Clamp(WcsTime,0,75)/10f;}}
+
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Weak Dismantle (Barrage)","Palm-forward trigger stream. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: every slash kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(5)] public static int WeakDismantle=Regular;
+        [ModOptionOrder(6)] public static int WeakDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Strong Dismantle (Flick)","Back-of-hand preview, then a flick. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(6)] public static int StrongDismantle=Regular;
+        [ModOptionOrder(8)] public static int StrongDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Grip Cut Dismantle","Preview held + grip squeeze. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(7)] public static int GripCut=Regular;
+        [ModOptionOrder(9)] public static int GripCut=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Karate Dismantle","Grip + chop. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(8)] public static int KarateDismantle=Regular;
+        [ModOptionOrder(10)] public static int KarateDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Hand Sign Dismantle","The charged Karate hand-sign slash (up to 50m wide, cut along your hand). Regular: 2000 damage. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices everything it crosses.",nameof(ModeValues))]
-        [ModOptionOrder(9)] public static int HandSignDismantle=Regular;
+        [ModOptionOrder(11)] public static int HandSignDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Cleave","Palm contact or swipe. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(10)] public static int Cleave=Regular;
+        [ModOptionOrder(12)] public static int Cleave=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("WCS Without True Form","On (default): the World Cutting Slash (hand sign held to 5s) works in any form. Off: it needs Sukuna's True Form (The Fallen on, 20 fingers, True Form on); outside it the charge stops at the 50m slash.")]
-        [ModOptionOrder(11)] public static bool WcsWithoutTrueForm=true;
+        [ModOptionOrder(7)] public static bool WcsWithoutTrueForm=true;
 
         /// <summary>The World Cutting Slash is available now (its own switch, and True Form unless the sandbox lifts it).</summary>
         internal static bool WorldSlashAllowed

@@ -160,6 +160,7 @@ namespace ShrineNomad
 
         private void IdleTick(Creature user)
         {
+            if(SoloTick(user))return;
             if(!user||ShrineNomad.ShrineFocusTime.Now<cooldownUntil){sealSince=-1f;return;}
             if(!DismantleBoth(user)){sealSince=-1f;return;}
             float sep=Vector3.Distance(ShrineDomainShared.Palm(user.handLeft),ShrineDomainShared.Palm(user.handRight));
@@ -467,7 +468,13 @@ namespace ShrineNomad
                 if(ShrineDomainConfig.Closed)closedSpace.Tick(t);
                 slashes.Draw(t,1f);model.Tick(t,0f,0f);DomainDamage(dt);
                 // R56: Sandbox > Domain Furnace Without Conditions - the Domain Furnace works in this domain too.
-                if(ShrineFurnaceSettings.DomainWithoutConditions)EasyFurnace(user,dt);
+                if(ShrineFurnaceSettings.DomainWithoutConditions)
+                {
+                    RagdollHand eL=user.handLeft,eR=user.handRight;
+                    furnaceLeftHeld=FurnaceHeld(eL,furnaceLeftHeld);furnaceRightHeld=FurnaceHeld(eR,furnaceRightHeld);
+                    Vector3 epl=ShrineDomainShared.Palm(eL),epr=ShrineDomainShared.Palm(eR);
+                    EasyFurnace(user,eL,eR,epl,epr,Vector3.Distance(epl,epr),furnaceLeftHeld&&furnaceRightHeld,dt,false);
+                }
                 return;
             }
             if(state==State.Retained && Time.unscaledTime>=retentionDeadline){End();return;}
@@ -488,6 +495,15 @@ namespace ShrineNomad
             float sep=Vector3.Distance(pl,pr);
             float heat=Mathf.Clamp01(heatTimer/ShrineDomainConfig.HeatSeconds);
 
+            if(easy)
+            {
+                // R58: two Furnaces at once = everything already ignited (palms burning, debris heated).
+                if(both||arrowHeld)heatTimer=ShrineDomainConfig.HeatSeconds;
+                heat=Mathf.Clamp01(heatTimer/ShrineDomainConfig.HeatSeconds);
+                if(EasyFurnace(user,L,R,pl,pr,sep,both,dt,false))return;
+            }
+            else
+            {
             // Stage 1: Furnace held in both hands. The palms glow, then catch fire like Sukuna's.
             // Holding both keeps it building; letting go of either cools it quickly.
             if(both&&!arrowHeld)palmTimer=Mathf.Min(ShrineDomainConfig.PalmHeatSeconds,palmTimer+dt);
@@ -531,7 +547,8 @@ namespace ShrineNomad
                 if((ready||easy)&&both&&sep<ShrineDomainConfig.ArrowTogether)
                 {arrowHeld=true;arrowDrawnPulse=false;arrowSince=ShrineNomad.ShrineFocusTime.Now;Haptic(L,1f);Haptic(R,1f);}
             }
-            else if(HoldArrow(user,L,R,pl,pr,sep,both,easy))return;
+            else if(HoldArrow(user,L,R,pl,pr,sep,both,false))return;
+            }
 
             // Hard time limit.
             if(t>=ShrineDomainConfig.Duration && state==State.Active)
@@ -589,32 +606,104 @@ namespace ShrineNomad
             return false;
         }
 
-        /// <summary>R56: Sandbox &gt; Domain Furnace Without Conditions in a domain without debris (closed, or open under
-        /// 100m): hold Furnace in both hands (the palms catch fire) and bring them together - the arrow forms; let go -
-        /// it is loosed (pulling back first is optional).</summary>
-        private void EasyFurnace(Creature user,float dt)
+        /// <summary>R56/R58: Sandbox &gt; Domain Furnace Without Conditions - in any domain, or (solo) with no domain at all.
+        /// Furnace in both hands with both Triggers held is at once the fully ignited state (palms burning); bring the
+        /// hands together and the arrow forms; press Grip and draw back, then let go of the Grip (or the Triggers) to
+        /// fire. Returns true once loosed.</summary>
+        private bool EasyFurnace(Creature user,RagdollHand L,RagdollHand R,Vector3 pl,Vector3 pr,float sep,bool both,float dt,bool solo)
         {
+            float now=ShrineNomad.ShrineFocusTime.Now;
+            if(!arrowHeld)
+            {
+                if(both)palmTimer=ShrineDomainConfig.PalmHeatSeconds;
+                else palmTimer=Mathf.Max(0f,palmTimer-dt*2.5f);
+                float palm=Mathf.Clamp01(palmTimer/ShrineDomainConfig.PalmHeatSeconds);
+                if(both){KeepIndexOpen(L);KeepIndexOpen(R);Haptic(L,.1f);Haptic(R,.1f);}
+                if(flames&&palm>0f){flames.PalmHeat(L,now,palm,1f);flames.PalmHeat(R,now,palm,1f);}
+                if(both&&sep<ShrineDomainConfig.ArrowTogether)
+                {arrowHeld=true;arrowDrawnPulse=false;arrowGripped=false;arrowSince=now;Haptic(L,1f);Haptic(R,1f);}
+                return false;
+            }
+            Camera cam=Camera.main;
+            Vector3 look=cam?cam.transform.forward:user.transform.forward;
+            Vector3 head=cam?cam.transform.position:user.transform.position;
+            bool leftFront=Vector3.Dot(pl-head,look)>=Vector3.Dot(pr-head,look);
+            Vector3 front=leftFront?pl:pr,nock=leftFront?pr:pl;
+            Vector3 drawn=front-nock;
+            Vector3 aim=drawn.magnitude>.12f?drawn.normalized:look;
+            bool full=sep>=ShrineDomainConfig.ArrowDrawn;
+            float grip=Mathf.Max(Grip(L),Grip(R));
+            if(grip>=.6f)arrowGripped=true;
+            bool loosed=!both || (arrowGripped && grip<.35f);
+            if(!loosed){lastArrowTip=front+aim*.07f;lastArrowAim=aim;}
+            else
+            {
+                if(solo)SoloExplode(user);else Explode(user);
+                return true;
+            }
+            if(full&&!arrowDrawnPulse){arrowDrawnPulse=true;Haptic(L,.8f);Haptic(R,.8f);}
+            if(flames)flames.FireArrow(front,nock,aim,now,now-arrowSince,sep,leftFront?L:R);
+            Haptic(L,.12f+(full?.2f:0f));Haptic(R,.12f+(full?.2f:0f));
+            return false;
+        }
+        private static float Grip(RagdollHand h)
+        {
+            return h&&h.playerHand!=null&&h.playerHand.controlHand!=null?h.playerHand.controlHand.gripAxis:0f;
+        }
+        private static bool HasFurnace(RagdollHand h){return h&&h.caster!=null&&h.caster.spellInstance is ShrineFurnaceSpell;}
+
+        // ---------- R58: the Domain Furnace without a domain (Without Conditions on) ----------
+        private bool soloActive,soloRunning,arrowGripped;
+        /// <summary>The two-handed Domain Furnace has the Furnace spells: the regular Furnace stands aside.</summary>
+        internal static bool FurnaceClaimed
+        {
+            get
+            {
+                if(instance!=null && instance.soloRunning)return true;
+                if(!ShrineFurnaceSettings.DomainWithoutConditions)return false;
+                Creature u=Player.local?Player.local.creature:null;
+                return u && HasFurnace(u.handLeft) && HasFurnace(u.handRight);
+            }
+        }
+        /// <summary>Outside a domain: runs the blast once loosed, or the two-hand gesture while Furnace is on both hands.
+        /// Returns true while it owns the frame.</summary>
+        private bool SoloTick(Creature user)
+        {
+            if(soloRunning)
+            {
+                if(flames)flames.Begin();
+                fuga.Update();
+                Vector3 ah,ad;float tr;
+                if(flames && fuga.InFlight(out ah,out ad,out tr))flames.FlyingArrow(ah,ad,tr,ShrineNomad.ShrineFocusTime.Now);
+                if(!fuga.Running){soloRunning=false;arrowHeld=false;palmTimer=0f;Debug.Log("[SHRINE Fuga] blast over (no domain)");}
+                return true;
+            }
+            bool on=user && ShrineFurnaceSettings.DomainWithoutConditions && ShrineRuntime.IsActive &&
+                    HasFurnace(user.handLeft) && HasFurnace(user.handRight);
+            if(!on)
+            {
+                if(soloActive){soloActive=false;arrowHeld=false;palmTimer=0f;furnaceLeftHeld=furnaceRightHeld=false;}
+                return false;
+            }
+            if(!soloActive){soloActive=true;arrowHeld=false;palmTimer=0f;}
+            if(flames)flames.Begin();
             RagdollHand L=user.handLeft,R=user.handRight;
-            furnaceLeftHeld=FurnaceHeld(L,furnaceLeftHeld);
-            furnaceRightHeld=FurnaceHeld(R,furnaceRightHeld);
-            bool both=furnaceLeftHeld&&furnaceRightHeld;
+            furnaceLeftHeld=FurnaceHeld(L,furnaceLeftHeld);furnaceRightHeld=FurnaceHeld(R,furnaceRightHeld);
             Vector3 pl=ShrineDomainShared.Palm(L),pr=ShrineDomainShared.Palm(R);
-            float sep=Vector3.Distance(pl,pr);
-            if(arrowHeld){HoldArrow(user,L,R,pl,pr,sep,both,true);return;}
-            if(both)palmTimer=Mathf.Min(ShrineDomainConfig.PalmHeatSeconds,palmTimer+dt);
-            else palmTimer=Mathf.Max(0f,palmTimer-dt*2.5f);
-            float palm=Mathf.Clamp01(palmTimer/ShrineDomainConfig.PalmHeatSeconds);
-            if(both)
-            {
-                KeepIndexOpen(L);KeepIndexOpen(R);
-                Haptic(L,.02f+.08f*palm);Haptic(R,.02f+.08f*palm);
-            }
-            if(flames&&palm>0f)
-            {
-                flames.PalmHeat(L,ShrineNomad.ShrineFocusTime.Now,palm,0f);flames.PalmHeat(R,ShrineNomad.ShrineFocusTime.Now,palm,0f);
-            }
-            if(both&&sep<ShrineDomainConfig.ArrowTogether)
-            {arrowHeld=true;arrowDrawnPulse=false;arrowSince=ShrineNomad.ShrineFocusTime.Now;Haptic(L,1f);Haptic(R,1f);}
+            EasyFurnace(user,L,R,pl,pr,Vector3.Distance(pl,pr),furnaceLeftHeld&&furnaceRightHeld,ShrineNomad.ShrineFocusTime.Delta,true);
+            return true;
+        }
+        private void SoloExplode(Creature user)
+        {
+            arrowHeld=false;soloActive=false;
+            Camera cam=Camera.main;
+            Vector3 from=lastArrowTip.sqrMagnitude>0f?lastArrowTip:(cam?cam.transform.position:user.transform.position);
+            Vector3 aim=lastArrowAim.sqrMagnitude>.01f?lastArrowAim:(cam?cam.transform.forward:user.transform.forward);
+            ShrineDomainVanish.Clear();
+            fuga.Begin(user.transform.position,from,aim,user,200f);
+            soloRunning=true;
+            Haptic(user.handLeft,1f);Haptic(user.handRight,1f);
+            Debug.Log("[SHRINE Fuga] loosed without a domain (reach 200m)");
         }
 
         private void Explode(Creature user)

@@ -45,6 +45,8 @@ selecting on the spell wheel never casts.
 **World Cutting Slash : keep holding the hand sign past 2.5s, to 7.5s, then let go**
 - BOOK > Shrine's Appearance > World Cutting Slash (on by default). Needs Sukuna's True Form unless
   BOOK > Sandbox > WCS Without True Form is on (on by default).
+- The times below are the defaults: BOOK > Sandbox > Time Needed For WCS (7.5s) shortens the whole charge in
+  proportion; at 0s every Karate Dismantle (a chop or a tap of the grip) is a World Cutting Slash.
 - From 2.5s a second charge begins: three chant beats (Scale of the Dragon, Recoil, Twin Meteors) and the controller
   shaking harder and harder. At 6s (3.5s into the second charge) a thin white line appears across your view at exactly
   the angle of your hand - the line the cut will take. It lies 6m out, or just in front of an enemy in your sights
@@ -90,11 +92,15 @@ selecting on the spell wheel never casts.
 **Domain shape and where the shrine lands : BOOK > Mods > Barrier Settings**
 - Closed / open, open radius, and Shrine Position (Auto, on top, in the mouth, behind you).
 
-**Domain Furnace Without Conditions (BOOK > Mods > Sandbox, ON by default) : both hands Furnace + both Triggers → hands together → release**
-- In any of your domains, select Furnace on both hands and hold both Triggers: the palms catch fire.
-- Bring the hands together (closer than 30cm): the arrow forms on its own.
-- Let go to launch it. Pulling one hand back like a bow first is optional (it aims along the draw; otherwise
-  where you look). Turn the setting off for the full version below.
+**Domain Furnace Without Conditions (BOOK > Mods > Sandbox, ON by default) : both hands Furnace + both Triggers → hands together → Grip, draw, let go**
+- Anywhere - in any of your domains or with no domain at all - select Furnace on both hands and hold both
+  Triggers: you are at once fully ignited (palms burning; in a debris domain the debris is heated too).
+- Bring the hands together (closer than 30cm): the arrow forms.
+- Press Grip, draw one hand back like a bow, and let go of the Grip to fire (letting go of the Triggers also
+  fires). It aims along the draw, otherwise where you look.
+- Without a domain the blast reaches 200m from you; in a domain it reaches the domain's edge and ends the domain.
+- While this is on, Furnace on both hands is always this - the regular one-hand Furnace is unchanged.
+  Turn the setting off for the full version below (domain only).
 
 **Domain Furnace (Binding Vow ON only) : both hands Furnace + both Triggers → T-pose → hands together → draw → release**
 1. Inside an open domain of 100m or more, with burning debris out, select Furnace on both hands.
@@ -261,10 +267,10 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
 - **Controls** — every move written out, in order: Dismantle (Weak Barrage, Preview, Grip, Karate, Charged Karate,
   World Cutting Slash, Barrage Sign, Palm Guard), Cleave (Cleave, Swipe, Strong Cleave, Spiderweb, Combined Shrine),
   Furnace, Domain Amped Furnace, Domain Expansion, The Fallen, Incarnation, Cursed Technique Burnout.
-- **Sandbox** — Finger Count (1–20), Simplistic Furnace, Without Conditions, Domain Furnace Without Conditions
-  (on by default), then a damage mode for every attack
-  (Weak Dismantle, Strong Dismantle, Grip Cut, Karate, Hand Sign, Cleave): Regular / Skin Deep Only / One Shot,
-  and WCS Without True Form (on by default; off = the World Cutting Slash needs Sukuna's True Form).
+- **Sandbox** — Finger Count (1–20), Simplistic Furnace, Without Conditions, Time Needed For WCS (0–7.5s,
+  7.5s by default), Domain Furnace Without Conditions (on by default), Weak Dismantle, WCS Without True Form
+  (on by default; off = the World Cutting Slash needs Sukuna's True Form), then the damage modes of Strong
+  Dismantle, Grip Cut, Karate, Hand Sign and Cleave (Weak Dismantle's is sixth): Regular / Skin Deep Only / One Shot.
 - **Voice Lines** — Fuga, Domain Expansion.
 
 Fixed now (no longer options): Karate Hand Sign on, Scissor Spiderweb only with Yuji's Shrine, Dismantle Speed 150%,

@@ -30,6 +30,7 @@ namespace ShrineNomad
         private readonly ShrineFugaFx fx=new ShrineFugaFx();
         private Vector3 start, epi, fwd, right, domainCentre;
         private float U, flight, startTime;
+        private float reach;   // R58: how far the blast reaches (the domain's radius, or 200m without a domain)
         private readonly List<Vector3[]> veinPts=new List<Vector3[]>();
         private readonly List<float> veinWidth=new List<float>(), veinDelay=new List<float>();
         private bool impacted, roarPlayed, foldPlayed;
@@ -70,9 +71,10 @@ namespace ShrineNomad
 
         // ---- start ------------------------------------------------------------------------------------
         /// <summary>The arrow is let go at `from`, aimed along `aim`. The domain centre bounds the kill.</summary>
-        internal void Begin(Vector3 centreOfDomain,Vector3 from,Vector3 aim,Creature user)
+        internal void Begin(Vector3 centreOfDomain,Vector3 from,Vector3 aim,Creature user,float reachOverride=-1f)
         {
             Stop();
+            reach=reachOverride>0f?reachOverride:ShrineDomainConfig.BlastRadius;
             domainCentre=centreOfDomain;start=from;
             Camera cam=Camera.main;
             Vector3 viewer=cam?cam.transform.position:from;
@@ -95,7 +97,7 @@ namespace ShrineNomad
         /// else a point straight ahead; always brought down to the ground.</summary>
         private Vector3 Target(Vector3 from,Vector3 aim,Vector3 viewer,Creature user)
         {
-            float R=ShrineDomainConfig.Radius;
+            float R=reach;
             // (R56: smaller domains - possible without conditions - keep the landing inside them.)
             float dMin=Mathf.Min(20f,R*.6f),dMax=Mathf.Clamp(R*.8f,dMin+5f,140f),dDefault=Mathf.Clamp(R*.45f,35f,90f);
             aim=aim.sqrMagnitude>.01f?aim.normalized:Vector3.forward;
@@ -217,13 +219,13 @@ namespace ShrineNomad
         {
             Flat("nuke-bomb.wav",1f);
             queue.Clear();dist.Clear();next=0;nextSweep=0f;
-            waveRadius=ShrineDomainConfig.BlastRadius+Vector3.Distance(new Vector3(epi.x,0f,epi.z),new Vector3(domainCentre.x,0f,domainCentre.z));
+            waveRadius=reach+Vector3.Distance(new Vector3(epi.x,0f,epi.z),new Vector3(domainCentre.x,0f,domainCentre.z));
             var all=new List<Creature>();
             try{all.AddRange(Creature.allActive);}catch(Exception){}
             foreach(Creature c in all)
             {
                 if(!c||c.isPlayer)continue;
-                if(Vector3.Distance(c.transform.position,domainCentre)>ShrineDomainConfig.BlastRadius)continue;
+                if(Vector3.Distance(c.transform.position,domainCentre)>reach)continue;
                 float d=Vector3.Distance(c.transform.position,epi);
                 int at=0;while(at<dist.Count&&dist[at]<d)at++;
                 queue.Insert(at,c);dist.Insert(at,d);
@@ -257,11 +259,11 @@ namespace ShrineNomad
                 {
                     if(!c||c.isPlayer||ShrineDomainVanish.Handled(c))continue;
                     if((c.transform.position-epi).sqrMagnitude>r*r)continue;
-                    if(Vector3.Distance(c.transform.position,domainCentre)>ShrineDomainConfig.BlastRadius)continue;
+                    if(Vector3.Distance(c.transform.position,domainCentre)>reach)continue;
                     try{if(!c.isKilled)c.Kill();}catch(Exception){}
                     ShrineDomainVanish.Begin(c);
                 }
-                ShrineDomainPieces.Scan(domainCentre,ShrineDomainConfig.BlastRadius*EaseOut(tau/1.8f),true,true);
+                ShrineDomainPieces.Scan(domainCentre,reach*EaseOut(tau/1.8f),true,true);
             }
         }
 

@@ -64,6 +64,26 @@ namespace ShrineNomad
                     else if(o==fore || o.IsChildOf(fore))s.foreSeg.Add(kv.Value);
                     else if(o==upper || o.IsChildOf(upper))s.upperSeg.Add(kv.Value);
                 }
+                // R58: arm bones that are not children of the arm chain (twist/helper bones named "...arm..." but hung
+                // from the shoulder or torso) were in no segment, so they kept copying the top arms while the rest
+                // of the lower arm formed the sign - the skin weighted to them was dragged after the top arm (the
+                // stretched, pointed forearm). Each goes with the arm segment it lies along.
+                int adopted=0;
+                foreach(var kv in dup)
+                {
+                    Transform o=kv.Key,d=kv.Value;
+                    if(!o || !d || s.upperSeg.Contains(d) || s.foreSeg.Contains(d) || s.handSeg.Contains(d))continue;
+                    if(upper.IsChildOf(o))continue;                       // above the arm (shoulder): stays put
+                    if(d.name.EndsWith("_SHRINE_lower_L") || d.name.EndsWith("_SHRINE_lower_R"))continue;   // shoulder-band copies of body bones
+                    Vector3 p=o.position;
+                    float dU=SegmentDistance(p,upper.position,fore.position),dF=SegmentDistance(p,fore.position,hand.position);
+                    float dH=Vector3.Distance(p,hand.position);
+                    if(dH<.04f || (o.IsChildOf(hand)))s.handSeg.Add(d);
+                    else if(dF<=dU)s.foreSeg.Add(d);
+                    else s.upperSeg.Add(d);
+                    adopted++;
+                }
+                if(adopted>0)Debug.Log("[SHRINE TrueForm] hand sign: "+adopted+" loose "+(left?"left":"right")+" arm bone(s) now follow the sign pose");
                 s.a=Vector3.Distance(upper.position,fore.position);s.b=Vector3.Distance(fore.position,hand.position);
                 RagdollHand rh=left?player.handLeft:player.handRight;
                 Vector3 point=fore.position-hand.position;point=-point;   // forearm -> hand continues toward the fingers
@@ -106,6 +126,12 @@ namespace ShrineNomad
                 return s;
             }
             catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] hand sign chain: "+e.Message);return null;}
+        }
+
+        private static float SegmentDistance(Vector3 p,Vector3 a,Vector3 b)
+        {
+            Vector3 ab=b-a;float t=ab.sqrMagnitude>1e-8f?Mathf.Clamp01(Vector3.Dot(p-a,ab)/ab.sqrMagnitude):0f;
+            return Vector3.Distance(p,a+ab*t);
         }
 
         /// <summary>Per frame from Tick: eases the sign and the mouth in and out.</summary>

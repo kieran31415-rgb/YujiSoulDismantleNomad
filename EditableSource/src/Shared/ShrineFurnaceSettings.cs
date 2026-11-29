@@ -29,8 +29,8 @@ namespace ShrineNomad
         public static bool WithoutConditions=true;
 
         [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Domain Furnace Without Conditions","On (default): inside your domain, hold Furnace in both hands and bring them together - the arrow forms on its own. Let go to launch it (pulling back first is optional). No Binding Vow, technique hits, debris heating, T-pose or full draw needed, and it works in any domain. Off: the Domain Furnace's full conditions apply.")]
-        [ModOptionOrder(4)]
+        [ModOption("Domain Furnace Without Conditions","On (default): anywhere - in a domain or not - select Furnace on both hands and hold both Triggers: the palms are at once fully ignited. Bring the hands together and the arrow forms; press Grip and draw back, then let go to fire. Without a domain the blast reaches 200m. No Binding Vow, technique hits, debris heating or T-pose needed. Off: the Domain Furnace's full conditions apply, inside your domain only.")]
+        [ModOptionOrder(5)]
         public static bool DomainWithoutConditions=true;
 
         /// <summary>True when Furnace's conditions are lifted.</summary>
