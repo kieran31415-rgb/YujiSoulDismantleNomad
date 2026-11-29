@@ -158,6 +158,8 @@ namespace ShrineNomad
             if(open==null || !open.contentArea || driver.gameObject!=open.contentArea.gameObject){driver.enabled=false;return;}
             try
             {
+                // R52: The Fallen switched on with the page open starts the animation there and then.
+                if(!styled && ShrineRuntime.IsActive){styled=true;skip=false;played=true;openedAt=Time.unscaledTime;}
                 if(!styled)
                 {
                     if(Time.unscaledTime>=nextScan){nextScan=Time.unscaledTime+.5f;Scan();}

@@ -83,28 +83,114 @@ namespace ShrineNomad
                 }
             // The plane through the world: a fan of rays in the cut, every surface each one crosses (up to 8 deep)
             // gets the cut along the line where the plane meets it.
+            // R52: hits from neighbouring rays on the same surface are joined into one continuous cut, and where the
+            // fan's rays thin out (a floor running away from you) the cut is followed along the surface out to 120m, so
+            // the line never breaks into dashes or trails off.
             bool marks=ShrineDismantleVisibility.WallCuts;
             float step=2f*HalfAngle/(150-1);
+            var open=new List<Chain>();var done=new List<Chain>();
+            var sorted=new List<RaycastHit>(8);
             for(int k=0;k<150;k++)
             {
                 Vector3 d=Ray(-HalfAngle+k*step);
                 Vector3 from=origin+d*StartAt;
                 int n=Physics.RaycastNonAlloc(from,d,Hits,Range,~0,QueryTriggerInteraction.Ignore);
+                sorted.Clear();
                 for(int h=0;h<n;h++)
                 {
                     RaycastHit hit=Hits[h];
                     if(!hit.collider || hit.normal.sqrMagnitude<.01f)continue;
                     if(hit.collider.GetComponentInParent<Creature>())continue;
+                    sorted.Add(hit);
+                }
+                sorted.Sort((x,y)=>x.distance.CompareTo(y.distance));
+                var next=new List<Chain>();
+                foreach(RaycastHit hit in sorted)
+                {
                     Vector3 line=Vector3.Cross(normal,hit.normal);
                     if(line.sqrMagnitude<.01f)line=axis;
                     line.Normalize();
                     float span=Mathf.Clamp((hit.distance+StartAt)*step*Mathf.Deg2Rad*1.25f,.4f,7f);
-                    if(marks && ShrineTerrainScars.Scarrable(hit.collider)){ShrineTerrainScars.Line(hit.point,hit.normal,line,span,.085f);scars++;}
-                    if((k+h)%5==0)ShrineVfx.WorldScar(hit.point,hit.normal,line,span);
+                    if((k+next.Count)%5==0)ShrineVfx.WorldScar(hit.point,hit.normal,line,span);
+                    if(!marks || !ShrineTerrainScars.Scarrable(hit.collider))continue;
+                    Chain join=null;
+                    foreach(Chain ch in open)
+                    {
+                        if(ch.collider!=hit.collider || Vector3.Dot(ch.Normal,hit.normal)<.85f)continue;
+                        if((ch.Last-hit.point).magnitude>45f)continue;
+                        join=ch;break;
+                    }
+                    if(join!=null){open.Remove(join);}
+                    else join=new Chain{collider=hit.collider};
+                    join.points.Add(hit.point);join.normals.Add(hit.normal);join.lines.Add(line);join.spans.Add(span);
+                    next.Add(join);
                 }
+                done.AddRange(open);open=next;
             }
+            done.AddRange(open);
+            foreach(Chain ch in done)scars+=Draw(ch);
             ShrineVfx.WorldSplit(origin,forward,axis,normal,Range,HalfAngle,hand);
             Debug.Log("[SHRINE] World Cutting Slash: "+killed+" cut down, "+scars+" surface cuts");
+        }
+
+        private sealed class Chain
+        {
+            internal Collider collider;
+            internal readonly List<Vector3> points=new List<Vector3>(),normals=new List<Vector3>(),lines=new List<Vector3>();
+            internal readonly List<float> spans=new List<float>();
+            internal Vector3 Last{get{return points[points.Count-1];}}
+            internal Vector3 Normal{get{return normals[normals.Count-1];}}
+        }
+        private const float CutWidth=.06f;
+
+        /// <summary>Draws one surface's cut: a single hit is a short gash; joined hits are one unbroken band, followed
+        /// on along the surface past the last hit until it ends or reaches 120m.</summary>
+        private int Draw(Chain ch)
+        {
+            if(ch.points.Count==1)
+            {
+                ShrineTerrainScars.Line(ch.points[0],ch.normals[0],ch.lines[0],ch.spans[0],.085f);
+                return 1;
+            }
+            var pts=new List<Vector3>(ch.points);var nrm=new List<Vector3>(ch.normals);
+            // The two ends: follow the cut on along the surface (mostly matters for the far end of a floor).
+            Extend(pts,nrm,false);Extend(pts,nrm,true);
+            for(int i=1;i<pts.Count;i++)
+                ShrineTerrainScars.Ribbon(pts[i-1],pts[i],(nrm[i-1]+nrm[i]).normalized,CutWidth,i==1,i==pts.Count-1);
+            return pts.Count-1;
+        }
+
+        /// <summary>Walks the line where the cut plane meets this surface outward from one end of the chain, 1.5m at a
+        /// time, re-finding the surface under each step, until it runs out (an edge or a step) or reaches 120m.</summary>
+        private void Extend(List<Vector3> pts,List<Vector3> nrm,bool atStart)
+        {
+            int last=atStart?0:pts.Count-1,prev=atStart?1:pts.Count-2;
+            Vector3 p=pts[last],n=nrm[last];
+            Vector3 dir=Vector3.ProjectOnPlane(p-pts[prev],normal);
+            if(dir.sqrMagnitude<1e-4f)return;
+            dir.Normalize();
+            // Only outward: away from you (the near end is already covered by the dense near rays).
+            if(Vector3.Dot(dir,p-origin)<=0f)return;
+            var add=new List<Vector3>();var addN=new List<Vector3>();
+            for(int s=0;s<90;s++)
+            {
+                Vector3 along=Vector3.Cross(normal,n);
+                if(along.sqrMagnitude<.01f)break;
+                along.Normalize();
+                if(Vector3.Dot(along,dir)<0f)along=-along;
+                Vector3 q=p+along*1.5f;
+                if(Vector3.ProjectOnPlane(q-origin,normal).magnitude>Range)break;
+                RaycastHit h;
+                if(!Physics.Raycast(q+n*.6f,-n,out h,1.2f,~0,QueryTriggerInteraction.Ignore))break;
+                if(!ShrineTerrainScars.Scarrable(h.collider) || Vector3.Dot(h.normal,n)<.8f)break;
+                // Keep the point on the cut plane.
+                Vector3 hp=h.point-normal*Vector3.Dot(h.point-origin,normal);
+                add.Add(hp);addN.Add(h.normal);
+                dir=along;p=hp;n=h.normal;
+            }
+            if(add.Count==0)return;
+            if(atStart){add.Reverse();addN.Reverse();pts.InsertRange(0,add);nrm.InsertRange(0,addN);}
+            else{pts.AddRange(add);nrm.AddRange(addN);}
         }
 
         /// <summary>Kills and cuts a creature if any of its body crosses the plane (in the fan, within range).</summary>

@@ -170,13 +170,19 @@ namespace ShrineNomad
             // About one probe every 2m across the slash (7 to 41 probes).
             int rays=Mathf.Clamp(Mathf.RoundToInt(width/2f)+1,7,41);
             float spacing=width/(rays-1);
+            // R52: neighbouring probes on the same surface are joined into one even band (no dashed lens chain).
+            bool havePrev=false;RaycastHit prev=default(RaycastHit);
             for(int k=0;k<rays && scars<MaxScars;k++)
             {
                 Vector3 start=from+cutAxis*((k/(float)(rays-1)-.5f)*width);
                 RaycastHit h;
-                if(!Physics.Raycast(start,forward,out h,step+.05f,~0,QueryTriggerInteraction.Ignore))continue;
-                if(!ShrineTerrainScars.Scarrable(h.collider))continue;
-                ShrineTerrainScars.Line(h.point,h.normal,cutAxis,spacing*1.05f,.07f);
+                if(!Physics.Raycast(start,forward,out h,step+.05f,~0,QueryTriggerInteraction.Ignore)){havePrev=false;continue;}
+                if(!ShrineTerrainScars.Scarrable(h.collider)){havePrev=false;continue;}
+                bool joined=havePrev && prev.collider==h.collider && Vector3.Dot(prev.normal,h.normal)>.85f &&
+                    (prev.point-h.point).magnitude<spacing*2.5f;
+                if(joined)ShrineTerrainScars.Ribbon(prev.point,h.point,(prev.normal+h.normal).normalized,.05f,false,false);
+                else ShrineTerrainScars.Line(h.point,h.normal,cutAxis,spacing*1.05f,.07f);
+                prev=h;havePrev=true;
                 Sounded(h.point);
                 if(k%3==0)ShrineVfx.SurfaceCut(h.point,h.normal,cutAxis,spacing);
                 scars++;

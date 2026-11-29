@@ -12,8 +12,8 @@ namespace ShrineNomad
     /// </summary>
     internal static class ShrineTerrainScars
     {
-        private sealed class Scar{internal Vector3 a,b,n;internal float width,born;}
-        private const int Max=360;
+        private sealed class Scar{internal Vector3 a,b,n;internal float width,born;internal bool flat,capA,capB;}
+        private const int Max=1400;
         private const float Life=40f,FadeTime=6f;
         private static readonly List<Scar> scars=new List<Scar>(Max);
         private static Mesh mesh;private static Material mat;
@@ -57,14 +57,23 @@ namespace ShrineNomad
             Add(a,b,normal.sqrMagnitude>.01f?normal.normalized:Vector3.up,width);
         }
 
-        private static void Add(Vector3 a,Vector3 b,Vector3 n,float width)
+        /// <summary>R52: one piece of a continuous cut - an even-width band (no lens taper), so a chain of them
+        /// reads as one unbroken line; only the chain's two ends come to a point.</summary>
+        internal static void Ribbon(Vector3 a,Vector3 b,Vector3 normal,float width,bool capA,bool capB)
+        {
+            if((b-a).sqrMagnitude<.0004f || normal.sqrMagnitude<.01f)return;
+            width*=ShrineVfx.Scale(1.25f,1.5f);
+            Add(a,b,normal.normalized,width,true,capA,capB);
+        }
+
+        private static void Add(Vector3 a,Vector3 b,Vector3 n,float width,bool flat=false,bool capA=false,bool capB=false)
         {
             Ensure();
             // Never in the player's face.
             Camera cam=Camera.main;
             if(cam && ((a+b)*.5f-cam.transform.position).sqrMagnitude<.64f)return;
             if(scars.Count>=Max)scars.RemoveAt(0);
-            scars.Add(new Scar{a=a+n*.012f,b=b+n*.012f,n=n,width=Mathf.Max(.012f,width),born=Time.time});
+            scars.Add(new Scar{a=a+n*.012f,b=b+n*.012f,n=n,width=Mathf.Max(.012f,width),born=Time.time,flat=flat,capA=capA,capB=capB});
             builtFrame=-1;
         }
 
@@ -77,6 +86,34 @@ namespace ShrineNomad
         }
 
         internal static void Clear(){scars.Clear();builtFrame=-1;}
+
+        /// <summary>An even band from a to b (overlapping its neighbours a little so joints never gap); a capped end
+        /// tapers to a point beyond the end.</summary>
+        private static void Band(Scar s,Vector3 dir,float len,Vector3 side,float alpha)
+        {
+            Color core=new Color(0f,0f,0f,.97f*alpha),rim=new Color(.08f,.05f,.04f,0f);
+            float w=s.width;
+            Vector3 a=s.a-dir*(s.capA?0f:w*.5f),b=s.b+dir*(s.capB?0f:w*.5f);
+            Vector3 inner=side*.7f,outer=side*1.6f;
+            int i=v.Count;
+            v.Add(a+inner);v.Add(b+inner);v.Add(b-inner);v.Add(a-inner);          // core
+            v.Add(a+outer);v.Add(b+outer);v.Add(b-outer);v.Add(a-outer);          // soft rim
+            c.Add(core);c.Add(core);c.Add(core);c.Add(core);c.Add(rim);c.Add(rim);c.Add(rim);c.Add(rim);
+            t.Add(i);t.Add(i+1);t.Add(i+2);t.Add(i);t.Add(i+2);t.Add(i+3);
+            t.Add(i+4);t.Add(i+5);t.Add(i+1);t.Add(i+4);t.Add(i+1);t.Add(i);
+            t.Add(i+3);t.Add(i+2);t.Add(i+6);t.Add(i+3);t.Add(i+6);t.Add(i+7);
+            if(s.capA)Tip(a,-dir,inner,outer,w,core,rim);
+            if(s.capB)Tip(b,dir,inner,outer,w,core,rim);
+        }
+        private static void Tip(Vector3 at,Vector3 dir,Vector3 inner,Vector3 outer,float w,Color core,Color rim)
+        {
+            int i=v.Count;
+            Vector3 point=at+dir*Mathf.Max(.25f,w*6f);
+            v.Add(at+inner);v.Add(at-inner);v.Add(point);v.Add(at+outer);v.Add(at-outer);
+            c.Add(core);c.Add(core);c.Add(core);c.Add(rim);c.Add(rim);
+            t.Add(i);t.Add(i+1);t.Add(i+2);
+            t.Add(i+3);t.Add(i);t.Add(i+2);t.Add(i+1);t.Add(i+4);t.Add(i+2);
+        }
 
         internal static void Draw()
         {
@@ -98,6 +135,7 @@ namespace ShrineNomad
                 Vector3 side=Vector3.Cross(s.n,dir).normalized*(s.width*.5f*open);
                 Vector3 mid=(s.a+s.b)*.5f;
                 int i=v.Count;
+                if(s.flat){Band(s,dir,len,side,alpha);continue;}
                 // Lens-shaped gash: sharp ends, widest in the middle; black core, dark brown rim.
                 // R46: environmental cuts keep their dark colour whatever the Slash Colour (Pure White too).
                 Color core=new Color(0f,0f,0f,.97f*alpha),rim=new Color(.08f,.05f,.04f,.0f);

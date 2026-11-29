@@ -78,6 +78,24 @@ namespace ShrineNomad
                         if(dup.TryGetValue(f[i].proximal.mesh,out p0) && dup.TryGetValue(f[i].intermediate.mesh,out p1) && dup.TryGetValue(f[i].distal.mesh,out p2))
                             s.fingers[i]=new[]{p0,p1,p2};
                     }
+                    // R52: the finger bones are not always children of the hand bone, so they were left behind in the
+                    // upper arms' pose while the hand moved to the sign (the stretched hands). Every finger bone, and
+                    // any bone between it and the hand, moves with the hand.
+                    foreach(Transform[] chain in s.fingers)
+                    {
+                        if(chain==null)continue;
+                        foreach(Transform d in chain)if(d && !s.handSeg.Contains(d)){s.handSeg.Remove(d);s.foreSeg.Remove(d);s.upperSeg.Remove(d);s.handSeg.Add(d);}
+                    }
+                    for(int i=0;i<5;i++)
+                    {
+                        if(f[i]==null || f[i].proximal==null || !f[i].proximal.mesh)continue;
+                        for(Transform o=f[i].proximal.mesh.parent;o && o!=hand && o!=fore && o!=upper && !fore.IsChildOf(o);o=o.parent)
+                        {
+                            Transform d;
+                            if(!dup.TryGetValue(o,out d) || s.handSeg.Contains(d))continue;
+                            s.foreSeg.Remove(d);s.upperSeg.Remove(d);s.handSeg.Add(d);
+                        }
+                    }
                     if(rh.fingerMiddle!=null && rh.fingerMiddle.proximal!=null && rh.fingerMiddle.proximal.mesh)
                         point=rh.fingerMiddle.proximal.mesh.position-hand.position;
                     s.localPalm=Quaternion.Inverse(hand.rotation)*rh.PalmDir;
@@ -156,6 +174,23 @@ namespace ShrineNomad
             Quaternion rh=rf;
             if(n1.sqrMagnitude>1e-4f && n2.sqrMagnitude>1e-4f)
                 rh=Quaternion.LookRotation(pointTo,n2.normalized)*Quaternion.Inverse(Quaternion.LookRotation(p1.normalized,n1.normalized))*rf;
+            // R52: half the hand's turn about the forearm is taken by the forearm itself (it twists along its length,
+            // as a real forearm does), so the wrist is never wrung round.
+            Vector3 foreAxis=target-elbow;
+            if(foreAxis.sqrMagnitude>1e-6f)
+            {
+                foreAxis.Normalize();
+                Quaternion extra=rh*Quaternion.Inverse(rf);
+                Vector3 im=new Vector3(extra.x,extra.y,extra.z);
+                Vector3 pr=foreAxis*Vector3.Dot(im,foreAxis);
+                Quaternion twist=new Quaternion(pr.x,pr.y,pr.z,extra.w);
+                float mag=Mathf.Sqrt(twist.x*twist.x+twist.y*twist.y+twist.z*twist.z+twist.w*twist.w);
+                if(mag>1e-5f)
+                {
+                    twist=new Quaternion(twist.x/mag,twist.y/mag,twist.z/mag,twist.w/mag);
+                    rf=Quaternion.Slerp(Quaternion.identity,twist,.5f)*rf;
+                }
+            }
             Move(s.upperSeg,u0,u0,ru,w);
             Move(s.foreSeg,f0,elbow,rf,w);
             Move(s.handSeg,h0,target,rh,w);
