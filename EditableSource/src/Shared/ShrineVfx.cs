@@ -1065,6 +1065,8 @@ namespace ShrineNomad
             if(!bladeU)bladeU=Make(false,false);return bladeU;
         }
         internal static Texture2D GlowAcrossV(){if(!glowV)glowV=Make(true,true);return glowV;}
+        private static Texture2D glowU;
+        internal static Texture2D GlowAcrossU(){if(!glowU)glowU=Make(false,true);return glowU;}
         private static Texture2D Make(bool acrossV,bool glow)
         {
             const int N=64,M=4;

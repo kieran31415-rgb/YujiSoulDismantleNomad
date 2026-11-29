@@ -59,6 +59,17 @@ selecting on the spell wheel never casts.
   wherever you are.
 - Let go between 2.5s and 6s: the ordinary 50m charged slash.
 
+**Cube : hand down at your side, grip, then hold the trigger (0.2s)**
+- With Dismantle selected and your hand hanging by your hip (below the chest, not pushed forward), hold the grip
+  and then hold the trigger for 0.2s. Whoever you are looking at (within 10 degrees of your gaze, up to 30m) is diced,
+  as Sukuna does to the girl in Shibuya: their body freezes black with a tight white grid and a white outline, then
+  from the head down it bursts into hundreds of small black pieces with bright white edges that fly off and vanish.
+  Blood is thrown the way the pieces go: a splat on the wall or floor behind them and one running from their feet.
+- Only works on enemies on 150 HP or less, or dead ones. Corpses and the loose pieces of earlier cuts are diced too
+  (look at a severed piece to dice it and anything else from that body nearby). Nobody in your sights: a short buzz.
+- The grip still does the Karate chop wherever your hand is. Only grip-then-trigger at your side is the Cube; a fully
+  charged World Cutting Slash still gives the Waffle there.
+
 **Waffle : with the World Cutting Slash charged, hold the trigger too for 4s, then let go of both**
 - Once the World Cutting Slash is fully charged (grip held), press and hold the trigger as well. Over 4s the white
   line spreads into a grid: rows and columns 1.5m apart grow out from it until the grid is 60x60m. The controller

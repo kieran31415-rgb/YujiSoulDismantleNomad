@@ -47,6 +47,10 @@ namespace ShrineNomad
         // R64: the Waffle - with the World Cutting Slash charged, holding the trigger too grows it into a 60x60m grid
         // of World Cutting Slashes 1.5m apart over 4s; letting go of both trigger and grip launches it.
         private const float WaffleSeconds=4f;
+        // R66: the Cube - grip, then hold the trigger 0.2s with the hand down at your side.
+        private const float CubeHold=.2f;
+        private float cubeHoldStart=-1f;
+        private bool cubeDone;
         private bool waffleCharging,waffleReady;
         private float waffleBegan;
         private const float SignStillTolerance = .07f;   // metres the hand may drift (body-relative) while forming
@@ -224,6 +228,7 @@ namespace ShrineNomad
             // Dismantle is selected. Never selected via a visual option.
             bool triggerPressed=hand.playerHand.controlHand.useAxis>=TriggerGate;
             if(TickWaffle(hand,triggerPressed,now))return;
+            if(TickCube(hand,triggerPressed,now))return;
             if(clawArmed)
             {
                 // R34 fix: the claw used to need the trigger held, so it ended the moment the trigger was let go
@@ -745,6 +750,34 @@ namespace ShrineNomad
             ShrineWorldWarp.Hold(hand,1f,true);
             if(pose)pose.Request(hand,true,true,false,false,1f,false);
             return true;
+        }
+
+        /// <summary>R66: the Cube. Grip held (the Karate hand), then the trigger held 0.2s with the hand down at your
+        /// side: whoever you look at is diced (ShrineCube). It owns the rest of that trigger press either way, so it never
+        /// falls through into the ordinary trigger casts. A charged World Cutting Slash takes the Waffle instead.</summary>
+        private bool TickCube(RagdollHand hand,bool triggerPressed,float now)
+        {
+            if(!triggerPressed){cubeHoldStart=-1f;cubeDone=false;return false;}
+            if(cubeDone)return true;
+            if(mode!=CastMode.Karate || hand.grabbedHandle)return false;
+            if(GripStrength(hand.playerHand.controlHand)<.45f || !HandAtSide(hand)){cubeHoldStart=-1f;return false;}
+            if(cubeHoldStart<0f){cubeHoldStart=now;ShrineVfx.Haptic(hand,.15f);}
+            if(now-cubeHoldStart<CubeHold)return true;
+            cubeDone=true;
+            bool cast=ShrineCube.TryCast(hand);
+            if(cast){ResetCasting();cubeDone=true;}
+            return true;
+        }
+
+        /// <summary>The hand hanging down by your hip: below the chest, beside the body and not pushed forward
+        /// (measured from your head, turned with it).</summary>
+        private static bool HandAtSide(RagdollHand hand)
+        {
+            Camera cam=Camera.main;
+            if(!cam || !hand || !hand.playerHand)return false;
+            Quaternion yaw=Quaternion.Euler(0f,cam.transform.eulerAngles.y,0f);
+            Vector3 local=Quaternion.Inverse(yaw)*(hand.playerHand.transform.position-cam.transform.position);
+            return local.y<-.40f && local.y>-1.30f && Mathf.Abs(local.x)<.50f && local.z<.25f && local.z>-.35f;
         }
 
         /// <summary>The hand held out in front, pointing roughly where you look (clearly aiming).</summary>

@@ -198,6 +198,21 @@ namespace ShrineNomad
             return piece ? piece : null;
         }
 
+        /// <summary>R66: every loose Zandatsu piece in the scene (one search; for the Cube).</summary>
+        internal static Component[] AllPieces()
+        {
+            Resolve();
+            if (pieceType == null) return new Component[0];
+            try
+            {
+                UnityEngine.Object[] found = UnityEngine.Object.FindObjectsOfType(pieceType);
+                var list = new System.Collections.Generic.List<Component>(found.Length);
+                foreach (UnityEngine.Object o in found) { Component c = o as Component; if (c && c.gameObject.activeInHierarchy) list.Add(c); }
+                return list.ToArray();
+            }
+            catch (Exception) { return new Component[0]; }
+        }
+
         internal static bool IsPiece(Component c)
         {
             return PieceOf(c) != null;
