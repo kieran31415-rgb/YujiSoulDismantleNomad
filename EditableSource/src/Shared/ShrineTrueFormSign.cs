@@ -37,11 +37,11 @@ namespace ShrineNomad
         /// <summary>Finds each lower arm's duplicate chain once the arms are copied (called at the end of Build).</summary>
         private void PrepareSign(Creature player)
         {
-            signLeft=Side(player,true);signRight=Side(player,false);
+            signLeft=SignChain(player,true);signRight=SignChain(player,false);
             Debug.Log("[SHRINE TrueForm] lower-arm hand sign: left="+(signLeft!=null && signLeft.ok)+" right="+(signRight!=null && signRight.ok));
         }
 
-        private SignSide Side(Creature player,bool left)
+        private SignSide SignChain(Creature player,bool left)
         {
             try
             {
