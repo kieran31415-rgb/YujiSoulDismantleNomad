@@ -343,7 +343,7 @@ namespace ShrineNomad
             // R51: flat (2D) - the same loudness wherever you stand.
             Flat("heavy-slash.wav",1f);
             Flat("slash-heavy-low.wav",1f);
-            Flat("nuke-bomb.wav",.5f);
+            Flat("world-cutting-slash.wav",1f);   // R53: its own sound (was the nuke)
         }
         /// <summary>Where the cut crosses a surface.</summary>
         internal static void WorldScar(Vector3 p,Vector3 n,Vector3 line,float span)
@@ -358,11 +358,7 @@ namespace ShrineNomad
         /// <summary>A creature cut by it.</summary>
         internal static void WorldHit(Vector3 p,Vector3 outward,Vector3 line)
         {
-            int tier=Tier;
-            if(tier==Regular)return;
-            ShrineVfxDriver d=D;
-            d.ImpactFrame(p,ViewNormal(p,outward),1.2f,10,.18f);
-            if(tier>=High)d.BloodMist(p,outward,14);
+            // R53: nothing bursts off a creature it cuts (no ink shards, no blood mist).
         }
         private static float nextWorldCrack;
         /// <summary>Cracks running off the torn line through the air for a moment.</summary>
