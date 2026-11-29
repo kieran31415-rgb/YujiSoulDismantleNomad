@@ -260,19 +260,41 @@ namespace ShrineNomad
                     Transform row=c.transform;
                     while(row.parent && !row.parent.GetComponent(layoutGroup))row=row.parent;
                     if(!row.parent)break;
-                    string name="SHRINE_Clip_"+clip[1];
+                    string key=clip[2],explanation=clip[1];
+                    string name="SHRINE_Clip_"+key;
                     if(row.parent.Find(name))break;
-                    Texture2D tex=Clip(clip[1]);
+                    Texture2D tex=Clip(key);
                     if(!tex)break;
                     var holder=new GameObject(name,typeof(RectTransform));holder.layer=row.gameObject.layer;
                     holder.transform.SetParent(row.parent,false);
                     holder.transform.SetSiblingIndex(row.GetSiblingIndex()+1);
                     Component le=holder.AddComponent(layoutElement);
-                    layoutElement.GetProperty("minHeight").SetValue(le,310f,null);
-                    layoutElement.GetProperty("preferredHeight").SetValue(le,310f,null);
+                    float textHeight=string.IsNullOrEmpty(explanation)?0f:120f;
+                    layoutElement.GetProperty("minHeight").SetValue(le,310f+textHeight,null);
+                    layoutElement.GetProperty("preferredHeight").SetValue(le,310f+textHeight,null);
+                    if(textHeight>0f)
+                    {
+                        // The explanation, above the clip: a copy of the entry's own label (same font and style).
+                        var words=UnityEngine.Object.Instantiate(c.gameObject,holder.transform,false);
+                        words.name="Explanation";
+                        foreach(Component extra in words.GetComponents<Component>())
+                            if(extra && extra.GetType().Name.Contains("Layout"))UnityEngine.Object.Destroy(extra);
+                        var wr=(RectTransform)words.transform;
+                        wr.anchorMin=new Vector2(0f,1f);wr.anchorMax=new Vector2(1f,1f);wr.pivot=new Vector2(.5f,1f);
+                        wr.sizeDelta=new Vector2(-24f,textHeight);wr.anchoredPosition=Vector2.zero;
+                        Component tmp=words.GetComponent(tmpType);
+                        if(tmp)
+                        {
+                            pText.SetValue(tmp,explanation,null);
+                            PropertyInfo wrap=tmpType.GetProperty("enableWordWrapping");if(wrap!=null)wrap.SetValue(tmp,true,null);
+                            PropertyInfo auto=tmpType.GetProperty("enableAutoSizing");if(auto!=null)auto.SetValue(tmp,true,null);
+                            PropertyInfo min=tmpType.GetProperty("fontSizeMin");if(min!=null)min.SetValue(tmp,8f,null);
+                        }
+                    }
                     var pic=new GameObject("Clip",typeof(RectTransform));pic.layer=row.gameObject.layer;
                     pic.transform.SetParent(holder.transform,false);
-                    var rt=(RectTransform)pic.transform;rt.anchorMin=rt.anchorMax=new Vector2(.5f,.5f);rt.sizeDelta=new Vector2(171f,304f);
+                    var rt=(RectTransform)pic.transform;rt.anchorMin=rt.anchorMax=new Vector2(.5f,0f);rt.pivot=new Vector2(.5f,0f);
+                    rt.sizeDelta=new Vector2(171f,304f);rt.anchoredPosition=new Vector2(0f,3f);
                     Component raw=pic.AddComponent(rawImageType);
                     pRawTexture.SetValue(raw,tex,null);pRaycast.SetValue(raw,false,null);
                     Debug.Log("[SHRINE Menu] clip placed under "+clip[0]);
