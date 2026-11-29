@@ -18,7 +18,7 @@ namespace ShrineNomad
     internal sealed partial class ShrineTrueForm
     {
         // Median face colour of the model's skin texture (for matching this body's skin tone).
-        private static readonly Color ModelHeadSkin=new Color(.502f,.3647f,.3216f);
+        private static readonly Color ModelHeadSkin=new Color(.5059f,.3686f,.3294f);
         private readonly List<Renderer> hiddenHead=new List<Renderer>();
         private float headScale;          // 0 = head not replaced
         private bool builtWithHead;
