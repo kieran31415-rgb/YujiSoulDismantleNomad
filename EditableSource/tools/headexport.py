@@ -3,7 +3,7 @@ from PIL import Image
 Image.MAX_IMAGE_PIXELS=None
 H=pickle.load(open('x/head_final2.pkl','rb'))
 OUT='/home/claude/src/ShrineBeta/Assets/TrueForm'
-def ycut(d):t=np.clip((-0.08-d)/0.16,0,1);return -0.15+0.05*t
+import sys;sys.path.insert(0,'.');from neckw import ycut,neck_weight
 def vnorm(P,T):
     n=np.cross(P[T[:,1]]-P[T[:,0]],P[T[:,2]]-P[T[:,0]]);N=np.zeros_like(P)
     for i in range(3):np.add.at(N,T[:,i],n)
@@ -25,7 +25,7 @@ def write(name,P,N,UV,T,W,texid=None,maxsize=1024,solid=None,post=None):
         f.write(np.c_[P,N,nu,nv,W].astype('<f4').tobytes());f.write(T.astype('<i4').tobytes())
     print(name,len(P),len(T),'tex',cr.size)
     return cr,nu,nv
-S=H['skin'];P=S['P'];h=P[:,1]-ycut(P[:,2]);w=1-np.clip(h/0.05,0,1);w=w*w*(3-2*w)
+S=H['skin'];P=S['P'];h=P[:,1]-ycut(P[:,2]);w=neck_weight(P)
 ring=S['ring']&(h<0.02);w[ring]=2.0
 import cv2
 FP=pickle.load(open('x/foldparams.pkl','rb'))

@@ -29,6 +29,26 @@ Aff=(Lap0[F][:,F]+sp.identity(len(F))*1e-6).tocsc();Afc=Lap0[F][:,C]
 for k in range(3):Dj[F,k]=sla.spsolve(Aff,-Afc@Dj[C,k])
 W=W+Dj
 print('jaw core',core.sum(),'band',band.sum(),'max jaw move cm',round(np.linalg.norm(Dj,axis=1).max()*100,2))
+# ---- 1b) lower face toward a real resting face (the uploaded neutral reference), scaled to his skull
+REFW=g('ref',0.0)
+if REFW>0:
+    sys.path.insert(0,'ref');from load_ref import ref_model
+    Q,QT,_=ref_model();Q=Q*np.array([g('rsx',0.965),1.0,g('rsz',0.885)])
+    A_,B_,C_=Q[QT[:,0]],Q[QT[:,1]],Q[QT[:,2]];dense=[Q]
+    for a_,b_ in [(1/3,1/3),(.5,.5),(.5,0),(0,.5),(.2,.6),(.6,.2),(.2,.2)]:dense.append(A_*(1-a_-b_)+B_*a_+C_*b_)
+    dense=np.concatenate(dense);rt=cKDTree(dense)
+    y,d,x=W[:,1],W[:,2],W[:,0]
+    wr=ss(-0.012,-0.042,y)                          # below the cheekbones
+    wr*=ss(-0.135,-0.100,d)                         # in front of the ear
+    wr*=ss(-0.185,-0.150,y)                         # above the throat
+    nose=ss(-0.074,-0.063,y)*(1-ss(0.030,0.042,np.abs(x)));wr*=1-nose   # not the nose (incl. its base and nostrils)
+    wr*=(deg0>0)
+    dd,j=rt.query(W,k=4);ww=1/(dd+1e-4);ww/=ww.sum(1,keepdims=True);tgt_=(dense[j]*ww[:,:,None]).sum(1)
+    Dr=(tgt_-W)*(wr*REFW)[:,None]
+    for it in range(int(g('refsmooth',70))):                             # smooth the pull so it follows the surface, not its noise
+        Dr=Dr*0.5+0.5*(Adj0@Dr)/np.maximum(deg0,1)[:,None];Dr[wr<=0]=0
+    W=W+Dr
+    print('toward the reference: max move cm',round(np.linalg.norm(Dr,axis=1).max()*100,2))
 # ---- 2) lips: harmonic closure of the remaining gap
 M=pickle.load(open('x/mouthloop.pkl','rb'));loopP=M['W'][M['loop']]
 tree0=cKDTree(W0);_,li=tree0.query(loopP);loop=li;L=W[loop];n=len(loop)
@@ -65,7 +85,7 @@ for c,o in ((up,lo),(lo,up)):
         xx=xc-half+2*half*ti
         edge=4*ti*(1-ti)                                      # 0 at the corners, 1 mid-mouth
         lap=0.0015*edge*(-1 if c is up else 1)                # upper lip tucks just over the lower one
-        yy=yc+CORNER*((xx-xc)/half)**2+lap
+        u_=(xx-xc)/half;yy=yc+CORNER*u_**2+lap+g('smirk',0.0)*max(0.0,-u_)**2.2   # smirk: his left corner (no growth side) lifts
         tf=tooth_front(np.array([[xx,yy,0]]))[0]
         dz=(L[j,2]+np.interp(ti,to,L[o,2]))/2-0.004*edge
         if tf>-0.5:dz=max(dz,tf+0.002)                   # inner lip edge rests on the teeth
@@ -100,7 +120,7 @@ def fold_mask(P):
         m=np.maximum(m,1-np.clip((e-0.55)/0.45,0,1))
     m=m*m*(3-2*m)
     m*=np.clip((P[:,2]+0.11)/0.03,0,1)                                   # front of the face only
-    nose=(np.abs(P[:,0])<0.026)&(P[:,1]>-0.062);m[nose]=0
+    nosez=(1-np.clip((np.abs(P[:,0])-0.030)/0.012,0,1))*np.clip((P[:,1]+0.074)/0.010,0,1);m*=1-nosez   # keep off the nose wings
     lips=np.sqrt(((P[:,0]-xc)/(half+0.004))**2+((P[:,1]-yc)/0.014)**2);m*=np.clip((lips-1)/0.5,0,1)
     return m
 mask=fold_mask(W)*SMOOTH
@@ -120,6 +140,9 @@ for it in range(int(g('lipiters',45))):
     nb=(Adj@W)/np.maximum(deg,1)[:,None];W=W+(nb-W)*lipm[:,None]
     tf2=tooth_front(W[idx]);lim=tf2+0.007;sel_=(tf2>-0.5)&~loopset[idx]&(W[idx,2]<lim)
     W[idx[sel_],2]=lim[sel_]                       # lips settle on the teeth, smoothly
+# the nose is never part of the expression change: restore it exactly, fading over 1cm
+nz=(1-ss(0.032,0.044,np.abs(W0[:,0])))*ss(-0.0605,-0.0545,W0[:,1])*(W0[:,2]>-0.07)
+W=W*(1-nz[:,None])+W0*nz[:,None]
 Dall=W-W0
 print('max move cm',np.round(np.abs(Dall).max(0)*100,2))
 pickle.dump(dict(xc=xc,half=half,yc=yc),open('x/foldparams.pkl','wb'))
@@ -128,4 +151,13 @@ live=np.where(deg>0)[0];tr=cKDTree(W0[live])     # only skin that is still part 
 for nm in ['mask','eyes','brows','ring']:
     p=H[nm];dd,j=tr.query(p['P'],k=6);ww=1/(dd+1e-4);ww/=ww.sum(1,keepdims=True)
     out[nm]=dict(p);out[nm]['P']=p['P']+(Dall[live][j]*ww[:,:,None]).sum(1)
+# the growth's lower corner rested on the grinning lip: where it now floats in front of the skin, lay it back on
+Sk=W[inv];front=(S['N'][:,2]>0.2)&(Sk[:,2]>-0.08);ft=cKDTree(Sk[front][:,:2]);SD=Sk[front][:,2]
+M=out['mask']['P'].copy();low=M[:,1]<-0.045
+dd,j=ft.query(M[:,:2],k=3);surf=SD[j].max(1)
+over=M[:,2]-(surf+0.005);fix=low&(over>0)
+fade=np.clip((-0.045-M[:,1])/0.012,0,1)
+M[fix,2]-=over[fix]*fade[fix]
+print('growth vertices laid back onto the skin',int(fix.sum()),'max cm',round(float((over*fade)[fix].max()*100) if fix.any() else 0,2))
+out['mask']['P']=M
 pickle.dump(out,open('x/head_neutral.pkl','wb'))

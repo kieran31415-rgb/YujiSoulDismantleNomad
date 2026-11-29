@@ -1,7 +1,8 @@
 import pickle,numpy as np,sys
+sys.path.insert(0,'.')
 sys.path.insert(0,'.');from qemuv import decimate
 H=pickle.load(open('x/head_neutral.pkl','rb'));S=H['skin'];P,T=S['P'],S['T']
-def ycut(d):t=np.clip((-0.08-d)/0.16,0,1);return -0.15+0.05*t      # under the jaw at the front, up to the nape at the back
+sys.path.insert(0,'.');from neckw import ycut
 c=P[T];keep=(c[:,:,1]>ycut(c[:,:,2])).all(1)&(np.abs(c[:,:,0])<0.12).all(1)
 T=T[keep];used=np.unique(T);r=-np.ones(len(P),int);r[used]=np.arange(len(used))
 P=P[used];N=S['N'][used];UV=S['UV'][used];T=r[T]
