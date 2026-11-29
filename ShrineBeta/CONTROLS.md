@@ -8,6 +8,15 @@ selecting on the spell wheel never casts.
 
 ## DISMANTLE
 
+Quick reference - what the Trigger does once the Grip is already held (the Karate hand):
+
+| Grip held, then Trigger... | Hand out in front | Hand down at your side |
+|---|---|---|
+| Karate sign formed (hand held still 0.5s) | Karate barrage | Cube |
+| World Cutting Slash fully charged | Waffle | Waffle |
+| No sign formed | the ordinary Trigger casts below | Cube |
+
+
 **Weak barrage : Dismantle selected + palm facing forward (no target under the back of your hand) + Trigger**
 - Point your palm away from you at open space or a crowd.
 - Pull and hold the Trigger. A stream of thin slashes pours out of the palm for as long as you hold it.
@@ -38,9 +47,19 @@ selecting on the spell wheel never casts.
   Width by hold time: 0.5s = 3.75m, 1s = 12.5m, 2.5s = 50m (and 50% thicker).
 - Aimed by your hand (BOOK > Shrine's Appearance > Aim Charged Karate Dismantle, on by default): a flat hand cuts
   level, a hand turned on its side cuts vertically, anything in between cuts at that angle. Off: always level.
-- It widens as it flies, passes through walls (scarring them) and cuts every enemy it crosses once, for 2000 damage.
+- It widens as it flies, passes through walls and cuts every enemy it crosses once, for 2000 damage.
+- Like the World Cutting Slash, it leaves one continuous cut along every wall and floor its plane passes through,
+  appearing as the slash reaches it (BOOK > Visuals > Dismantle Surface Cuts).
 - Moving the hand during the first half second gives an ordinary Karate chop instead.
 - The slice sound plays where it strikes something, never on a miss (the same for ordinary Karate chops).
+
+**Karate barrage : Karate hand sign formed (hand out in front) + hold the Trigger**
+- Form the Karate hand sign (Grip held, hand still for 0.5s) with the hand out in front of you, not down at your side.
+- Hold the Trigger as well: 8 Karate Dismantles a second fly at where you LOOK, each within about 4.5 degrees of
+  your gaze and each cut at a random angle (your hand does not aim them). Each one is a full Karate Dismantle.
+- Let go of the Trigger to stop; the sign stays up (let go of the Grip to fire the sign as usual).
+- With the hand at your side the Trigger does the Cube instead; with the World Cutting Slash fully charged it does
+  the Waffle.
 
 **World Cutting Slash : keep holding the hand sign past 2s, to 6s, then let go**
 - BOOK > Shrine's Appearance > World Cutting Slash (on by default). Needs Sukuna's True Form unless
@@ -148,8 +167,9 @@ selecting on the spell wheel never casts.
 - Selecting Cleave makes the palm stick magnetically to a body it touches.
 - With the palm on them, pull the Trigger (12%) to cut once. 0.8s between cuts.
 
-**Strong Cleave : hold an enemy (grabbed, or Cleave's palm stuck to them) for 3s, then Cleave**
-- From 0.5s the controller starts to shake and the shaking grows until 3s (a pulse marks it ready).
+**Strong Cleave : hold an enemy (grabbed, or Cleave's palm stuck to them) for 1.5s, then Cleave**
+- From 0.3s the controller starts to shake and the shaking grows until 1.5s (a pulse marks it ready). The same 1.5s
+  for a real grab and for Cleave's magnetic palm.
 - The next Cleave on that enemy does 10,000 damage plus 40% of its maximum health, and sends a 50m slash on through
   and past them, cut along the same line as your Cleave.
 

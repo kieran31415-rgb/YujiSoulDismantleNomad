@@ -51,6 +51,12 @@ namespace ShrineNomad
         private const float CubeHold=.2f;
         private float cubeHoldStart=-1f;
         private bool cubeDone;
+        // R67: the Karate barrage - with the Karate sign formed (hand out, not at your side), holding the trigger
+        // fires a stream of separate Karate Dismantles at where you look, each cut at a random angle.
+        private const float BarrageRate=8f,BarrageSpreadDegrees=4.5f;
+        private float nextBarrageShot;
+        private bool barrageOn;
+        private readonly System.Random barrageRandom=new System.Random();
         private bool waffleCharging,waffleReady;
         private float waffleBegan;
         private const float SignStillTolerance = .07f;   // metres the hand may drift (body-relative) while forming
@@ -229,6 +235,7 @@ namespace ShrineNomad
             bool triggerPressed=hand.playerHand.controlHand.useAxis>=TriggerGate;
             if(TickWaffle(hand,triggerPressed,now))return;
             if(TickCube(hand,triggerPressed,now))return;
+            if(TickKarateBarrage(hand,triggerPressed,now))return;
             if(clawArmed)
             {
                 // R34 fix: the claw used to need the trigger held, so it ended the moment the trigger was let go
@@ -767,6 +774,52 @@ namespace ShrineNomad
             bool cast=ShrineCube.TryCast(hand);
             if(cast){ResetCasting();cubeDone=true;}
             return true;
+        }
+
+        /// <summary>R67: the Karate barrage. Owns the trigger while the formed sign is held out (not at your side,
+        /// not with the World Cutting Slash charged - that is the Waffle): 8 Karate Dismantles a second for as long as
+        /// the trigger is held, each aimed within 4.5 degrees of your gaze and cut at a random angle. Letting go of
+        /// the trigger stops it; the sign stays up.</summary>
+        private bool TickKarateBarrage(RagdollHand hand,bool triggerPressed,float now)
+        {
+            if(!triggerPressed || mode!=CastMode.Karate || !signFormed || worldReady || hand.grabbedHandle ||
+               GripStrength(hand.playerHand.controlHand)<.45f || HandAtSide(hand))
+            {
+                if(barrageOn){barrageOn=false;Debug.Log("[SHRINE] Karate barrage stopped");}
+                return false;
+            }
+            if(!barrageOn){barrageOn=true;nextBarrageShot=now;Debug.Log("[SHRINE] Karate barrage: "+BarrageRate+" Karate Dismantles a second");}
+            Camera eye=Camera.main;
+            if(eye)
+            {
+                int guard=0;
+                while(now>=nextBarrageShot && guard++<3)
+                {
+                    nextBarrageShot+=1f/BarrageRate;
+                    if(now-nextBarrageShot>.5f)nextBarrageShot=now+1f/BarrageRate;
+                    FireBarrageShot(hand,eye);
+                }
+            }
+            ShrineHandSignState.Charging(hand,now-karateBegan,AimingForward(hand),true);
+            if(pose)pose.Request(hand,true,true,false,false,1f,false);
+            return true;
+        }
+        private float BR(){return (float)barrageRandom.NextDouble();}
+        private void FireBarrageShot(RagdollHand hand,Camera eye)
+        {
+            Vector3 look=eye.transform.forward;
+            // where: within the spread cone round the gaze; how: a random cut angle round that direction
+            Vector3 perp=Vector3.Cross(look,Vector3.up);if(perp.sqrMagnitude<.01f)perp=eye.transform.right;
+            Vector3 travel=Quaternion.AngleAxis(BR()*360f,look)*(Quaternion.AngleAxis(Mathf.Sqrt(BR())*BarrageSpreadDegrees,perp.normalized)*look);
+            travel.Normalize();
+            Vector3 line=Quaternion.AngleAxis(BR()*180f,travel)*Vector3.ProjectOnPlane(Vector3.up,travel).normalized;
+            if(line.sqrMagnitude<.5f)line=Vector3.ProjectOnPlane(eye.transform.right,travel).normalized;
+            Vector3 launch=eye.transform.position+travel*.72f;
+            Vector3 gazeOrigin=eye.transform.position+travel*.035f;
+            bool struck=!ShrineDismantleVisibility.VisibleInFlight &&
+                ShrineDismantleProjectile.TryKarateGazeImpact(gazeOrigin,travel,line);
+            if(!struck)ShrineDismantleProjectile.SpawnKarate(launch,travel,line);
+            ShrineVfx.Launch(launch,travel,true,hand);
         }
 
         /// <summary>The hand hanging down by your hip: below the chest, beside the body and not pushed forward

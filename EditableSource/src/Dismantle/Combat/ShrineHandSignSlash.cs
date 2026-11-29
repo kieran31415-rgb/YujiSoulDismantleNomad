@@ -27,6 +27,12 @@ namespace ShrineNomad
         private Vector3 origin,forward,cutAxis,normal,position;
         private float travelled,damage,startWidth=StartWidth,thickness=1f,speed=BaseSpeed;
         private int scars;
+        // R67: the cut the slash's plane leaves across every wall and floor it passes, worked out at launch like the
+        // World Cutting Slash's (rays through the plane, hits on one surface joined into one unbroken band), and
+        // drawn as the slash reaches each part of it.
+        private struct ScarBit{internal float at;internal Vector3 a,b,n;internal bool single;internal float span;}
+        private readonly List<ScarBit> scarPlan=new List<ScarBit>();
+        private int scarNext;
         private bool cleave;   // R46: the Strong Cleave's slash (lives while Cleave is on)
         private readonly HashSet<int> struck=new HashSet<int>();
         private ShrineHandSignVisual visual;
@@ -69,6 +75,11 @@ namespace ShrineNomad
             slash.thickness=Mathf.Clamp(thickness,.5f,3f);
             slash.speed=BaseSpeed*ShrineDismantleVisibility.SpeedScale;
             ShrineDismantleProjectile.LaunchSound(from,1f);   // R49: launch sound back at launch
+            if(ShrineDismantleVisibility.WallCuts)
+            {
+                try{slash.PlanScars();}
+                catch(Exception e){Debug.LogWarning("[SHRINE] Hand sign scars: "+e.Message);}
+            }
             slash.visual=go.AddComponent<ShrineHandSignVisual>();
             slash.visual.Configure(axis,direction);
             ShrineVfx.SignLaunch(from,direction,axis,hand);
@@ -90,7 +101,7 @@ namespace ShrineNomad
             float width=Width(travelled);
             try{Sweep(before,travelled,width);}
             catch(Exception e){Debug.LogWarning("[SHRINE] Hand sign sweep: "+e.Message);}
-            if(ShrineDismantleVisibility.WallCuts)ScarWorld(from,step,Width(before));
+            RevealScars();
             if(visual)visual.Tick(position,width,Mathf.Clamp01((Range-travelled)/18f),thickness);
             if(travelled>=Range)Destroy(gameObject);
         }
@@ -161,6 +172,86 @@ namespace ShrineNomad
             CleaveV1Cosmetics.PlayCut(point);
             Debug.Log("[SHRINE] Hand sign Dismantle crossed "+creature.name+" at "+part.name+
                 " ("+Vector3.Distance(origin,point).ToString("F1")+"m)");
+        }
+
+        private sealed class Chain
+        {
+            internal Collider collider;
+            internal readonly List<Vector3> points=new List<Vector3>(),normals=new List<Vector3>();
+            internal readonly List<float> at=new List<float>();
+            internal Vector3 Last{get{return points[points.Count-1];}}
+            internal Vector3 Normal{get{return normals[normals.Count-1];}}
+        }
+        private static readonly RaycastHit[] planHits=new RaycastHit[8];
+
+        /// <summary>R67: rays run forward through the slash's plane, about one per metre across its widest point
+        /// (each starting where the widening slash first reaches its line), every surface each one crosses (up to 8
+        /// deep) is a point on the cut, and points on the same surface from neighbouring rays are joined.</summary>
+        private void PlanScars()
+        {
+            float far=Width(Range);
+            int rays=Mathf.Clamp(Mathf.RoundToInt(far)+1,9,151);
+            float g=GrowthPerMetre*(startWidth/StartWidth);
+            var open=new List<Chain>();var done=new List<Chain>();var sorted=new List<RaycastHit>(8);
+            for(int k=0;k<rays;k++)
+            {
+                float s=(k/(float)(rays-1)-.5f)*far;
+                float start=g>1e-4f?Mathf.Max(0f,(2f*Mathf.Abs(s)-startWidth)/g):(Mathf.Abs(s)*2f<=startWidth?0f:Range);
+                var next=new List<Chain>();
+                if(start<Range-.5f)
+                {
+                    Vector3 from=origin+cutAxis*s+forward*start;
+                    int n=Physics.RaycastNonAlloc(from,forward,planHits,Range-start,~0,QueryTriggerInteraction.Ignore);
+                    sorted.Clear();
+                    for(int h=0;h<n;h++)
+                    {
+                        RaycastHit hit=planHits[h];
+                        if(!hit.collider || hit.normal.sqrMagnitude<.01f || !ShrineTerrainScars.Scarrable(hit.collider))continue;
+                        if(hit.collider.GetComponentInParent<Creature>())continue;
+                        sorted.Add(hit);
+                    }
+                    sorted.Sort((x,y)=>x.distance.CompareTo(y.distance));
+                    foreach(RaycastHit hit in sorted)
+                    {
+                        Chain join=null;
+                        foreach(Chain ch in open)
+                        {
+                            if(ch.collider!=hit.collider || Vector3.Dot(ch.Normal,hit.normal)<.85f)continue;
+                            if((ch.Last-hit.point).magnitude>Mathf.Max(3f,far/(rays-1)*3f))continue;
+                            join=ch;break;
+                        }
+                        if(join!=null)open.Remove(join);else join=new Chain{collider=hit.collider};
+                        join.points.Add(hit.point);join.normals.Add(hit.normal);join.at.Add(start+hit.distance);
+                        next.Add(join);
+                    }
+                }
+                done.AddRange(open);open=next;
+            }
+            done.AddRange(open);
+            float spacing=far/(rays-1);
+            foreach(Chain ch in done)
+            {
+                if(ch.points.Count==1)
+                {scarPlan.Add(new ScarBit{at=ch.at[0],a=ch.points[0],n=ch.normals[0],single=true,span=spacing*1.05f});continue;}
+                for(int i=1;i<ch.points.Count;i++)
+                    scarPlan.Add(new ScarBit{at=Mathf.Min(ch.at[i-1],ch.at[i]),a=ch.points[i-1],b=ch.points[i],
+                        n=(ch.normals[i-1]+ch.normals[i]).normalized});
+            }
+            scarPlan.Sort((x,y)=>x.at.CompareTo(y.at));
+            if(scarPlan.Count>0)Debug.Log("[SHRINE] Hand sign Dismantle will cut "+scarPlan.Count+" surface pieces in "+done.Count+" lines");
+        }
+
+        /// <summary>Draws the planned cuts the slash has reached by now.</summary>
+        private void RevealScars()
+        {
+            while(scarNext<scarPlan.Count && scarPlan[scarNext].at<=travelled)
+            {
+                ScarBit b=scarPlan[scarNext++];
+                if(b.single)ShrineTerrainScars.Line(b.a,b.n,cutAxis,b.span,.07f);
+                else ShrineTerrainScars.Ribbon(b.a,b.b,b.n,.05f,false,false);
+                Sounded(b.a);
+                if(scarNext%6==0)ShrineVfx.SurfaceCut(b.a,b.n,cutAxis,1.5f);
+            }
         }
 
         /// <summary>Scars every world face the slash front enters (13 probes across its width).</summary>

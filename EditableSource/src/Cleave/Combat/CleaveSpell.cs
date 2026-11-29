@@ -308,7 +308,7 @@ namespace CleaveNomad
                 }
             }
             // R46 Strong Cleave: holding someone (grabbed, or magnetically on them) builds a charge - the rumble
-            // starts at 0.5s and grows; at 3s the next Cleave is a Strong Cleave.
+            // starts at 0.3s and grows; at 1.5s (R67, was 3s) the next Cleave is a Strong Cleave.
             Creature holding = actualGrab && grabbedPart && grabbedPart.ragdoll ? grabbedPart.ragdoll.creature
                 : (hasContact && follower && follower.Attached ? contact.creature : null);
             TickStrongHold(hand, holding, palm);
@@ -443,7 +443,7 @@ namespace CleaveNomad
 
         // ---- Strong Cleave (R46) -----------------------------------------------------------------------------
         private const float StrongCleaveDamage = 10000f, StrongCleaveShare = .40f;
-        private const float StrongHoldSeconds = 3f, StrongRumbleFrom = .5f, StrongSlashWidth = 50f;
+        private const float StrongHoldSeconds = 1.5f, StrongRumbleFrom = .3f, StrongSlashWidth = 50f;   // R67: 1.5s (was 3s), grabbed or magnetic
         private Creature strongTarget;
         private float strongSince, strongNextBuzz;
         private bool strongCued;
