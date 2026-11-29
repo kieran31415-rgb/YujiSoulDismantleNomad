@@ -20,6 +20,7 @@ namespace ShrineNomad
     /// ribbons peeling off it. Near the end it slims into the tall thin pillar the (unchanged) fold-in starts from.
     /// The arrow in flight is your own (drawn by the domain flames), with only a thin light streak behind it.
     /// Timeline (seconds after the arrow lands): flash 0-.6, eruption 0-1.8, column 0-7, slimming 6.8-8.4,
+    /// R57: the thin end pillar (and its legs) drawn in the same 3D layered style as the column; shape unchanged.
     /// fold 9-11.4, smoke to 13.4. Ported 1:1 from tools/fuga_preview/fuga_proto.py (the offline preview the look
     /// was designed in).
     /// </summary>
@@ -747,6 +748,35 @@ namespace ShrineNomad
             }
         }
 
+        /// <summary>R57: a 3D layered tube in the column's style round the path P[0..n) (radius W): Cc = centre colour
+        /// (alpha = the ring's visibility), CcB = edge colour, Vv = texture row; fresnel-dense, split back/front.</summary>
+        private void Tube(int n,float amax,float pw,float floor,float rep,int bback,int bfront,int M)
+        {
+            int cols=M+1;
+            for(int j=0;j<n;j++)
+            {
+                Vector3 T=(P[Mathf.Min(n-1,j+1)]-P[Mathf.Max(0,j-1)]).normalized;
+                Vector3 a=right-T*Vector3.Dot(T,right);
+                if(a.sqrMagnitude<1e-6f)a=fwd-T*Vector3.Dot(T,fwd);
+                a.Normalize();
+                Vector3 b=Vector3.Cross(T,a);
+                Color cen=Cc[j],edge=CcB[j];
+                for(int i=0;i<=M;i++)
+                {
+                    float th=6.2832f*i/M;
+                    Vector3 radial=a*Mathf.Cos(th)+b*Mathf.Sin(th);
+                    Vector3 p=P[j]+radial*W[j];
+                    Vector3 toE=fx.eye-p;
+                    float side=Vector3.Dot(radial,toE)/Mathf.Max(1e-4f,toE.magnitude);
+                    float w=Mathf.Pow(Mathf.Abs(side),pw);
+                    int g=j*cols+i;
+                    gP[g]=p;gUV[g]=new Vector2(i/(float)M*rep,Vv[j]);gS[g]=side;
+                    gC[g]=C(edge.r+(cen.r-edge.r)*w,edge.g+(cen.g-edge.g)*w,edge.b+(cen.b-edge.b)*w,amax*(floor+(1f-floor)*w)*cen.a);
+                }
+            }
+            SplitGrid(n,cols,bback,bfront);
+        }
+
         // ---- the pillar -----------------------------------------------------------------------------------------
         private readonly float[] ys=new float[48];
         private readonly Vector3[] axis=new Vector3[48];
@@ -765,57 +795,58 @@ namespace ShrineNomad
                     axis[i]=AxisPoint(ys[i],tau);
                     hwAxis[i]=HalfWidth(ys[i],tau);
                 }
-                for(int layer=0;layer<2;layer++)
+                // R57: the same 3D layered look as the column (same shape: radius = the old half width).
+                // outer layer (was the wide strip)
+                for(int i=0;i<n;i++)
                 {
-                    for(int i=0;i<n;i++)
-                    {
-                        float u=ys[i]/Mathf.Max(.001f,top);
-                        float fadeTop=1f-Smooth((u-.78f)/.22f);
-                        if(layer==0)
-                        {
-                            Cc[i]=C(Mathf.Lerp(1.6f,1.2f,u),Mathf.Lerp(.64f,.26f,u),Mathf.Lerp(.12f,.05f,u),.78f*fadeTop*vis);
-                            W[i]=hwAxis[i];Vv[i]=ys[i]/(1.7f*U)-tau*.55f;
-                        }
-                        else
-                        {
-                            Cc[i]=C(2f,Mathf.Lerp(1.6f,1f,u),Mathf.Lerp(.65f,.25f,u),.95f*fadeTop*vis);
-                            W[i]=hwAxis[i]*.62f;Vv[i]=ys[i]/(1.3f*U)-tau*.95f+.37f;
-                        }
-                    }
-                    fx.Strip(ShrineFugaFx.Pillar,axis,W,Cc,Vv,n);
+                    float u=ys[i]/Mathf.Max(.001f,top),fadeTop=1f-Smooth((u-.78f)/.22f);
+                    P[i]=axis[i];W[i]=hwAxis[i];
+                    Cc[i]=C(Mathf.Lerp(1.6f,1.2f,u)*1.15f,Mathf.Lerp(.64f,.26f,u)*1.15f,Mathf.Lerp(.12f,.05f,u)*1.15f,fadeTop*vis);
+                    CcB[i]=C(1.1f,.18f,.05f,1f);Vv[i]=ys[i]/(1.7f*U)-tau*.55f;
                 }
-                // legs: the column's root splits into three streams down to the ground
-                float legs=Win(tau,.25f,.8f,Fold,Fold+.9f)*Morph(tau);
-                if(legs>.01f)
+                Tube(n,.85f,.55f,.22f,2f,ShrineFugaFx.Sh2B,ShrineFugaFx.Sh2F,20);
+                // middle layer (was the narrow strip)
+                for(int i=0;i<n;i++)
                 {
-                    Vector3 join=AxisPoint(.26f*U,tau);
-                    float baseAz=Mathf.Atan2(right.z,right.x);
-                    for(int k=0;k<3;k++)
-                    {
-                        float az=baseAz+(k*2.094f+.35f);
-                        Vector3 foot=epi+new Vector3(Mathf.Cos(az),0f,Mathf.Sin(az))*(.20f*U)+Vector3.up*.05f;
-                        Vector3 ctrl=foot*.35f+join*.65f-Vector3.up*(.10f*U);
-                        const int m=14;
-                        for(int i=0;i<m;i++)
-                        {
-                            float s=i/(float)(m-1);
-                            P[i]=foot*((1f-s)*(1f-s))+ctrl*(2f*s*(1f-s))+join*(s*s);
-                            W[i]=.045f*U*(1.3f-.5f*s)*(.85f+.15f*Mathf.Sin(tau*7f+k+s*5f));
-                            Cc[i]=C(1.7f,Mathf.Lerp(.7f,1.1f,s),.2f,.8f*legs);
-                            Vv[i]=s*1.2f-tau*1.3f+k*.3f;
-                        }
-                        fx.Strip(ShrineFugaFx.Pillar,P,W,Cc,Vv,m);
-                    }
+                    float u=ys[i]/Mathf.Max(.001f,top),fadeTop=1f-Smooth((u-.78f)/.22f);
+                    W[i]=hwAxis[i]*.62f;
+                    Cc[i]=C(2f*1.1f,Mathf.Lerp(1.6f,1f,u)*1.1f,Mathf.Lerp(.65f,.25f,u)*1.1f,fadeTop*vis);
+                    CcB[i]=C(1.7f,.66f,.15f,1f);Vv[i]=ys[i]/(1.3f*U)-tau*.95f+.37f;
                 }
-                // white-hot core
+                Tube(n,.8f,.7f,.12f,2f,ShrineFugaFx.Sh1B,ShrineFugaFx.Sh1F,20);
+                // white-hot core (was the core line)
                 for(int i=0;i<n;i++)
                 {
                     float u=ys[i]/Mathf.Max(.001f,top);
                     W[i]=hwAxis[i]*.26f+.004f*U;
-                    Cc[i]=C(2.6f,2.45f,2.1f,(1f-Smooth((u-.82f)/.18f))*vis);
-                    Vv[i]=u;
+                    Cc[i]=C(2.8f,2.6f,2.2f,(1f-Smooth((u-.82f)/.18f))*vis);
+                    CcB[i]=C(2.3f,1.6f,.65f,1f);Vv[i]=ys[i]/U-tau*1.15f;
                 }
-                fx.Strip(ShrineFugaFx.Core,axis,W,Cc,Vv,n);
+                Tube(n,1f,.8f,.25f,1f,ShrineFugaFx.Sh0B,ShrineFugaFx.Sh0F,12);
+            }
+            // legs: the column's root splits into three streams down to the ground
+            float legs=Win(tau,.25f,.8f,Fold,Fold+.9f)*Morph(tau);
+            if(legs>.01f)
+            {
+                Vector3 join=AxisPoint(.26f*U,tau);
+                float baseAz=Mathf.Atan2(right.z,right.x);
+                for(int k=0;k<3;k++)
+                {
+                    float az=baseAz+(k*2.094f+.35f);
+                    Vector3 foot=epi+new Vector3(Mathf.Cos(az),0f,Mathf.Sin(az))*(.20f*U)+Vector3.up*.05f;
+                    Vector3 ctrl=foot*.35f+join*.65f-Vector3.up*(.10f*U);
+                    const int m=14;
+                    for(int i=0;i<m;i++)
+                    {
+                        float s=i/(float)(m-1);
+                        P[i]=foot*((1f-s)*(1f-s))+ctrl*(2f*s*(1f-s))+join*(s*s);
+                        W[i]=.045f*U*(1.3f-.5f*s)*(.85f+.15f*Mathf.Sin(tau*7f+k+s*5f));
+                        Cc[i]=C(1.7f*1.15f,Mathf.Lerp(.7f,1.1f,s)*1.15f,.2f*1.15f,legs);
+                        CcB[i]=C(1.1f,.18f,.05f,1f);
+                        Vv[i]=s*1.2f-tau*1.3f+k*.3f;
+                    }
+                    Tube(m,.85f,.6f,.2f,2f,ShrineFugaFx.Sh1B,ShrineFugaFx.Sh1F,12);
+                }
             }
             // after the fold the column is left as a thin wavering red thread
             float rem=Win(tau,Fold+.8f,Fold+1.2f,Fold+2.4f,Fold+3.4f);

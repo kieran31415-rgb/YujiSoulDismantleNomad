@@ -553,6 +553,34 @@ class Fuga:
         return keys[-1][1].copy()
 
     # -------------------------------------------------------- the pillar
+    def tube(self, fx, pts, radii, centre, edge, alpha, amax, p, floor, rep, vs, bback, bfront, M=20):
+        """R57: the same 3D layered look as the column's shells, round any path (pts) - no new shape: radius = the
+        old half width. centre/edge rgb and alpha are per ring."""
+        n = len(pts)
+        verts = []; uvs = []; cols = []; sides = []
+        for j in range(n):
+            T = norm(pts[min(n - 1, j + 1)] - pts[max(0, j - 1)])
+            a_ = self.right - T * float(T @ self.right)
+            if a_ @ a_ < 1e-6: a_ = self.fwd - T * float(T @ self.fwd)
+            a_ = norm(a_); b_ = np.cross(T, a_)
+            for i in range(M + 1):
+                th = 6.2832 * i / M
+                radial = a_ * math.cos(th) + b_ * math.sin(th)
+                P = pts[j] + radial * radii[j]
+                toE = norm(fx.eye - P)
+                sd = float(radial @ toE)
+                w = abs(sd) ** p
+                c = edge[j] + (centre[j] - edge[j]) * w
+                verts.append(P); uvs.append((i / M * rep, vs[j])); sides.append(sd)
+                cols.append(C4(c[0], c[1], c[2], amax * (floor + (1 - floor) * w) * alpha[j]))
+        back = []; front = []
+        for j in range(n - 1):
+            for i in range(M):
+                a0 = j * (M + 1) + i; a1 = a0 + 1; b0 = a0 + M + 1; b1 = b0 + 1
+                (front if sides[a0] + sides[a1] + sides[b0] + sides[b1] > 0 else back).extend([a0, a1, b1, a0, b1, b0])
+        fx.raw(bback, np.array(verts), np.array(uvs), cols, back)
+        fx.raw(bfront, np.array(verts), np.array(uvs), cols, front)
+
     def pillar(self, fx, tau):
         U = self.U
         top = self.pillar_top(tau)
@@ -562,19 +590,23 @@ class Fuga:
         ys = [top * (i / (n - 1)) ** 1.15 for i in range(n)]
         pts = [self.axis_point(y, tau) for y in ys]
         hw = [self.half_width(y, tau) for y in ys]
-        for layer in range(2):
-            cols = []; vs = []; w = []
-            for i, y in enumerate(ys):
-                u = y / max(1e-3, top)
-                fadeTop = 1 - smooth((u - .78) / .22)
-                if layer == 0:
-                    c = C4(lerp(1.6, 1.2, u), lerp(.64, .26, u), lerp(.12, .05, u), .78 * fadeTop * vis)
-                    w.append(hw[i]); vs.append(y / (1.7 * U) - tau * .55)
-                else:
-                    c = C4(2.0, lerp(1.6, 1.0, u), lerp(.65, .25, u), .95 * fadeTop * vis)
-                    w.append(hw[i] * .62); vs.append(y / (1.3 * U) - tau * .95 + .37)
-                cols.append(c)
-            if vis > .005: fx.strip(B_PILLAR, pts, w, cols, vs)
+        if vis > .005:
+            us = [y / max(1e-3, top) for y in ys]
+            fade = [1 - smooth((u - .78) / .22) for u in us]
+            # outer layer (was the wide strip): red-orange edge, orange centre
+            self.tube(fx, pts, hw,
+                      [V(lerp(1.6, 1.2, u), lerp(.64, .26, u), lerp(.12, .05, u)) * 1.15 for u in us],
+                      [V(1.1, .18, .05) for u in us],
+                      [f * vis for f in fade], .85, .55, .22, 2, [y / (1.7 * U) - tau * .55 for y in ys], B_SH2B, B_SH2F)
+            # middle layer (was the narrow strip)
+            self.tube(fx, pts, [h * .62 for h in hw],
+                      [V(2.0, lerp(1.6, 1.0, u), lerp(.65, .25, u)) * 1.1 for u in us],
+                      [V(1.7, .66, .15) for u in us],
+                      [f * vis for f in fade], .8, .7, .12, 2, [y / (1.3 * U) - tau * .95 + .37 for y in ys], B_SH1B, B_SH1F)
+            # white-hot core (was the core line)
+            self.tube(fx, pts, [h * .26 + .004 * U for h in hw],
+                      [V(2.8, 2.6, 2.2) for u in us], [V(2.3, 1.6, .65) for u in us],
+                      [(1 - smooth((u - .82) / .18)) * vis for u in us], 1.0, .8, .25, 1, [y / (1.0 * U) - tau * 1.15 for y in ys], B_SH0B, B_SH0F, 12)
         # legs: the column's root splits into three streams down to the ground
         legs = win(tau, .25, .8, FOLD, FOLD + .9) * self.morph(tau)
         if legs > .01:
@@ -583,22 +615,14 @@ class Fuga:
                 az = math.atan2(self.right[2], self.right[0]) + (k * 2.094 + .35)
                 foot = self.epi + V(math.cos(az), 0, math.sin(az)) * (.20 * U) + UP * .05
                 ctrl = foot * .35 + join * .65 - UP * (.10 * U)
-                m = 14; lp = []; lw = []; lc = []; lv = []
+                m = 14; lp = []; lw = []; lv = []
                 for i in range(m):
-                    s = i / (m - 1)
-                    lp.append(foot * (1 - s) ** 2 + ctrl * 2 * s * (1 - s) + join * s * s)
-                    lw.append(.045 * U * (1.3 - .5 * s) * (.85 + .15 * math.sin(tau * 7 + k + s * 5)))
-                    lc.append(C4(1.7, lerp(.7, 1.1, s), .2, .8 * legs))
-                    lv.append(s * 1.2 - tau * 1.3 + k * .3)
-                fx.strip(B_PILLAR, lp, lw, lc, lv)
-        # white-hot core line
-        cw = []; cc = []; cv = []
-        for i, y in enumerate(ys):
-            u = y / max(1e-3, top)
-            cw.append(hw[i] * .26 + .004 * U)
-            cc.append(C4(2.6, 2.45, 2.1, 1.0 * (1 - smooth((u - .82) / .18)) * vis))
-            cv.append(u)
-        if vis > .005: fx.strip(B_CORE, pts, cw, cc, cv)
+                    s_ = i / (m - 1)
+                    lp.append(foot * (1 - s_) ** 2 + ctrl * 2 * s_ * (1 - s_) + join * s_ * s_)
+                    lw.append(.045 * U * (1.3 - .5 * s_) * (.85 + .15 * math.sin(tau * 7 + k + s_ * 5)))
+                    lv.append(s_ * 1.2 - tau * 1.3 + k * .3)
+                self.tube(fx, lp, lw, [V(1.7, lerp(.7, 1.1, i / (m - 1)), .2) * 1.15 for i in range(m)],
+                          [V(1.1, .18, .05)] * m, [legs] * m, .85, .6, .2, 2, lv, B_SH1B, B_SH1F, 12)
         # after the fold the column is left as a thin wavering red thread
         rem = win(tau, FOLD + .8, FOLD + 1.2, FOLD + 2.4, FOLD + 3.4)
         if rem > .01:
