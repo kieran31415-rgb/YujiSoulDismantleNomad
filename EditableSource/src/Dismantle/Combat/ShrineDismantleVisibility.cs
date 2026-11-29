@@ -13,7 +13,7 @@ namespace ShrineNomad
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Visual Style",
-            "How hard every technique hits on screen. Simple: the original look. High VFX (default): impact frames, dust, sparks, blood mist, extra cut lines, after-images on flying slashes, glowing scissors, a brighter web, fiercer Furnace fire, a denser domain and stronger controller rumble. Costs more performance.",
+            "How hard every technique hits on screen. Simple: the original look. High VFX (default): soft-edged, glowing cuts that flash white-hot across what they hit and cool to ink, impact frames, sparks thrown along the cut, blood spray, extra cut lines, after-images on flying slashes, glowing scissors, a brighter web, fiercer Furnace fire, a denser domain and stronger controller rumble. Costs more performance.",
             nameof(IntensityValues))]
         [ModOptionOrder(1)]
         public static int VisualIntensity = 2;

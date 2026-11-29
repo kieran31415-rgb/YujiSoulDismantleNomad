@@ -257,7 +257,8 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
   without The Fallen), Binding Vow: Furnace Trade Off.
 - **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form, True Form Height.
 - **Shrine Appearance** — Yuji's Shrine, Combined Shrine, Aim Charged Karate Dismantle, World Cutting Slash.
-- **Visuals** — Visual Style (Simple / High VFX), Visible Dismantles, Dismantle Surface Cuts, Big Cleave
+- **Visuals** — Visual Style (Simple = the original look / High VFX = soft-edged glowing cuts that flash white-hot
+  and cool to ink, sparks along the cut, blood spray), Visible Dismantles, Dismantle Surface Cuts, Big Cleave
   Effect, Slash Colour, Hand Shockwave (off by default), Slash After-images (High VFX: every flying Dismantle leaves
   after-images), Connected Dismantle Visual (on by default; off = no slash or burst drawn where a Dismantle lands).
   Surface cuts stay dark whatever the Slash Colour (Pure White included).

@@ -187,11 +187,7 @@ namespace ShrineNomad
             if(circleRect.parent!=page)circleRect.SetParent(page,false);
             circleRect.SetAsFirstSibling();
             circleRect.anchorMin=Vector2.zero;circleRect.anchorMax=Vector2.one;circleRect.offsetMin=Vector2.zero;circleRect.offsetMax=Vector2.zero;
-            foreach(RectTransform art in new[]{shrineRect,skullsRect})
-            {
-                if(art.parent!=page)art.SetParent(page,false);
-                art.anchorMin=Vector2.zero;art.anchorMax=Vector2.one;art.offsetMin=Vector2.zero;art.offsetMax=Vector2.zero;
-            }
+            FillPage(shrineRect,page);FillPage(skullsRect,page);
             shrineRect.SetSiblingIndex(1);skullsRect.SetSiblingIndex(2);
 
             // 1. The domain expands from the middle of the page to its corners.
@@ -229,6 +225,12 @@ namespace ShrineNomad
             cover=aspect>=1f?new Rect(0f,(1f-1f/aspect)*.5f,1f,1f/aspect):new Rect((1f-aspect)*.5f,0f,aspect,1f);
             RiseIn(skullsRect,skullsRaw,cover,(t-CircleEnd)/(SkullsEnd-CircleEnd),.16f);
             RiseIn(shrineRect,shrineRaw,cover,(t-ShrineStart)/(ArtEnd-ShrineStart),.42f);
+        }
+
+        private static void FillPage(RectTransform art,RectTransform page)
+        {
+            if(art.parent!=page)art.SetParent(page,false);
+            art.anchorMin=Vector2.zero;art.anchorMax=Vector2.one;art.offsetMin=Vector2.zero;art.offsetMax=Vector2.zero;
         }
 
         /// <summary>One art layer rising into place (a: 0..1 progress; drop: how far below it starts, in page heights).</summary>

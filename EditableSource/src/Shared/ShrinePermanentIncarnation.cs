@@ -108,7 +108,13 @@ namespace ShrineNomad
         {
             if(Time.unscaledTime<nextSelectionScan)return;
             nextSelectionScan=Time.unscaledTime+.25f;
-            if(!selection)selection=UnityEngine.Object.FindObjectOfType<CharacterSelection>();
+            if(!selection)
+            {
+                // R60: a scene-wide search - while there is no character selection (all of gameplay) it ran 4 times a
+                // second for the whole session; now once a second until one exists.
+                selection=UnityEngine.Object.FindObjectOfType<CharacterSelection>();
+                if(!selection)nextSelectionScan=Time.unscaledTime+1f;
+            }
             var slot=selection ? selection.characterSlot : null;
             string key=slot!=null && slot.characterData!=null ? slot.characterData.ID.ToString() : null;
             Creature body=slot!=null ? slot.currentCreature : null;

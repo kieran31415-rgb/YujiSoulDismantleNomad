@@ -195,9 +195,9 @@ namespace ShrineNomad
     internal sealed class ShrineHandSignVisual : MonoBehaviour
     {
         private static Mesh outer,inner;
-        private static Material white,black;
-        private MeshRenderer outerRenderer,innerRenderer;
-        private MaterialPropertyBlock whiteBlock,blackBlock;
+        private static Material white,black,glow;
+        private MeshRenderer outerRenderer,innerRenderer,glowRenderer;
+        private MaterialPropertyBlock whiteBlock,blackBlock,glowBlock;
         private Vector3 along,forward;
         private bool ready;
         private static readonly int ColorId=Shader.PropertyToID("_Color");
@@ -209,6 +209,16 @@ namespace ShrineNomad
             outerRenderer=Layer("Hand Sign White Edge",outer,white,0f);
             innerRenderer=Layer("Hand Sign Ink Core",inner,black,.002f);
             whiteBlock=new MaterialPropertyBlock();blackBlock=new MaterialPropertyBlock();
+            // R60 High VFX: anti-aliased edges and a faint cool glow (same shape and colours). Simple: the original look.
+            Texture blade=ShrineVfx.IsHigh?ShrineVfxTextures.Blade(true):null;
+            white.mainTexture=blade;black.mainTexture=blade;
+            if(ShrineVfx.IsHigh)
+            {
+                if(!glow){glow=new Material(white.shader){name="SHRINE Hand Sign Glow",renderQueue=3999};glow.color=Color.white;}
+                glow.mainTexture=ShrineVfxTextures.GlowAcrossV();
+                glowRenderer=Layer("Hand Sign Glow",outer,glow,-.002f);
+                glowBlock=new MaterialPropertyBlock();
+            }
             ready=true;
         }
         private static bool Prepare()
@@ -243,6 +253,7 @@ namespace ShrineNomad
             // Visuals > Show Dismantle Slashes off: the slash flies unseen (its cuts still show on what it hits).
             bool show=ShrineDismantleVisibility.VisibleInFlight;
             outerRenderer.enabled=show;innerRenderer.enabled=show;
+            if(glowRenderer)glowRenderer.enabled=show;
             if(!show)return;
             // Face the viewer by turning round the cut line only: the line itself stays level.
             Camera cam=Camera.main;
@@ -259,6 +270,12 @@ namespace ShrineNomad
             blackBlock.SetColor(ColorId,ShrineDismantleVisibility.Core(new Color(.008f,.009f,.014f,.97f*fade)));
             outerRenderer.SetPropertyBlock(whiteBlock);
             innerRenderer.SetPropertyBlock(blackBlock);
+            if(glowRenderer && glowBlock!=null)
+            {
+                glowRenderer.transform.localScale=new Vector3(width*1.02f,thick*3.2f,1f);
+                glowBlock.SetColor(ColorId,ShrineDismantleVisibility.Rim(new Color(1.25f,1.35f,1.65f,.14f*fade)));
+                glowRenderer.SetPropertyBlock(glowBlock);
+            }
             ShrineVfx.SignTrail(position,along,width,forward);
         }
     }

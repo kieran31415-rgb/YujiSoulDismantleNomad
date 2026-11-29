@@ -48,21 +48,6 @@ namespace ShrineNomad
         /// <summary>0..1 for the debris: the heat leaving the arena at the end.</summary>
         internal float Fade{get{return ShrineDomainShared.Smooth((SinceImpact-Fold)/2f);}}
 
-        /// <summary>R56: while the arrow flies - where its head is, which way it points and how far it has come (the
-        /// domain flames draw your arrow there).</summary>
-        internal bool InFlight(out Vector3 head,out Vector3 dir,out float travelled)
-        {
-            head=dir=Vector3.zero;travelled=0f;
-            if(!Running)return false;
-            float t=ShrineFocusTime.Now-startTime;
-            if(t<0f||t>=flight)return false;
-            Vector3 d=epi+Vector3.up-start;
-            dir=d.sqrMagnitude>1e-6f?d.normalized:Vector3.forward;
-            head=start+d*(t/flight);
-            travelled=(head-start).magnitude;
-            return true;
-        }
-
         private static float H(int k,int salt){return ShrineFurnaceFlow.Hash(k*7919+salt*104729);}
         private static float Smooth(float x){return ShrineDomainShared.Smooth(x);}
         private static float EaseOut(float x){return ShrineDomainShared.EaseOutCubic(x);}
@@ -70,28 +55,8 @@ namespace ShrineNomad
         private static Color C(float r,float g,float b,float a){return new Color(r,g,b,a);}
 
         // ---- start ------------------------------------------------------------------------------------
-        /// <summary>The arrow is let go at `from`, aimed along `aim`. The domain centre bounds the kill.</summary>
-        internal void Begin(Vector3 centreOfDomain,Vector3 from,Vector3 aim,Creature user,float reachOverride=-1f)
-        {
-            Stop();
-            reach=reachOverride>0f?reachOverride:ShrineDomainConfig.BlastRadius;
-            domainCentre=centreOfDomain;start=from;
-            Camera cam=Camera.main;
-            Vector3 viewer=cam?cam.transform.position:from;
-            epi=Target(from,aim,viewer,user);
-            Vector3 flat=epi-viewer;flat.y=0f;
-            U=Mathf.Clamp(flat.magnitude,22f,100f);
-            fwd=flat.sqrMagnitude>1e-6f?flat.normalized:Vector3.forward;
-            right=Vector3.Cross(Vector3.up,fwd).normalized;
-            flight=Mathf.Clamp(Vector3.Distance(epi,start)/70f,.45f,1.1f);
-            startTime=ShrineFocusTime.Now;
-            impacted=roarPlayed=foldPlayed=false;
-            BuildVeins();
-            Running=true;
-            Flat("fuga-release.wav",.9f);
-            Debug.Log("[SHRINE Fuga] arrow loosed: lands "+Vector3.Distance(viewer,epi).ToString("F1")+"m away in "+flight.ToString("F2")+"s (scale "+U.ToString("F0")+"m)");
-        }
-
+        // (R60: the pre-R59 Begin/Target/InFlight - the arrow flying to a picked landing point - are gone: since R59
+        // the arrow is a real arrow, flown by the domain controller, and the blast starts where it hits: BeginAt.)
         /// <summary>R59: the arrow is a real arrow now (it flies and hits like the regular Furnace arrow): the blast begins
         /// straight away where it struck (brought down to the ground under that point).</summary>
         internal void BeginAt(Vector3 centreOfDomain,Vector3 from,Vector3 impact,Creature user,float reachOverride=-1f)
@@ -127,54 +92,6 @@ namespace ShrineNomad
             catch(Exception){return p;}
         }
 
-        /// <summary>Where the arrow lands: the first enemy or world surface along the aim (20m - or 60% of a small
-        /// domain - to 80% of the domain),
-        /// else a point straight ahead; always brought down to the ground.</summary>
-        private Vector3 Target(Vector3 from,Vector3 aim,Vector3 viewer,Creature user)
-        {
-            float R=reach;
-            // (R56: smaller domains - possible without conditions - keep the landing inside them.)
-            float dMin=Mathf.Min(20f,R*.6f),dMax=Mathf.Clamp(R*.8f,dMin+5f,140f),dDefault=Mathf.Clamp(R*.45f,35f,90f);
-            aim=aim.sqrMagnitude>.01f?aim.normalized:Vector3.forward;
-            Vector3 flatAim=aim;flatAim.y=0f;
-            if(flatAim.sqrMagnitude<.01f)flatAim=fwdOf(viewer,from);
-            flatAim.Normalize();
-            float d=dDefault;
-            try
-            {
-                RaycastHit[] hits=Physics.RaycastAll(from+aim*.6f,aim,dMax,~0,QueryTriggerInteraction.Ignore);
-                float best=float.MaxValue;
-                foreach(RaycastHit h in hits)
-                {
-                    if(!h.collider || h.distance>=best)continue;
-                    Creature cr=h.collider.GetComponentInParent<Creature>();
-                    if(cr){if(cr==user || cr.isPlayer)continue;}
-                    else if(!ShrineCollisionResolver.IsWorld(h.collider))continue;
-                    best=h.distance;
-                }
-                if(best<float.MaxValue)
-                {
-                    Vector3 p=from+aim*(best+.6f);
-                    Vector3 f=p-viewer;f.y=0f;
-                    d=f.magnitude;
-                }
-            }
-            catch(Exception e){Debug.LogWarning("[SHRINE Fuga] aim: "+e.Message);}
-            d=Mathf.Clamp(d,dMin,dMax);
-            Vector3 point=new Vector3(viewer.x,0f,viewer.z)+flatAim*d;
-            point.y=domainCentre.y;
-            try
-            {
-                Vector3 probe=new Vector3(point.x,domainCentre.y+40f,point.z);
-                RaycastHit[] down=Physics.RaycastAll(probe,Vector3.down,90f,~0,QueryTriggerInteraction.Ignore);
-                float best=float.MaxValue;
-                foreach(RaycastHit h in down)
-                    if(h.collider && h.distance<best && !h.collider.GetComponentInParent<Creature>() && ShrineCollisionResolver.IsWorld(h.collider)){best=h.distance;point.y=h.point.y;}
-                if(best==float.MaxValue)point.y=domainCentre.y-1f;
-            }
-            catch(Exception){point.y=domainCentre.y-1f;}
-            return point;
-        }
         private static Vector3 fwdOf(Vector3 viewer,Vector3 from){Vector3 f=from-viewer;f.y=0f;return f.sqrMagnitude>1e-4f?f:Vector3.forward;}
 
         private void BuildVeins()
@@ -1011,7 +928,8 @@ namespace ShrineNomad
                     float s=i/(float)(m-1)*dp;
                     float ang=(s-.5f)*sw+spin;
                     P[i]=centre+(ey*Mathf.Cos(ang)+ex*Mathf.Sin(ang))*R;
-                    float env=Mathf.Pow(Mathf.Sin(Mathf.PI*(i/(float)(m-1))),.5f);
+                    // (R60: Max - sin(PI) is a hair below zero in floats, and Pow of it gave NaN at each line's end)
+                    float env=Mathf.Pow(Mathf.Max(0f,Mathf.Sin(Mathf.PI*(i/(float)(m-1)))),.5f);
                     W[i]=(yellow?.006f:.0035f)*U*(1f+.5f*h9)*(.4f+.6f*env);
                     float glint=.75f+.25f*Mathf.Sin(s*9f-tau*3f+k);
                     Cc[i]=yellow?C(2.1f*glint,1.55f*glint,.45f*glint,.9f*env*gone):C(2.2f*glint,2.05f*glint,1.85f*glint,.9f*env*gone);

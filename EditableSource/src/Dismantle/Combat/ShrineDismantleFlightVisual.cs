@@ -14,8 +14,8 @@ namespace ShrineNomad
     internal sealed class ShrineDismantleFlightVisual : MonoBehaviour
     {
         private static Mesh outer, inner;
-        private static Material white, black;
-        private MeshRenderer outerRenderer, innerRenderer;
+        private static Material white, black, glow;
+        private MeshRenderer outerRenderer, innerRenderer, glowRenderer;
         private float length, width;
         private bool configured;
         private Vector3 alongWorld=Vector3.right;
@@ -61,6 +61,17 @@ namespace ShrineNomad
             if(!Prepare())return;
             white.color=ShrineDismantleVisibility.Rim(new Color(.82f,.87f,.95f,.66f));
             black.color=ShrineDismantleVisibility.Core(new Color(.008f,.009f,.014f,.96f));
+            // R60 High VFX: the same shape and colours, with anti-aliased edges (a soft blade profile across the
+            // slash instead of hard polygon edges) and a faint cool glow round it. Simple keeps the original look.
+            bool high=ShrineVfx.IsHigh;
+            Texture blade=high?ShrineVfxTextures.Blade(true):null;
+            white.mainTexture=blade;black.mainTexture=blade;
+            if(high && !glow)
+            {
+                glow=new Material(white.shader){name="SHRINE Airborne Slash Glow",renderQueue=3999};
+                glow.mainTexture=ShrineVfxTextures.GlowAcrossV();
+            }
+            if(glow)glow.color=ShrineDismantleVisibility.Rim(new Color(1.25f,1.35f,1.65f,.14f));
             if(!outerRenderer)
                 outerRenderer=CreateLayer("Original Slash White Edge",outer,white,0f);
             if(!innerRenderer)
@@ -76,6 +87,13 @@ namespace ShrineNomad
             innerRenderer.transform.localScale=new Vector3(length*.992f,width*.68f,1f);
             outerRenderer.enabled=true;
             innerRenderer.enabled=true;
+            if(high)
+            {
+                if(!glowRenderer)glowRenderer=CreateLayer("Slash Glow",outer,glow,-.001f);
+                glowRenderer.transform.localScale=new Vector3(length*1.04f,width*3.4f,1f);
+                glowRenderer.enabled=true;
+            }
+            else if(glowRenderer)glowRenderer.enabled=false;
             configured=true;
             Orient(forward,axis);
         }
@@ -130,6 +148,7 @@ namespace ShrineNomad
             configured=false;
             if(outerRenderer)outerRenderer.enabled=false;
             if(innerRenderer)innerRenderer.enabled=false;
+            if(glowRenderer)glowRenderer.enabled=false;
         }
         private void OnDisable(){Hide();}
     }

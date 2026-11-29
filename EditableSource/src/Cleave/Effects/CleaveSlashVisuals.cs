@@ -182,6 +182,23 @@ namespace CleaveNomad
                     across = Vector3.Cross(Vector3.right, direction);
                 across.Normalize();
                 Vector3 forward = Vector3.Cross(direction, across).normalized;
+                float thickness=hit.visualThicknessMultiplier<=0f ? 1f :
+                    Mathf.Clamp(hit.visualThicknessMultiplier,.90f,1.75f);
+                thickness *= ShrineNomad.ShrineVfx.Scale(1.25f, 1.5f) * (bigCleave ? 2f : 1f);
+
+                // R60 High VFX: the cut is drawn by the textured VFX driver (anti-aliased, glowing, drawn across in a
+                // blink, white-hot cooling to ink) - same length, widths, life and hold as below; no objects per hit.
+                if (ShrineNomad.ShrineVfx.IsHigh)
+                {
+                    float widthScale = thickness * (cleave ? CleaveWidthScale : 1f);
+                    float beat = Mathf.Clamp(lifeScale, .5f, 4f);
+                    ShrineNomad.ShrineVfx.Cut(centre + outward * 0.006f + view * 0.002f, direction, across, length,
+                        (strong ? StrongBlackWidth : MinorBlackWidth) * widthScale,
+                        (strong ? StrongOutlineWidth : MinorOutlineWidth) * widthScale,
+                        (strong ? 0.25f : 0.19f) * beat, (strong ? 0.050f : 0.035f) * beat,
+                        strong ? (cleave ? .035f : .04f) : .03f, cleave);
+                    return;
+                }
 
                 root = new GameObject(strong
                     ? "Cleave1_7StrongShrineSlash" :
@@ -192,9 +209,6 @@ namespace CleaveNomad
                 root.transform.rotation = Quaternion.LookRotation(forward, across);
                 // Geometry is already tapered in both meshes. The local X
                 // axis stays straight, preserving the exact wrist orientation.
-                float thickness=hit.visualThicknessMultiplier<=0f ? 1f :
-                    Mathf.Clamp(hit.visualThicknessMultiplier,.90f,1.75f);
-                thickness *= ShrineNomad.ShrineVfx.Scale(1.25f, 1.5f) * (bigCleave ? 2f : 1f);
                 MeshRenderer white = AddLayer(root.transform, "SilverPinline",
                     cleave ? outerSharp : outerMesh, whiteMaterial, length,
                     (strong ? StrongOutlineWidth : MinorOutlineWidth)*thickness*(cleave ? CleaveWidthScale : 1f), 0f);

@@ -8,6 +8,7 @@ namespace ShrineNomad
 {
     /// <summary>
     /// BOOK &gt; Mods &gt; Visuals &gt; Visual Intensity: Regular -&gt; Impact -&gt; High VFX.
+    /// R60: everything below is drawn by the textured driver (soft layers, glow, anti-aliased ink - see ShrineVfxDriver).
     ///  Regular  - the original look; nothing here draws (except the small functional cues: the Combined Shrine
     ///             switch and the Karate hand sign forming, which every tier shows).
     ///  Impact   - heavier hits: ink impact frames, shockwave rings, dust and chips on walls, a low thump on big
@@ -115,18 +116,29 @@ namespace ShrineNomad
             float size=cleave?.42f:Mathf.Lerp(.5f,.95f,Mathf.InverseLerp(1f,4.5f,hit.visualLengthMultiplier));
             ShrineVfxDriver d=D;
             Vector3 view=ViewNormal(p,n);
-            d.ImpactFrame(p,view,size,tier>=High?14:9,.09f);
-            d.AddRing(p,view,.04f,size*1.1f,.032f,.2f,White,0f);
-            if(tier>=High)
-            {
-                d.AddRing(p,view,.06f,size*1.7f,.05f,.3f,new Color(0f,0f,0f,.55f),.03f);
-                d.Flash(p,size*.85f,.08f,new Color(1f,1f,1f,.85f));
-                d.Sparks(p,n,line,cleave?10:14,3f,7.5f,Spark);
-                if(body)d.BloodMist(p,n,cleave?7:9);
-                d.Fractures(p,n,line,size,cleave?3:5);
-            }
+            // R60 (designed in tools/fuga_preview/hit_proto.py): one event, not a pile of parts - a glint laid along
+            // the cut, a short flash, a few bold ink strokes (the impact frame), a slice wave running out in the
+            // plane of the cut, sparks thrown both ways along it, dark droplets and a little mist, and Sukuna's
+            // extra small cuts round the main one.
+            Vector3 cutPlane=Vector3.Cross(line,n);
+            cutPlane=cutPlane.sqrMagnitude>1e-6f?cutPlane.normalized:view;
+            d.AddGlint(p+view*.03f,size*.8f,.09f,new Color(2.2f,2.3f,2.6f,.9f),line);
+            d.Flash(p+view*.02f,size*.55f,.06f,new Color(1f,1f,1f,.6f));
+            d.ImpactFrame(p,view,size,cleave?5:6,.075f);
+            d.AddRing(p,cutPlane,.03f,size*1.5f,.015f*size/.6f,.2f,new Color(1f,1f,1f,.7f),0f);
+            d.AddRing(p,cutPlane,.05f,size*1.9f,.03f*size/.6f,.28f,new Color(0f,0f,0f,.35f),.03f);
+            d.DirectionalSparks(p,n,line,cleave?10:14,3f,9f,Spark);
+            if(body){d.BloodSpray(p,n,line,cleave?10:12);d.BloodMist(p,n,cleave?2:3);}
+            d.Fractures(p,n,line,size,cleave?3:4,view);
             RagdollHand h=RecentCaster();
             if(h)Haptic(h,tier>=High?.7f:.5f);
+        }
+
+        /// <summary>R60 (High VFX): the cut drawn on whatever was hit, as the driver's razor cut (CleaveSlashVisuals sends it
+        /// here instead of building its flat cut objects; Simple keeps the original look).</summary>
+        internal static void Cut(Vector3 centre,Vector3 along,Vector3 across,float length,float core,float rim,float life,float hold,float wipe,bool sharp)
+        {
+            D.AddCut(centre,along,across,length,core,rim,life,hold,wipe,sharp,0f);
         }
 
         /// <summary>A Weak Dismantle (barrage) slash landing on a body.</summary>
@@ -139,13 +151,11 @@ namespace ShrineNomad
             n.Normalize();line.Normalize();
             ShrineVfxDriver d=D;
             Vector3 view=ViewNormal(p,n);
-            d.ImpactFrame(p,view,.26f,tier>=High?7:5,.06f);
-            if(tier>=High)
-            {
-                d.AddRing(p,view,.02f,.3f,.018f,.14f,new Color(1f,1f,1f,.7f),0f);
-                d.Sparks(p,n,line,5,2f,5f,Spark);
-                if(body)d.BloodMist(p,n,3);
-            }
+            // R60: a small glint along the cut, three ink strokes, sparks both ways along it, a few droplets.
+            d.AddGlint(p+view*.02f,.2f,.07f,new Color(2.2f,2.3f,2.6f,.85f),line);
+            d.ImpactFrame(p,view,.26f,3,.06f);
+            d.DirectionalSparks(p,n,line,5,2f,6f,Spark);
+            if(body){d.BloodSpray(p,n,line,4);d.BloodMist(p,n,1);}
             HapticThrottled(RecentCaster(),tier>=High?.22f:.16f,.06f);
         }
 
@@ -522,27 +532,53 @@ namespace ShrineNomad
         }
     }
 
-    /// <summary>The single renderer behind ShrineVfx. Lives across levels; costs nothing while idle.</summary>
+    /// <summary>
+    /// The single renderer behind ShrineVfx. Lives across levels; costs nothing while idle.
+    /// R60: drawn the way the Domain Furnace is - soft textured layers instead of flat, hard-edged shapes:
+    ///  smoke (rotating, noisy puffs), glow (flashes), soft lines (rings, glows), anti-aliased ink (strokes and razor
+    ///  cuts), sparks (motion-stretched streaks) and glints (a four-point star laid along the cut). Bright colours glow
+    ///  (brighter than white at a lower alpha, so they add light instead of covering), and no line is ever drawn
+    ///  thinner than about 1.6 pixels - it fades instead - so thin cuts no longer crawl or break up in the headset.
+    /// Six meshes, six draw calls at most, whatever is on screen. Purely cosmetic.
+    /// Designed in the offline preview tools/fuga_preview/hit_proto.py (1:1).
+    /// </summary>
     internal sealed class ShrineVfxDriver : MonoBehaviour
     {
-        private struct Puff{public Vector3 p,v;public float size,grow,life,age,drag,gravity;public Color color;}
+        private struct Puff{public Vector3 p,v;public float size,grow,life,age,drag,gravity,rot,spin;public Color color;public bool smoke;}
         private struct Streak{public Vector3 p,v;public float length,width,life,age,drag,gravity;public Color color;}
         private struct Ring{public Vector3 c,n;public float r0,r1,width,life,age;public Color color;}
-        private struct Line{public Vector3 a,b;public float width,life,age;public Color color;public bool ink;}
-        private const int MaxPuffs=420,MaxStreaks=480,MaxRings=64,MaxLines=360,RingSegments=28;
+        private struct Line{public Vector3 a,b;public float width,life,age,grow;public Color color;public bool ink;}
+        private struct Cut{public Vector3 c,d,s;public float length,core,rim,life,hold,wipe,age;public bool sharp;}
+        private struct Glint{public Vector3 p,axis;public float size,life,age;public Color color;}
+        private const int MaxPuffs=420,MaxStreaks=480,MaxRings=64,MaxLines=360,MaxCuts=48,MaxGlints=32;
+        private const int RingSegments=48,LensSections=7,CutSections=13;
+        // batches, in draw order
+        private const int BSmoke=0,BGlow=1,BSoft=2,BInk=3,BSpark=4,BFlare=5,Batches=6;
+        private static readonly string[] BatchTexture={"smoke","glow","line",null,"spark","flare"};
         private readonly List<Puff> puffs=new List<Puff>(128);
         private readonly List<Streak> streaks=new List<Streak>(128);
         private readonly List<Ring> rings=new List<Ring>(32);
         private readonly List<Line> lines=new List<Line>(128);
+        private readonly List<Cut> cuts=new List<Cut>(16);
+        private readonly List<Glint> glints=new List<Glint>(16);
         private readonly List<Ring> immediateRings=new List<Ring>(8);
 
-        private Mesh softMesh,hardMesh;
-        private Material softMat,hardMat;
-        private readonly List<Vector3> sv=new List<Vector3>(2048),hv=new List<Vector3>(4096);
-        private readonly List<Color> sc=new List<Color>(2048),hc=new List<Color>(4096);
-        private readonly List<Vector2> su=new List<Vector2>(2048);
-        private readonly List<int> st=new List<int>(3072),ht=new List<int>(6144);
+        private readonly Mesh[] meshes=new Mesh[Batches];
+        private readonly Material[] mats=new Material[Batches];
+        private readonly List<Vector3>[] bv=new List<Vector3>[Batches];
+        private readonly List<Color>[] bc=new List<Color>[Batches];
+        private readonly List<Vector2>[] bu=new List<Vector2>[Batches];
+        private readonly List<int>[] bt=new List<int>[Batches];
+        private Vector3 eye,camRight=Vector3.right,camUp=Vector3.up;
+        private float pixel=.0015f;   // the world size of one pixel, one metre away
 
+        private void Awake()
+        {
+            for(int i=0;i<Batches;i++)
+            {
+                bv[i]=new List<Vector3>(512);bc[i]=new List<Color>(512);bu[i]=new List<Vector2>(512);bt[i]=new List<int>(768);
+            }
+        }
         private void OnEnable()
         {
             CleaveHitBus.StrongQueued-=ShrineVfx.OnStrong;
@@ -552,17 +588,17 @@ namespace ShrineNomad
         private void OnDestroy()
         {
             CleaveHitBus.StrongQueued-=ShrineVfx.OnStrong;
-            if(softMesh)Destroy(softMesh);if(hardMesh)Destroy(hardMesh);
-            if(softMat)Destroy(softMat);if(hardMat)Destroy(hardMat);
+            for(int i=0;i<Batches;i++){if(meshes[i])Destroy(meshes[i]);if(mats[i])Destroy(mats[i]);}
         }
 
         // ---- emitters ----
-        internal void AddPuff(Vector3 p,Vector3 v,float size,float grow,float life,float drag,float gravity,Color c,float delay)
+        internal void AddPuff(Vector3 p,Vector3 v,float size,float grow,float life,float drag,float gravity,Color c,float delay,bool smoke=true)
         {
             if(puffs.Count>=MaxPuffs || life<=0f)return;
-            puffs.Add(new Puff{p=p,v=v,size=size,grow=grow,life=life,age=-Mathf.Max(0f,delay),drag=drag,gravity=gravity,color=c});
+            puffs.Add(new Puff{p=p,v=v,size=size,grow=grow,life=life,age=-Mathf.Max(0f,delay),drag=drag,gravity=gravity,color=c,
+                smoke=smoke,rot=UnityEngine.Random.value*6.2832f,spin=UnityEngine.Random.Range(-1.5f,1.5f)});
         }
-        internal void Flash(Vector3 p,float size,float life,Color c){AddPuff(p,Vector3.zero,size*.5f,size*1.5f,life,0f,0f,c,0f);}
+        internal void Flash(Vector3 p,float size,float life,Color c){AddPuff(p,Vector3.zero,size*.5f,size*1.5f,life,0f,0f,c,0f,false);}
         internal void AddStreak(Vector3 p,Vector3 v,float length,float width,float life,float drag,float gravity,Color c,float delay)
         {
             if(streaks.Count>=MaxStreaks || life<=0f)return;
@@ -578,14 +614,29 @@ namespace ShrineNomad
             if(immediateRings.Count>=16 || n.sqrMagnitude<1e-4f)return;
             immediateRings.Add(new Ring{c=c,n=n.normalized,r0=r,r1=r,width=width,life=1f,age=0f,color=col});
         }
-        internal void AddLine(Vector3 a,Vector3 b,float width,float life,Color col,bool ink,float delay)
+        /// <summary>A stroke from a to b. ink: a dark core with a fine light rim (the Slash Colour). grow: seconds it takes
+        /// to draw itself out from a (0 = at once).</summary>
+        internal void AddLine(Vector3 a,Vector3 b,float width,float life,Color col,bool ink,float delay,float grow=0f)
         {
             if(lines.Count>=MaxLines || life<=0f)return;
-            lines.Add(new Line{a=a,b=b,width=width,life=life,age=-Mathf.Max(0f,delay),color=col,ink=ink});
+            lines.Add(new Line{a=a,b=b,width=width,life=life,age=-Mathf.Max(0f,delay),color=col,ink=ink,grow=grow});
+        }
+        /// <summary>R60: a razor cut (see DrawCut). along/across: the cut's length and width directions.</summary>
+        internal void AddCut(Vector3 c,Vector3 along,Vector3 across,float length,float core,float rim,float life,float hold,float wipe,bool sharp,float delay)
+        {
+            if(cuts.Count>=MaxCuts || life<=0f || along.sqrMagnitude<1e-6f || across.sqrMagnitude<1e-6f)return;
+            cuts.Add(new Cut{c=c,d=along.normalized,s=across.normalized,length=length,core=core,rim=rim,life=life,hold=hold,wipe=wipe,
+                sharp=sharp,age=-Mathf.Max(0f,delay)});
+        }
+        /// <summary>R60: a four-point star glint whose long arm lies along `axis` (as seen on screen).</summary>
+        internal void AddGlint(Vector3 p,float size,float life,Color col,Vector3 axis)
+        {
+            if(glints.Count>=MaxGlints || life<=0f)return;
+            glints.Add(new Glint{p=p,size=size,life=life,age=0f,color=col,axis=axis});
         }
 
         // ---- composites ----
-        /// <summary>Anime impact frame: ink spikes bursting out of the hit, facing the viewer.</summary>
+        /// <summary>Anime impact frame: bold ink strokes punching out of the hit, facing the viewer.</summary>
         internal void ImpactFrame(Vector3 p,Vector3 view,float size,int spikes,float life)
         {
             Vector3 u=Vector3.Cross(view,Vector3.up);
@@ -597,8 +648,8 @@ namespace ShrineNomad
             {
                 float a=offset+(k+UnityEngine.Random.Range(-.3f,.3f))*Mathf.PI*2f/spikes;
                 Vector3 dir=u*Mathf.Cos(a)+w*Mathf.Sin(a);
-                float r0=size*UnityEngine.Random.Range(.12f,.25f),r1=r0+size*UnityEngine.Random.Range(.45f,1f);
-                AddLine(p+dir*r0,p+dir*r1,size*UnityEngine.Random.Range(.018f,.034f),life,new Color(0f,0f,0f,.95f),true,0f);
+                float r0=size*UnityEngine.Random.Range(.22f,.32f),r1=r0+size*UnityEngine.Random.Range(.45f,.9f);
+                AddLine(p+dir*r0,p+dir*r1,size*UnityEngine.Random.Range(.026f,.04f),life,new Color(0f,0f,0f,.95f),true,0f,.025f);
             }
         }
         internal void Sparks(Vector3 p,Vector3 n,Vector3 line,int count,float vmin,float vmax,Color c)
@@ -611,22 +662,48 @@ namespace ShrineNomad
                     UnityEngine.Random.Range(.22f,.42f),2.5f,5f,c,0f);
             }
         }
-        internal void BloodMist(Vector3 p,Vector3 n,int count)
-        {
-            for(int i=0;i<count;i++)
-                AddPuff(p+UnityEngine.Random.insideUnitSphere*.03f,n*UnityEngine.Random.Range(.3f,1.1f)+UnityEngine.Random.insideUnitSphere*.6f,
-                    UnityEngine.Random.Range(.04f,.08f),UnityEngine.Random.Range(.15f,.3f),UnityEngine.Random.Range(.35f,.6f),
-                    3f,1.2f,new Color(.42f,.02f,.02f,.55f),0f);
-        }
-        /// <summary>Extra short cuts scattered round the main one (Sukuna's multiple slashes).</summary>
-        internal void Fractures(Vector3 p,Vector3 n,Vector3 line,float size,int count)
+        /// <summary>R60: sparks thrown both ways along the cut and off the surface (not in every direction).</summary>
+        internal void DirectionalSparks(Vector3 p,Vector3 n,Vector3 line,int count,float vmin,float vmax,Color c)
         {
             for(int i=0;i<count;i++)
             {
-                Vector3 dir=Quaternion.AngleAxis(UnityEngine.Random.Range(-40f,40f),n)*line;
-                Vector3 at=p+line*UnityEngine.Random.Range(-.5f,.5f)*size+UnityEngine.Random.insideUnitSphere*.04f+n*.01f;
-                float len=size*UnityEngine.Random.Range(.25f,.55f);
-                AddLine(at-dir*len*.5f,at+dir*len*.5f,size*.02f,.3f,new Color(0f,0f,0f,.95f),true,UnityEngine.Random.Range(0f,.06f));
+                float side=(i&1)==0?1f:-1f;
+                Vector3 dir=line*side*UnityEngine.Random.Range(.55f,1f)+n*UnityEngine.Random.Range(.15f,.7f)+UnityEngine.Random.insideUnitSphere*.35f;
+                if(dir.sqrMagnitude<1e-4f)dir=n;
+                AddStreak(p,dir.normalized*UnityEngine.Random.Range(vmin,vmax),.04f,.009f,UnityEngine.Random.Range(.2f,.35f),3f,4f,c,0f);
+            }
+        }
+        /// <summary>R60: dark droplets thrown off the cut, falling.</summary>
+        internal void BloodSpray(Vector3 p,Vector3 n,Vector3 line,int count)
+        {
+            for(int i=0;i<count;i++)
+            {
+                Vector3 dir=n*UnityEngine.Random.Range(.6f,1.2f)+line*UnityEngine.Random.Range(-.9f,.9f)+UnityEngine.Random.insideUnitSphere*.45f;
+                if(dir.sqrMagnitude<1e-4f)dir=n;
+                AddStreak(p+UnityEngine.Random.insideUnitSphere*.02f,dir.normalized*UnityEngine.Random.Range(1.4f,3.8f),.03f,
+                    UnityEngine.Random.Range(.012f,.022f),UnityEngine.Random.Range(.45f,.8f),.8f,9.8f,new Color(.34f,.012f,.012f,.95f),0f);
+            }
+        }
+        internal void BloodMist(Vector3 p,Vector3 n,int count)
+        {
+            for(int i=0;i<count;i++)
+                AddPuff(p+n*.03f+UnityEngine.Random.insideUnitSphere*.03f,n*UnityEngine.Random.Range(.4f,.9f)+UnityEngine.Random.insideUnitSphere*.35f,
+                    UnityEngine.Random.Range(.04f,.07f),UnityEngine.Random.Range(.15f,.25f),UnityEngine.Random.Range(.35f,.55f),
+                    3f,.6f,new Color(.30f,.015f,.015f,.4f),0f);
+        }
+        /// <summary>Extra short cuts round the main one (Sukuna's multiple slashes): small razor cuts, staggered.</summary>
+        internal void Fractures(Vector3 p,Vector3 n,Vector3 line,float size,int count,Vector3 view)
+        {
+            Vector3 k=Vector3.Cross(n,line);
+            for(int i=0;i<count;i++)
+            {
+                float ang=UnityEngine.Random.Range(-38f,38f)*Mathf.Deg2Rad;
+                Vector3 dir=(line*Mathf.Cos(ang)+k*Mathf.Sin(ang)).normalized;
+                Vector3 at=p+line*UnityEngine.Random.Range(-.5f,.5f)*size+UnityEngine.Random.insideUnitSphere*.04f+n*.012f;
+                float len=size*UnityEngine.Random.Range(.25f,.5f);
+                Vector3 s=Vector3.Cross(view,dir);
+                if(s.sqrMagnitude<1e-6f)s=Vector3.Cross(n,dir);
+                AddCut(at,dir,s,len,size*.016f,size*.026f,.3f,.03f,.03f,false,UnityEngine.Random.Range(.015f,.07f));
             }
         }
         internal void Dust(Vector3 p,Vector3 n,Vector3 axis,float length,int count)
@@ -657,10 +734,24 @@ namespace ShrineNomad
             Step(dt);
             Camera cam=Camera.main;
             if(!cam){immediateRings.Clear();return;}
-            Vector3 eye=cam.transform.position,right=cam.transform.right,up=cam.transform.up;
-            BuildSoft(right,up);
-            BuildHard(eye);
+            eye=cam.transform.position;camRight=cam.transform.right;camUp=cam.transform.up;
+            pixel=Mathf.Clamp(2f*Mathf.Tan(cam.fieldOfView*.5f*Mathf.Deg2Rad)/Mathf.Max(1,cam.pixelHeight),1f/5000f,1f/250f);
+            for(int i=0;i<Batches;i++){bv[i].Clear();bc[i].Clear();bu[i].Clear();bt[i].Clear();}
+            BuildPuffs();BuildStreaks();BuildRings();BuildLines();
+            for(int i=0;i<cuts.Count;i++)if(cuts[i].age>=0f)DrawCut(cuts[i]);
+            BuildGlints();
             immediateRings.Clear();
+            if(!Materials())return;
+            for(int i=0;i<Batches;i++)
+            {
+                if(bv[i].Count==0)continue;
+                if(!meshes[i]){meshes[i]=new Mesh{name="SHRINE VFX "+i};meshes[i].MarkDynamic();}
+                Mesh m=meshes[i];
+                m.Clear(false);
+                m.indexFormat=bv[i].Count>65000?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16;
+                m.SetVertices(bv[i]);m.SetColors(bc[i]);m.SetUVs(0,bu[i]);m.SetTriangles(bt[i],0,true);
+                Graphics.DrawMesh(m,Matrix4x4.identity,mats[i],0,null,0,null,false,false);
+            }
         }
 
         private void Step(float dt)
@@ -669,34 +760,20 @@ namespace ShrineNomad
             {
                 Puff q=puffs[i];q.age+=dt;
                 if(q.age>=q.life){Remove(puffs,i);continue;}
-                if(q.age>0f)
-                {
-                    q.v*=Mathf.Max(0f,1f-q.drag*dt);q.v+=Vector3.down*q.gravity*dt;q.p+=q.v*dt;
-                }
+                if(q.age>0f){q.v*=Mathf.Max(0f,1f-q.drag*dt);q.v+=Vector3.down*q.gravity*dt;q.p+=q.v*dt;}
                 puffs[i]=q;
             }
             for(int i=streaks.Count-1;i>=0;i--)
             {
                 Streak q=streaks[i];q.age+=dt;
                 if(q.age>=q.life){Remove(streaks,i);continue;}
-                if(q.age>0f)
-                {
-                    q.v*=Mathf.Max(0f,1f-q.drag*dt);q.v+=Vector3.down*q.gravity*dt;q.p+=q.v*dt;
-                }
+                if(q.age>0f){q.v*=Mathf.Max(0f,1f-q.drag*dt);q.v+=Vector3.down*q.gravity*dt;q.p+=q.v*dt;}
                 streaks[i]=q;
             }
-            for(int i=rings.Count-1;i>=0;i--)
-            {
-                Ring q=rings[i];q.age+=dt;
-                if(q.age>=q.life){Remove(rings,i);continue;}
-                rings[i]=q;
-            }
-            for(int i=lines.Count-1;i>=0;i--)
-            {
-                Line q=lines[i];q.age+=dt;
-                if(q.age>=q.life){Remove(lines,i);continue;}
-                lines[i]=q;
-            }
+            for(int i=rings.Count-1;i>=0;i--){Ring q=rings[i];q.age+=dt;if(q.age>=q.life){Remove(rings,i);continue;}rings[i]=q;}
+            for(int i=lines.Count-1;i>=0;i--){Line q=lines[i];q.age+=dt;if(q.age>=q.life){Remove(lines,i);continue;}lines[i]=q;}
+            for(int i=cuts.Count-1;i>=0;i--){Cut q=cuts[i];q.age+=dt;if(q.age>=q.life){Remove(cuts,i);continue;}cuts[i]=q;}
+            for(int i=glints.Count-1;i>=0;i--){Glint q=glints[i];q.age+=dt;if(q.age>=q.life){Remove(glints,i);continue;}glints[i]=q;}
         }
         private static void Remove<T>(List<T> list,int i)
         {
@@ -707,69 +784,180 @@ namespace ShrineNomad
 
         private bool Materials()
         {
-            if(softMat && hardMat)return true;
+            if(mats[0] && mats[Batches-1])return true;
             Shader shader=Shader.Find("Sprites/Default");
             if(!shader || !shader.isSupported)return false;
-            if(!softMat){softMat=new Material(shader){name="SHRINE VFX soft",renderQueue=3105};softMat.mainTexture=ShrineDomainShared.Radial;}
-            if(!hardMat){hardMat=new Material(shader){name="SHRINE VFX ink",renderQueue=3110};hardMat.mainTexture=Texture2D.whiteTexture;}
-            return softMat && hardMat;
+            for(int i=0;i<Batches;i++)
+            {
+                if(mats[i])continue;
+                mats[i]=new Material(shader){name="SHRINE VFX "+(BatchTexture[i]??"ink"),renderQueue=3104+i};
+                mats[i].mainTexture=BatchTexture[i]==null?ShrineVfxTextures.Blade(false):ShrineFugaTextures.Get(BatchTexture[i]);
+            }
+            return true;
         }
 
-        private void BuildSoft(Vector3 right,Vector3 up)
+        private static float Smooth(float x){x=Mathf.Clamp01(x);return x*x*(3f-2f*x);}
+        private static float EaseOut(float x){x=1f-Mathf.Clamp01(x);return 1f-x*x*x;}
+        /// <summary>Bright colours glow: brighter than white at a lower alpha (they add light instead of covering).</summary>
+        private static Color GlowBoost(Color c)
         {
-            sv.Clear();sc.Clear();su.Clear();st.Clear();
+            if(.3f*c.r+.59f*c.g+.11f*c.b>.55f){c.r*=1.7f;c.g*=1.7f;c.b*=1.7f;c.a*=.62f;}
+            return c;
+        }
+        /// <summary>Below about `px` pixels a line keeps that width and fades instead of thinning (no crawling in VR).</summary>
+        private float MinWidth(float w,Vector3 at,ref Color col,float px)
+        {
+            float m=Vector3.Distance(at,eye)*pixel*px;
+            if(w>=m)return w;
+            col.a*=w/m;
+            return m;
+        }
+
+        private void Quad(int b,Vector3 p0,Vector3 p1,Vector3 p2,Vector3 p3,Color col)
+        {
+            List<Vector3> v=bv[b];List<Color> c=bc[b];List<Vector2> u=bu[b];List<int> t=bt[b];
+            int i=v.Count;
+            v.Add(p0);v.Add(p1);v.Add(p2);v.Add(p3);
+            c.Add(col);c.Add(col);c.Add(col);c.Add(col);
+            u.Add(new Vector2(0f,0f));u.Add(new Vector2(1f,0f));u.Add(new Vector2(1f,1f));u.Add(new Vector2(0f,1f));
+            t.Add(i);t.Add(i+1);t.Add(i+2);t.Add(i);t.Add(i+2);t.Add(i+3);
+        }
+        private void Billboard(int b,Vector3 c,float size,float rot,Color col)
+        {
+            float cs=Mathf.Cos(rot),sn=Mathf.Sin(rot),h=size*.5f;
+            Vector3 r=(camRight*cs+camUp*sn)*h,u=(camUp*cs-camRight*sn)*h;
+            Quad(b,c-r-u,c+r-u,c+r+u,c-r+u,col);
+        }
+        /// <summary>A quad from a to e, turned to face the eye round its own axis (u across, v along).</summary>
+        private void Axial(int b,Vector3 a,Vector3 e,float w,Color col)
+        {
+            Vector3 d=e-a;
+            Vector3 side=Vector3.Cross(d,eye-(a+e)*.5f);
+            if(side.sqrMagnitude<1e-12f)return;
+            side=side.normalized*(w*.5f);
+            Quad(b,a-side,a+side,e+side,e-side,col);
+        }
+        /// <summary>A stroke from a to e facing the eye, tapered to points at both ends.</summary>
+        private void Lens(int b,Vector3 a,Vector3 e,float w,Color col)
+        {
+            Vector3 d=e-a;
+            if(d.sqrMagnitude<1e-10f)return;
+            Vector3 m=(a+e)*.5f;
+            w=MinWidth(w,m,ref col,1.6f);
+            if(col.a<.003f)return;
+            Vector3 side=Vector3.Cross(d,eye-m);
+            if(side.sqrMagnitude<1e-14f)return;
+            side.Normalize();
+            List<Vector3> v=bv[b];List<Color> c=bc[b];List<Vector2> u=bu[b];List<int> t=bt[b];
+            int baseIndex=v.Count;
+            for(int i=0;i<LensSections;i++)
+            {
+                float s=i/(float)(LensSections-1);
+                float hw=w*.5f*Mathf.Pow(Mathf.Max(0f,Mathf.Sin(Mathf.PI*s)),.85f);
+                Vector3 p=a+d*s;
+                v.Add(p-side*hw);v.Add(p+side*hw);
+                c.Add(col);c.Add(col);
+                u.Add(new Vector2(0f,s));u.Add(new Vector2(1f,s));
+            }
+            for(int i=0;i<LensSections-1;i++)
+            {
+                int q=baseIndex+i*2;
+                t.Add(q);t.Add(q+1);t.Add(q+3);t.Add(q);t.Add(q+3);t.Add(q+2);
+            }
+        }
+        /// <summary>A circle of radius r round c in the plane with normal n, drawn as a ribbon turned to face the eye
+        /// (R60: a flat band thinned to broken dots when the circle was seen edge-on).</summary>
+        private void RingStrip(Vector3 c,Vector3 n,float r,float w,Color col)
+        {
+            if(r<=0f || w<=0f)return;
+            w=MinWidth(w,c,ref col,1.6f);
+            if(col.a<.003f)return;
+            Vector3 u=Vector3.Cross(n,Vector3.up);
+            if(u.sqrMagnitude<1e-4f)u=Vector3.Cross(n,Vector3.right);
+            u.Normalize();
+            Vector3 v=Vector3.Cross(n,u).normalized;
+            List<Vector3> V=bv[BSoft];List<Color> C=bc[BSoft];List<Vector2> U=bu[BSoft];List<int> T=bt[BSoft];
+            int b=V.Count;
+            float hw=w*.5f;
+            for(int k=0;k<=RingSegments;k++)
+            {
+                float a=k*Mathf.PI*2f/RingSegments,ca=Mathf.Cos(a),sa=Mathf.Sin(a);
+                Vector3 d=u*ca+v*sa,tan=v*ca-u*sa;
+                Vector3 p=c+d*r;
+                Vector3 side=Vector3.Cross(tan,eye-p);
+                side=side.sqrMagnitude>1e-12f?side.normalized*hw:d*hw;
+                V.Add(p-side);V.Add(p+side);
+                C.Add(col);C.Add(col);
+                float s=k/(float)RingSegments;
+                U.Add(new Vector2(0f,s));U.Add(new Vector2(1f,s));
+                if(k>0)
+                {
+                    int j=b+(k-1)*2;
+                    T.Add(j);T.Add(j+2);T.Add(j+1);
+                    T.Add(j+1);T.Add(j+2);T.Add(j+3);
+                }
+            }
+        }
+
+        private void BuildPuffs()
+        {
             for(int i=0;i<puffs.Count;i++)
             {
                 Puff q=puffs[i];
                 if(q.age<0f)continue;
                 float t=q.age/q.life;
-                float alpha=q.color.a*Mathf.Clamp01(q.age/.012f)*Mathf.Pow(1f-t,1.4f);
-                if(alpha<.003f)continue;
-                float s=(q.size+q.grow*t)*.5f;
-                Color c=q.color;c.a=alpha;
-                Vector3 r=right*s,u=up*s;
-                int b=sv.Count;
-                sv.Add(q.p-r-u);sv.Add(q.p+r-u);sv.Add(q.p+r+u);sv.Add(q.p-r+u);
-                sc.Add(c);sc.Add(c);sc.Add(c);sc.Add(c);
-                su.Add(new Vector2(0f,0f));su.Add(new Vector2(1f,0f));su.Add(new Vector2(1f,1f));su.Add(new Vector2(0f,1f));
-                st.Add(b);st.Add(b+1);st.Add(b+2);st.Add(b);st.Add(b+2);st.Add(b+3);
+                if(q.smoke)
+                {
+                    Color c=q.color;
+                    float k=1f-.35f*t;c.r*=k;c.g*=k;c.b*=k;
+                    c.a=q.color.a*Smooth(q.age/.06f)*Mathf.Pow(1f-t,1.2f);
+                    if(c.a<.003f)continue;
+                    Billboard(BSmoke,q.p,q.size+q.grow*EaseOut(t),q.rot+q.spin*q.age,c);
+                }
+                else
+                {
+                    float a=Mathf.Clamp01(q.age/.012f)*Mathf.Pow(1f-t,1.4f);
+                    Color c=GlowBoost(q.color);c.a*=a;
+                    if(c.a<.003f)continue;
+                    Billboard(BGlow,q.p,q.size+q.grow*t,0f,c);
+                }
             }
-            if(sv.Count==0 || !Materials())return;
-            if(!softMesh){softMesh=new Mesh{name="SHRINE VFX soft"};softMesh.MarkDynamic();}
-            softMesh.Clear(false);
-            softMesh.indexFormat=sv.Count>65000?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16;
-            softMesh.SetVertices(sv);softMesh.SetColors(sc);softMesh.SetUVs(0,su);softMesh.SetTriangles(st,0,true);
-            Graphics.DrawMesh(softMesh,Matrix4x4.identity,softMat,0);
         }
-
-        private void BuildHard(Vector3 eye)
+        private void BuildStreaks()
         {
-            hv.Clear();hc.Clear();ht.Clear();
             for(int i=0;i<streaks.Count;i++)
             {
                 Streak q=streaks[i];
                 if(q.age<0f)continue;
                 float t=q.age/q.life;
-                Color c=q.color;c.a*=1f-t;
+                Color c=GlowBoost(q.color);c.a*=Mathf.Pow(1f-t,1.2f);
                 if(c.a<.003f)continue;
-                Vector3 dir=q.v.sqrMagnitude>1e-4f?q.v.normalized:Vector3.up;
-                Quad(q.p,q.p-dir*q.length,q.width,c,eye);
+                float speed=q.v.magnitude;
+                Vector3 dir=speed>1e-4f?q.v/speed:Vector3.up;
+                float len=Mathf.Max(q.length,speed*.03f);   // motion-stretched
+                float w=MinWidth(q.width,q.p,ref c,2.2f);
+                Axial(BSpark,q.p-dir*len,q.p,w,c);
             }
+        }
+        private void BuildRings()
+        {
             for(int i=0;i<rings.Count;i++)
             {
                 Ring q=rings[i];
                 if(q.age<0f)continue;
                 float t=q.age/q.life;
-                float e=1f-(1f-t)*(1f-t)*(1f-t);
-                Color c=q.color;c.a*=Mathf.Pow(1f-t,1.5f);
+                Color c=GlowBoost(q.color);c.a*=Mathf.Pow(1f-t,1.5f);
                 if(c.a<.003f)continue;
-                RingStrip(q.c,q.n,Mathf.Lerp(q.r0,q.r1,e),q.width*(1f-.6f*t),c);
+                RingStrip(q.c,q.n,Mathf.Lerp(q.r0,q.r1,EaseOut(t)),q.width*(1f-.6f*t),c);
             }
             for(int i=0;i<immediateRings.Count;i++)
             {
                 Ring q=immediateRings[i];
-                RingStrip(q.c,q.n,q.r0,q.width,q.color);
+                RingStrip(q.c,q.n,q.r0,q.width,GlowBoost(q.color));
             }
+        }
+        private void BuildLines()
+        {
             for(int i=0;i<lines.Count;i++)
             {
                 Line q=lines[i];
@@ -777,64 +965,121 @@ namespace ShrineNomad
                 float t=q.age/q.life;
                 float env=Mathf.Clamp01(q.age/.02f)*(1f-t)*(1f-t);
                 if(env<.003f)continue;
+                Vector3 b=q.grow>0f?Vector3.LerpUnclamped(q.a,q.b,EaseOut(q.age/q.grow)):q.b;
                 if(q.ink)
                 {
-                    Color rim=ShrineDismantleVisibility.Rim(new Color(.95f,.96f,1f,.85f*env*(q.color.a/.95f)));
-                    Color core=ShrineDismantleVisibility.Core(new Color(q.color.r,q.color.g,q.color.b,q.color.a*env));
-                    Quad(q.a,q.b,q.width*1.9f,rim,eye);
-                    Quad(q.a,q.b,q.width,core,eye);
+                    Color rim=ShrineDismantleVisibility.Rim(new Color(.95f,.96f,1f,.7f*env*(q.color.a/.95f)));
+                    Color core=ShrineDismantleVisibility.Core(new Color(q.color.r,q.color.g,q.color.b,Mathf.Min(1f,q.color.a*1.05f)*env));
+                    Lens(BInk,q.a,b,q.width*1.18f,rim);
+                    Lens(BInk,q.a,b,q.width,core);
                 }
                 else
                 {
-                    Color c=q.color;c.a*=env;
-                    Quad(q.a,q.b,q.width,c,eye);
+                    Color c=GlowBoost(q.color);c.a*=env;
+                    Lens(BSoft,q.a,b,q.width,c);
                 }
             }
-            if(hv.Count==0 || !Materials())return;
-            if(!hardMesh){hardMesh=new Mesh{name="SHRINE VFX ink"};hardMesh.MarkDynamic();}
-            hardMesh.Clear(false);
-            hardMesh.indexFormat=hv.Count>65000?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16;
-            hardMesh.SetVertices(hv);hardMesh.SetColors(hc);hardMesh.SetTriangles(ht,0,true);
-            Graphics.DrawMesh(hardMesh,Matrix4x4.identity,hardMat,0);
+        }
+        private void BuildGlints()
+        {
+            for(int i=0;i<glints.Count;i++)
+            {
+                Glint q=glints[i];
+                float t=q.age/q.life;
+                Color c=q.color;c.a*=EaseOut(q.age/.03f)*Mathf.Pow(1f-t,1.6f);
+                if(c.a<.003f)continue;
+                // the long arm along the cut, as it looks on screen
+                float rot=Mathf.Atan2(Vector3.Dot(q.axis,camUp),Vector3.Dot(q.axis,camRight));
+                Billboard(BFlare,q.p,q.size*(.75f+.5f*EaseOut(t)),rot,c);
+            }
         }
 
-        /// <summary>A flat strip from a to b facing the eye, tapered to points at both ends.</summary>
-        private void Quad(Vector3 a,Vector3 b,float w,Color col,Vector3 eye)
+        /// <summary>
+        /// R60: the razor cut (Slash Colour default: a black core with a fine silver edge). It draws itself across in a
+        /// blink behind a white-hot point, is white-hot along its whole length for an instant and cools to ink, glowing
+        /// softly; after its hold it thins and fades exactly as before (same life and hold as the old flat cut).
+        /// </summary>
+        private void DrawCut(Cut q)
         {
-            Vector3 dir=b-a;
-            if(dir.sqrMagnitude<1e-8f)return;
-            Vector3 side=Vector3.Cross(dir,eye-(a+b)*.5f);
-            if(side.sqrMagnitude<1e-10f)return;
-            side=side.normalized*w*.5f;
-            Vector3 m=(a+b)*.5f;
-            int i=hv.Count;
-            // a, mid+side, b, mid-side: a lens that reads as a blade stroke.
-            hv.Add(a);hv.Add(m+side);hv.Add(b);hv.Add(m-side);
-            hc.Add(col);hc.Add(col);hc.Add(col);hc.Add(col);
-            ht.Add(i);ht.Add(i+1);ht.Add(i+2);ht.Add(i);ht.Add(i+2);ht.Add(i+3);
-        }
-        private void RingStrip(Vector3 c,Vector3 n,float r,float w,Color col)
-        {
-            if(r<=0f || w<=0f)return;
-            Vector3 u=Vector3.Cross(n,Vector3.up);
-            if(u.sqrMagnitude<1e-4f)u=Vector3.Cross(n,Vector3.right);
-            u.Normalize();
-            Vector3 v=Vector3.Cross(n,u).normalized;
-            float inner=Mathf.Max(0f,r-w*.5f),outer=r+w*.5f;
-            int b=hv.Count;
-            for(int k=0;k<=RingSegments;k++)
+            float age=q.age;
+            float reveal=q.wipe>0f?EaseOut(age/q.wipe):1f;
+            float t=age<=q.hold?0f:Mathf.Clamp01((age-q.hold)/Mathf.Max(.001f,q.life-q.hold));
+            float fade=(1f-t)*(1f-t);
+            float L=q.length*(1f-.08f*t),Wk=1f-.6f*t;
+            float hot=1f-Smooth(age/.11f);   // white-hot at the instant of the cut, cooling to ink
+            Color glow=ShrineDismantleVisibility.Rim(new Color(1.25f,1.35f,1.65f,(.16f+.22f*hot)*fade*(1f-.5f*t)));
+            Color rim=ShrineDismantleVisibility.Rim(new Color(.82f,.87f,.95f,.7f*fade));
+            Color ink=ShrineDismantleVisibility.Core(new Color(.008f,.009f,.014f,1f));
+            Color white=ShrineDismantleVisibility.Core(new Color(2.5f,2.6f,2.9f,1f));
+            Color core=Color.LerpUnclamped(ink,white,hot);core.a=.96f*fade;
+            CutLayer(BSoft,q,L,reveal,q.rim*3.4f*Wk,glow);
+            CutLayer(BInk,q,L,reveal,q.rim*Wk,rim);
+            CutLayer(BInk,q,L,reveal,q.core*Wk,core);
+            if(reveal<.999f)
             {
-                float a=k*Mathf.PI*2f/RingSegments;
-                Vector3 d=u*Mathf.Cos(a)+v*Mathf.Sin(a);
-                hv.Add(c+d*inner);hv.Add(c+d*outer);
-                hc.Add(col);hc.Add(col);
-                if(k>0)
-                {
-                    int j=b+(k-1)*2;
-                    ht.Add(j);ht.Add(j+2);ht.Add(j+1);
-                    ht.Add(j+1);ht.Add(j+2);ht.Add(j+3);
-                }
+                // the white-hot point drawing the cut
+                Vector3 head=q.c+q.d*(-.5f*L+L*reveal);
+                Color g=new Color(2.4f,2.5f,2.8f,.8f);
+                float rot=Mathf.Atan2(Vector3.Dot(q.d,camUp),Vector3.Dot(q.d,camRight));
+                Billboard(BFlare,head,Mathf.Max(.06f,q.rim*3.5f),rot,g);
             }
+        }
+        private void CutLayer(int b,Cut q,float L,float reveal,float width,Color col)
+        {
+            width=MinWidth(width,q.c,ref col,1.6f);
+            if(col.a<.003f)return;
+            List<Vector3> v=bv[b];List<Color> c=bc[b];List<Vector2> u=bu[b];List<int> t=bt[b];
+            int baseIndex=v.Count;
+            float x0=-.5f*L;
+            for(int i=0;i<CutSections;i++)
+            {
+                float tt=i/(float)(CutSections-1)*reveal;
+                float head=reveal>=.999f?1f:Smooth((reveal-tt)/.12f);
+                float pr=(q.sharp?Mathf.Pow(Mathf.Max(0f,1f-Mathf.Abs(2f*tt-1f)),.8f):Mathf.Pow(Mathf.Max(0f,Mathf.Sin(Mathf.PI*tt)),.85f))*head;
+                float tilt=.045f*Mathf.Sin(tt*Mathf.PI*1.45f);
+                float up=.5f*width*pr*(1f+tilt),lo=.5f*width*pr*(1f-tilt*.65f);
+                Vector3 p=q.c+q.d*(x0+L*tt);
+                v.Add(p-q.s*lo);v.Add(p+q.s*up);
+                c.Add(col);c.Add(col);
+                u.Add(new Vector2(0f,tt));u.Add(new Vector2(1f,tt));
+            }
+            for(int i=0;i<CutSections-1;i++)
+            {
+                int j=baseIndex+i*2;
+                t.Add(j);t.Add(j+1);t.Add(j+3);t.Add(j);t.Add(j+3);t.Add(j+2);
+            }
+        }
+    }
+
+    /// <summary>R60: small textures made in code: the blade profile (a flat core with soft, anti-aliased edges) and a soft
+    /// glow profile, across U (for the VFX driver's strips) or across V (for the razor meshes, whose V runs across).</summary>
+    internal static class ShrineVfxTextures
+    {
+        private static Texture2D bladeU,bladeV,glowV;
+        internal static Texture2D Blade(bool acrossV)
+        {
+            if(acrossV){if(!bladeV)bladeV=Make(true,false);return bladeV;}
+            if(!bladeU)bladeU=Make(false,false);return bladeU;
+        }
+        internal static Texture2D GlowAcrossV(){if(!glowV)glowV=Make(true,true);return glowV;}
+        private static Texture2D Make(bool acrossV,bool glow)
+        {
+            const int N=64,M=4;
+            int w=acrossV?M:N,h=acrossV?N:M;
+            var tex=new Texture2D(w,h,TextureFormat.RGBA32,true){name="SHRINE VFX "+(glow?"glow":"blade")+(acrossV?" V":" U"),
+                wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear};
+            var px=new Color32[w*h];
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+            {
+                float s=((acrossV?y:x)+.5f)/N;
+                float d=Mathf.Abs(2f*s-1f);
+                float a;
+                if(glow)a=Mathf.Exp(-d*d*5f)*(1f-d);
+                else{float e=Mathf.Clamp01((d-.62f)/.38f);a=1f-e*e*(3f-2f*e);}
+                px[y*w+x]=new Color32(255,255,255,(byte)Mathf.RoundToInt(255f*Mathf.Clamp01(a)));
+            }
+            tex.SetPixels32(px);tex.Apply(true,true);
+            return tex;
         }
     }
 }
