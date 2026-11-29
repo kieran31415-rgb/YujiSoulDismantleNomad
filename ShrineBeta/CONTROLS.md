@@ -168,7 +168,7 @@ selecting on the spell wheel never casts.
 - A mouth opens on your belly: your own skin forms its lips, with the Sukuna model's teeth, tongue and mouth inside, and the
   face growth with its two eyes covers the right of your face; both are fitted to your body's own shape.
 - Arm and wrist markings become single, thicker bands; the forehead and stomach marks go.
-- Sukuna's pink hair grows on your head: spiked up and swept back from the forehead in tapered locks over a full hair body (your own hair is hidden meanwhile).
+- Sukuna's own hair from the uploaded model (fused and reduced to 28k triangles), fitted to your head shape (your own hair is hidden meanwhile).
 - You stand seven feet tall (BOOK > Incarnation > True Form Height, on by default); your own height comes back after.
 - Holding a weapon or object in an upper hand with a spell equipped: that side's LOWER hand casts it - trigger fires
   from the lower palm. The spell wheel button still belongs to the held item, so spells can't be changed from there.

@@ -363,7 +363,7 @@ namespace ShrineNomad
                 {
                     AddPiece(dir,"face_growth",headSkin,faceFrame,face,Color.white,.35f);
                     AddPiece(dir,"face_eyes",headSkin,faceFrame,face,Color.white,.85f);
-                    try{AddHair(dir,headSkin,faceFrame);}
+                    try{AddHair(dir,headSkin,head,faceFrame);}
                     catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] hair skipped: "+e.Message);}
                 }
                 else Debug.LogWarning("[SHRINE TrueForm] head mesh did not cover the face area; face growth skipped");
@@ -590,122 +590,49 @@ namespace ShrineNomad
         }
 
         // ------------------------------------------------------------------ Sukuna's hair
+        // Head size of the Sukuna model (model metres): top of the scalp above the eyes, back of the skull and half
+        // width above the ears (both depths measured from the nose bridge). Same measure as HeadSize.
+        private const float ModelTop=.1365f,ModelBack=-.2291f,ModelHalf=.0912f;
+
         /// <summary>
-        /// Sukuna's spiky hair, modelled here on the player's own scalp: blades swept back over the head (lifted at
-        /// the front, lying flatter at the sides and back) on a thin hair-textured cap so no scalp shows between
-        /// them. Drawn with the game's own lit skin shader and a pink strand texture, skinned to the head.
+        /// Sukuna's own hair from the uploaded model (19,145 strand cards fused into one surface and reduced to 28k
+        /// triangles), fitted to the player's skull per axis and fixed rigidly to the head bone. The colour comes from
+        /// a ramp texture: texture u carries baked crevice shading (darker between the spikes, lighter at the tips).
         /// The player's own hair renderers are hidden while it shows.
         /// </summary>
-        private void AddHair(string dir,SkinnedMeshRenderer head,Frame f)
+        private void AddHair(string dir,SkinnedMeshRenderer head,Transform headBone,Frame f)
         {
-            string texPath=Path.Combine(dir,"hair_sukuna.png");
-            if(!File.Exists(texPath))return;
-            Mesh hm=head.sharedMesh;Vector3[] v=hm.vertices;Vector3[] nrm=hm.normals;int[] tri=hm.triangles;
-            if(nrm==null || nrm.Length!=v.Length)return;
-            BoneWeight[] bw=hm.boneWeights;
-            var mx=new float[v.Length];var my=new float[v.Length];var mf=new float[v.Length];var ok=new bool[v.Length];
-            float k=f.k;
-            var shell=new Vector3[v.Length];var dh=new float[v.Length];
-            for(int i=0;i<v.Length;i++)
+            string meshPath=Path.Combine(dir,"hair_model.mesh"),texPath=Path.Combine(dir,"hair_model.png");
+            if(!File.Exists(meshPath) || !File.Exists(texPath)){Debug.LogWarning("[SHRINE TrueForm] missing hair asset");return;}
+            int bone=Index(head,headBone);if(bone<0)return;
+            float top,back,half,bridge;
+            if(!HeadSize(head,f,out top,out back,out half,out bridge)){Debug.LogWarning("[SHRINE TrueForm] head size unreadable; hair skipped");return;}
+            float sx=Mathf.Clamp(half/ModelHalf,.75f,1.2f),sy=Mathf.Clamp(top/ModelTop,.75f,1.2f),sz=Mathf.Clamp(back/ModelBack,.75f,1.2f);
+            int count;float[] data;int[] tris;
+            using(var reader=new BinaryReader(File.OpenRead(meshPath)))
             {
-                f.Model(v[i],out mx[i],out my[i],out mf[i]);
-                float t=Mathf.Clamp01((mf[i]-.02f)/-.12f);
-                float hairline=Mathf.Lerp(.075f,-.055f,t);   // 7.5cm above the eyes at the front, 5.5cm below at the back
-                bool ear=Mathf.Abs(mx[i])>.055f && my[i]<.03f && mf[i]>-.11f;
-                ok[i]=my[i]>hairline-.004f && Vector3.Dot(nrm[i].normalized,f.up)>-.3f && !ear;
-                // The hair's body: a shell over the scalp, thin at the hairline and the sides, ~2cm thick on top.
-                float d=Mathf.SmoothStep(0f,1f,Mathf.Clamp01((my[i]-hairline)/.06f));dh[i]=d;
-                float sidef=Mathf.Clamp01((Mathf.Abs(mx[i])-.045f)/.03f)*Mathf.Clamp01((.11f-my[i])/.05f);
-                shell[i]=v[i]+nrm[i].normalized*((.003f+.020f*d*(1f-.7f*sidef))*k);
+                if(new string(reader.ReadChars(4))!="SHTF" || reader.ReadInt32()!=1)throw new InvalidDataException("bad hair mesh");
+                count=reader.ReadInt32();int indices=reader.ReadInt32();
+                data=new float[count*8];for(int i=0;i<data.Length;i++)data[i]=reader.ReadSingle();
+                tris=new int[indices];for(int i=0;i<indices;i++)tris[i]=reader.ReadInt32();
             }
-            var scalp=new List<int>();for(int i=0;i<v.Length;i++)if(ok[i])scalp.Add(i);
-            if(scalp.Count<8)return;
-            var pos=new List<Vector3>();var uv=new List<Vector2>();var w=new List<BoneWeight>();var tris=new List<int>();
-            var rng=new System.Random(7);
-            float cell=.030f*k;var taken=new HashSet<long>();
-            Vector3 up=f.up,fwd=f.forward,right=Vector3.Cross(up,fwd);
-            const int Steps=10,Sec=8;
-            var path=new Vector3[Steps];
-            foreach(int i in scalp)
+            var pos=new Vector3[count];var uv=new Vector2[count];var weights=new BoneWeight[count];var colors=new Color32[count];
+            var w1=new BoneWeight{boneIndex0=bone,weight0=1f};
+            for(int i=0;i<count;i++)
             {
-                Vector3 kp=shell[i]+new Vector3(.37f,.61f,.19f)*cell;
-                long key=((long)Mathf.FloorToInt(kp.x/cell)*73856093L)^((long)Mathf.FloorToInt(kp.y/cell)*19349663L)^((long)Mathf.FloorToInt(kp.z/cell)*83492791L);
-                if(!taken.Add(key))continue;
-                if(Mathf.Abs(mx[i])>.05f && my[i]<.05f)continue;   // nothing sprouts above the ears
-                float r0=(float)rng.NextDouble(),r1=(float)rng.NextDouble(),r2=(float)rng.NextDouble(),r3=(float)rng.NextDouble(),r4=(float)rng.NextDouble();
-                float front=Mathf.Clamp01(mf[i]/.07f),side=Mathf.Clamp01((Mathf.Abs(mx[i])-.045f)/.04f);
-                float back=Mathf.Clamp01((-mf[i]-.04f)/.06f),top=Mathf.Clamp01((my[i]-.08f)/.06f);
-                Vector3 lat=right*Mathf.Sign(mx[i]);
-                // Each lock lies along the hair shell first, then lifts up and back into a tapered point.
-                Vector3 sweep=up*(1f+.6f*front+.8f*back)-fwd*(.6f-.4f*front+.3f*side-.2f*back)+lat*(.1f*side)+right*((r0-.5f)*.3f);
-                Vector3 d1=(up*(1.6f+1f*front+.3f*top)-fwd*(.75f-.35f*front+.2f*side)+lat*(.25f*side)+right*((r1-.5f)*.45f)).normalized;
-                float L=(.10f+.04f*r2)*(1f+.45f*front+.2f*top)*(1f-.5f*side)*(1f-.15f*back)*k;
-                float hug=Mathf.Min(.9f,.18f+.2f*side+.3f*back-.1f*front);
-                float Wd=(.042f+.014f*r3)*k*(1f-.3f*side),TH=(.011f+.004f*r4)*k;
-                Vector3 sp,sn;Surface(shell[i],shell,nrm,scalp,out sp,out sn);
-                Vector3 q=sp-sn*(.004f*k);
-                for(int st=0;st<Steps;st++)
-                {
-                    float t=st/(float)(Steps-1);path[st]=q;
-                    Surface(q,shell,nrm,scalp,out sp,out sn);
-                    Vector3 along=(sweep-sn*Vector3.Dot(sweep,sn)).normalized;
-                    float u=Mathf.Pow(Mathf.Clamp01((t-hug)/(1f-hug)),1.3f);
-                    q+=(along*(1f-u)+d1*u).normalized*(L/(Steps-1));
-                    Surface(q,shell,nrm,scalp,out sp,out sn);
-                    float h=Vector3.Dot(q-sp,sn),mn=(-.004f+.012f*t)*k;
-                    if(h<mn)q+=sn*(mn-h);
-                }
-                int start=pos.Count;BoneWeight bone=bw[i];
-                for(int st=0;st<Steps;st++)
-                {
-                    float t=st/(float)(Steps-1);
-                    Vector3 tg=(path[Mathf.Min(st+1,Steps-1)]-path[Mathf.Max(st-1,0)]).normalized;
-                    Surface(path[st],shell,nrm,scalp,out sp,out sn);
-                    Vector3 nn=(sn-tg*Vector3.Dot(sn,tg)).normalized,sd=Vector3.Cross(tg,nn);
-                    float wd=Wd*Mathf.Min(1f,.45f+t/.18f*.55f)*Mathf.Pow(1f-t,.85f)+.0008f*k,th=TH*Mathf.Pow(1f-t,.7f)+.0006f*k;
-                    for(int a2=0;a2<Sec;a2++)
-                    {
-                        float ang=2f*Mathf.PI*a2/Sec,c=Mathf.Cos(ang),si=Mathf.Sin(ang);
-                        pos.Add(path[st]+sd*(c*wd*.5f)+nn*(si*th*.5f-c*c*th*.35f));   // flattened, slightly cupped lock
-                        uv.Add(new Vector2(a2/(float)Sec,t));w.Add(bone);
-                    }
-                }
-                for(int st=0;st<Steps-1;st++)
-                    for(int a2=0;a2<Sec;a2++)
-                    {
-                        int n2=(a2+1)%Sec,i0=start+st*Sec;
-                        // Outward faces: cross(b-a,c-a) points along sd at angle 0 (same winding as the preview).
-                        tris.Add(i0+a2);tris.Add(i0+Sec+a2);tris.Add(i0+n2);
-                        tris.Add(i0+n2);tris.Add(i0+Sec+a2);tris.Add(i0+Sec+n2);
-                    }
+                int o=i*8;
+                pos[i]=f.Rest(data[o]*sx,data[o+1]*sy,bridge+data[o+2]*sz);
+                uv[i]=new Vector2(data[o+6],data[o+7]);weights[i]=w1;colors[i]=new Color32(255,255,255,255);
             }
-            // The shell itself, hair-textured with strands running up from the hairline.
-            var map=new Dictionary<int,int>();
-            for(int t=0;t+2<tri.Length;t+=3)
-            {
-                if(!ok[tri[t]] || !ok[tri[t+1]] || !ok[tri[t+2]])continue;
-                for(int c=0;c<3;c++)
-                {
-                    int vi=tri[t+c],m;
-                    if(!map.TryGetValue(vi,out m))
-                    {
-                        m=pos.Count;map[vi]=m;pos.Add(shell[vi]);
-                        float az=Mathf.Atan2(mx[vi],mf[vi]+.02f);
-                        uv.Add(new Vector2(Mathf.Repeat(az/Mathf.PI*9f,1f),Mathf.Min(.6f,.1f+dh[vi]*.5f)));w.Add(bw[vi]);
-                    }
-                    tris.Add(m);
-                }
-            }
-            if(pos.Count==0)return;
             var mesh=new Mesh{name="SHRINE TrueForm Sukuna hair"};
-            if(pos.Count>65535)mesh.indexFormat=IndexFormat.UInt32;
-            mesh.SetVertices(pos);mesh.SetUVs(0,uv);mesh.SetUVs(1,uv);
-            var white=new Color32[pos.Count];for(int i=0;i<white.Length;i++)white[i]=new Color32(255,255,255,255);mesh.colors32=white;
-            mesh.SetTriangles(tris,0);mesh.boneWeights=w.ToArray();mesh.bindposes=hm.bindposes;
+            if(count>65535)mesh.indexFormat=IndexFormat.UInt32;
+            mesh.vertices=pos;mesh.uv=uv;mesh.uv2=uv;mesh.colors32=colors;mesh.triangles=tris;
+            mesh.boneWeights=weights;mesh.bindposes=head.sharedMesh.bindposes;
             mesh.RecalculateNormals();mesh.RecalculateBounds();mesh.RecalculateTangents();owned.Add(mesh);
             var image=new Texture2D(2,2,TextureFormat.RGBA32,true);
-            ImageConversion.LoadImage(image,File.ReadAllBytes(texPath),false);image.name="SHRINE Sukuna hair";owned.Add(image);
-            Material material=MakeMaterial(image,head,Color.white,.35f);owned.Add(material);
+            if(!ImageConversion.LoadImage(image,File.ReadAllBytes(texPath),false))throw new InvalidDataException("bad hair texture");
+            image.wrapMode=TextureWrapMode.Clamp;image.name="SHRINE Sukuna hair";owned.Add(image);
+            Material material=MakeMaterial(image,head,Color.white,.3f);owned.Add(material);
             var go=new GameObject("SHRINE_TrueForm_hair");owned.Add(go);
             go.transform.SetParent(head.transform.parent,false);
             go.transform.localPosition=head.transform.localPosition;go.transform.localRotation=head.transform.localRotation;go.transform.localScale=head.transform.localScale;
@@ -720,27 +647,38 @@ namespace ShrineNomad
                 if(r && !r.name.StartsWith("SHRINE") && r.enabled && (r.name.IndexOf("hair",StringComparison.OrdinalIgnoreCase)>=0 ||
                    (r.sharedMesh && r.sharedMesh.name.IndexOf("hair",StringComparison.OrdinalIgnoreCase)>=0)))
                 {r.enabled=false;hiddenHair.Add(r);}
-            Debug.Log("[SHRINE TrueForm] Sukuna hair: "+pos.Count+" vertices; player hair hidden: "+hiddenHair.Count);
+            Debug.Log("[SHRINE TrueForm] Sukuna hair: "+count+" vertices, fit x"+sx.ToString("0.00")+" y"+sy.ToString("0.00")+" z"+sz.ToString("0.00")+
+                      "; player hair hidden: "+hiddenHair.Count);
         }
-        /// <summary>Point and normal on the scalp under q (inverse-distance blend of the 4 nearest scalp vertices).</summary>
-        private static void Surface(Vector3 q,Vector3[] v,Vector3[] nrm,List<int> scalp,out Vector3 p,out Vector3 n)
+
+        /// <summary>The player's skull in model metres (skin submeshes only), measured exactly as the model's was.</summary>
+        private static bool HeadSize(SkinnedMeshRenderer r,Frame f,out float top,out float back,out float half,out float bridge)
         {
-            int[] best={-1,-1,-1,-1};float[] bd={1e9f,1e9f,1e9f,1e9f};
-            foreach(int i in scalp)
+            top=back=half=0f;bridge=float.NegativeInfinity;
+            Mesh mesh=r.sharedMesh;Vector3[] v=mesh.vertices;Material[] mats=r.sharedMaterials;
+            var skin=new bool[v.Length];
+            for(int s=0;s<mesh.subMeshCount;s++)
             {
-                float d=(v[i]-q).sqrMagnitude;
-                if(d>=bd[3])continue;
-                int j=3;while(j>0 && bd[j-1]>d){bd[j]=bd[j-1];best[j]=best[j-1];j--;}
-                bd[j]=d;best[j]=i;
+                if(s<mats.Length && mats[s] && ShrineFallenMarkings.IsClothingMaterial(mats[s].name))continue;
+                foreach(int i in mesh.GetTriangles(s))skin[i]=true;
             }
-            p=Vector3.zero;n=Vector3.zero;float sum=0f;
-            for(int j=0;j<4;j++)
+            var mx=new float[v.Length];var my=new float[v.Length];var mf=new float[v.Length];
+            for(int i=0;i<v.Length;i++)
             {
-                if(best[j]<0)continue;
-                float wt=1f/(Mathf.Sqrt(bd[j])+1e-4f);sum+=wt;
-                p+=v[best[j]]*wt;n+=nrm[best[j]].normalized*wt;
+                f.Model(v[i],out mx[i],out my[i],out mf[i]);
+                if(skin[i] && Mathf.Abs(mx[i])<.006f && Mathf.Abs(my[i])<.008f && mf[i]>bridge)bridge=mf[i];
             }
-            p/=Mathf.Max(sum,1e-6f);n=n.normalized;
+            if(float.IsNegativeInfinity(bridge))return false;
+            top=float.NegativeInfinity;back=float.PositiveInfinity;half=0f;
+            for(int i=0;i<v.Length;i++)
+            {
+                if(!skin[i])continue;
+                float x=mx[i],y=my[i],d=mf[i]-bridge,ax=Mathf.Abs(x);
+                if(ax<.02f && d<-.06f && d>-.20f && y>top)top=y;
+                if(ax<.02f && y>.02f && y<.08f && d<back)back=d;
+                if(y>.03f && y<.07f && d<-.07f && d>-.15f && ax>half)half=ax;
+            }
+            return top>.05f && back<-.1f && half>.04f;
         }
         private readonly List<Renderer> hiddenHair=new List<Renderer>();
 
