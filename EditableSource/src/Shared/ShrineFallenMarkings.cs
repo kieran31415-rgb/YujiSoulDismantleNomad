@@ -368,15 +368,15 @@ namespace ShrineNomad
                     AddOverlay(source, Part.Ankle, zUp);
                     AddOverlay(source, Part.Front, zUp);   // the abdomen strokes reach the waist
                 }
-                else if (IsFemaleHand(source))
-                {
-                    // R61: the body art is projected for the male frame; on the female's hand meshes it landed on the
-                    // palms. Her hands are left bare (the arm and wrist marks are on the body mesh).
-                    continue;
-                }
                 else
+                {
+                    // R61b: the female hand meshes face the other way front-to-back from the male's, so the art landed
+                    // on her palms; mirrored front-to-back it lands where the male's does.
+                    flipDepth = IsFemaleHand(source);
                     for (int part = 0; part < (int)Part.Head; ++part)
                         AddOverlay(source, (Part)part, zUp);
+                    flipDepth = false;
+                }
             }
             built = overlays.Count > 0;
             if (!built)
@@ -433,6 +433,14 @@ namespace ShrineNomad
             return (name.Contains("legs_lod") || name.Contains("leg_lod")) &&
                 !name.Contains("civilian") && !name.Contains("trouser") &&
                 !name.Contains("pants") && !name.Contains("outfit");
+        }
+
+        private bool flipDepth;
+        private Vector3 Canon(Vector3 v, bool zUp, Bounds b)
+        {
+            Vector3 p = CanonicalPosition(v, zUp, b);
+            if (flipDepth) p.y = -p.y;
+            return p;
         }
 
         private static bool IsFemaleHand(SkinnedMeshRenderer renderer)
@@ -646,10 +654,11 @@ namespace ShrineNomad
                 for (int i = 0; i + 2 < indices.Length; i += 3)
                 {
                     int a = indices[i], b = indices[i + 1], c = indices[i + 2];
-                    Vector3 pa = CanonicalPosition(vertices[a], zUp, mesh.bounds);
-                    Vector3 pb = CanonicalPosition(vertices[b], zUp, mesh.bounds);
-                    Vector3 pc = CanonicalPosition(vertices[c], zUp, mesh.bounds);
+                    Vector3 pa = Canon(vertices[a], zUp, mesh.bounds);
+                    Vector3 pb = Canon(vertices[b], zUp, mesh.bounds);
+                    Vector3 pc = Canon(vertices[c], zUp, mesh.bounds);
                     Vector3 normal = Vector3.Cross(pb - pa, pc - pa).normalized;
+                    if (flipDepth) normal = -normal;   // mirroring flips the winding
                     Vector3 centre = (pa + pb + pc) / 3f;
                     if (part == Part.Head)
                     {
@@ -691,7 +700,7 @@ namespace ShrineNomad
                                 Mathf.Clamp01((pos.z-start.z)/Mathf.Max(.01f,height))));
                         }
                         else
-                            outUv.Add(Project(part, CanonicalPosition(vertices[vi], zUp, mesh.bounds),
+                            outUv.Add(Project(part, Canon(vertices[vi], zUp, mesh.bounds),
                                 part == Part.Head ? originalUv[vi]+headShift : Vector2.zero));
                         outWeights.Add(weights[vi]);
                         triangles.Add(triangles.Count);
