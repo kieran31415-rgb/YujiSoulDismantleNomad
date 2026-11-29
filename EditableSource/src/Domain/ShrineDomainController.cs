@@ -40,7 +40,9 @@ namespace ShrineNomad
         private readonly ShrineDomainModel model=new ShrineDomainModel();
         private readonly ShrineDomainSlashField slashes=new ShrineDomainSlashField();
         private readonly ShrineDomainDebris debris=new ShrineDomainDebris();
-        private readonly ShrineDomainExplosion blast=new ShrineDomainExplosion();
+        // R54: the Domain Furnace (Fuga) sequence: arrow flight, ignition, pillar, fold-in.
+        private readonly ShrineFuga fuga=new ShrineFuga();
+        private Vector3 lastArrowTip,lastArrowAim;
         private readonly ShrineDomainAura aura=new ShrineDomainAura();
         private ShrineDomainFlames flames;
         private Vector3 centre,shrineCentre;
@@ -521,7 +523,15 @@ namespace ShrineNomad
                 }
                 // Pull the hands together once everything is ignited: the arrow forms.
                 if(ready&&both&&sep<ShrineDomainConfig.ArrowTogether)
-                {arrowHeld=true;arrowDrawnPulse=false;arrowSince=ShrineNomad.ShrineFocusTime.Now;Haptic(L,1f);Haptic(R,1f);}
+                {
+                    arrowHeld=true;arrowDrawnPulse=false;arrowSince=ShrineNomad.ShrineFocusTime.Now;Haptic(L,1f);Haptic(R,1f);
+                    // "Fuga" (Open) as the arrow is formed, like the clip (BOOK > Voice Lines > Fuga).
+                    if(ShrineVoiceSettings.Fuga)
+                    {
+                        Camera vc=Camera.main;
+                        ShrineSoundBank.PlayAttached("furnace-fuga.wav",ShrineFurnaceSpell.ModRoot,vc?vc.transform:null,1f);
+                    }
+                }
             }
             else
             {
@@ -535,6 +545,7 @@ namespace ShrineNomad
                 Vector3 drawn=front-nock;
                 Vector3 aim=drawn.magnitude>.12f?drawn.normalized:look;
                 bool full=sep>=ShrineDomainConfig.ArrowDrawn;
+                if(both){lastArrowTip=front+aim*.07f;lastArrowAim=aim;}
                 if(!both)
                 {
                     if(full){Explode(user);return;}   // released after a full draw: the blast
@@ -543,7 +554,12 @@ namespace ShrineNomad
                 else if(flames)   // no maximum draw: pull back as far as you like
                 {
                     if(full&&!arrowDrawnPulse){arrowDrawnPulse=true;Haptic(L,.8f);Haptic(R,.8f);}
-                    flames.FireArrow(front,nock,aim,ShrineNomad.ShrineFocusTime.Now,ShrineNomad.ShrineFocusTime.Now-arrowSince,sep,leftFront?L:R);
+                    // R54: the remade Fuga arrow (ShrineFugaArrow), blackened fingertips on the hand holding the head.
+                    RagdollHand fh=leftFront?L:R;
+                    Vector3 tA=front,tB=front,dd;
+                    bool tips=fh && ShrineDomainFlames.FingerTip(fh.fingerIndex,front,out tA,out dd) && ShrineDomainFlames.FingerTip(fh.fingerMiddle,front,out tB,out dd);
+                    ShrineFugaArrow.Draw(front,nock,aim,ShrineNomad.ShrineFocusTime.Now,ShrineNomad.ShrineFocusTime.Now-arrowSince,sep,tips,tA,tB);
+                    lastArrowTip=front+aim*.07f;lastArrowAim=aim;
                     Haptic(L,.12f+(full?.2f:0f));Haptic(R,.12f+(full?.2f:0f));
                 }
             }
@@ -579,25 +595,26 @@ namespace ShrineNomad
             // Premature end of the domain: the blast is the finale.
             arrowHeld=false;
             Camera blastCam=Camera.main;
-            Vector3 blastAim=blastCam?Vector3.ProjectOnPlane(blastCam.transform.forward,Vector3.up):user.transform.forward;
-            blast.Begin(centre+Vector3.up*1f,blastAim);
+            Vector3 from=lastArrowTip.sqrMagnitude>0f?lastArrowTip:(blastCam?blastCam.transform.position:user.transform.position);
+            Vector3 aim=lastArrowAim.sqrMagnitude>.01f?lastArrowAim:(blastCam?blastCam.transform.forward:user.transform.forward);
+            // R54: the arrow flies first; the blast (and the kill) starts where it lands.
+            fuga.Begin(centre,from,aim,user);
             blastStart=ShrineNomad.ShrineFocusTime.Now;state=State.Blast;
-            ShrineSoundBank.Play(ShrineDomainConfig.BlastSound,ShrineFurnaceSpell.ModRoot,
-                blastCam?blastCam.transform.position:centre,1f);
             Haptic(user.handLeft,1f);Haptic(user.handRight,1f);
-            Debug.Log("[SHRINE Domain] Furnace ignition released: blast");
+            Debug.Log("[SHRINE Domain] Furnace ignition released: the arrow is loosed");
         }
 
         private void BlastTick(float t)
         {
-            float b=ShrineNomad.ShrineFocusTime.Now-blastStart;
-            float flash=blast.Update();
+            fuga.Update();
+            // Negative while the arrow is still flying: the domain holds until it lands.
+            float b=fuga.SinceImpact;
+            float hit=Mathf.Max(0f,b);
             // Slashes are consumed by the flash immediately.
-            if(!domainExpired)slashes.Draw(t,Mathf.Clamp01(1f-b/.35f));
-            if(!domainExpired)model.Tick(t,Mathf.Clamp01(b/1f),Mathf.Clamp01((b-1.8f)/1.4f));
-            debris.Update(t,1f,b,blast.Fade,centre);
-            debris.DrawTint(0f,blast.Wash,flash);
-            if(b>=ShrineDomainConfig.ExplosionSeconds)End();
+            if(!domainExpired)slashes.Draw(t,b<0f?1f:Mathf.Clamp01(1f-hit/.35f));
+            if(!domainExpired)model.Tick(t,Mathf.Clamp01(hit/1f),Mathf.Clamp01((hit-1.8f)/1.4f));
+            debris.Update(t,1f,b<0f?-1f:hit,fuga.Fade,centre);
+            if(!fuga.Running)End();
         }
 
         private bool endVortex,endInk;
@@ -642,7 +659,7 @@ namespace ShrineNomad
         private void End()
         {
             if(state==State.Intro){EndIntro();if(voice)Destroy(voice);voice=null;}
-            model.Despawn();debris.Destroy();blast.Stop();closedSpace.End();aura.End();
+            model.Despawn();debris.Destroy();fuga.Stop();closedSpace.End();aura.End();
             woundDebt.Clear();colliderCache.Clear();
             state=State.Idle;SignHeld=false;
             cooldownUntil=ShrineNomad.ShrineFocusTime.Now+ShrineDomainConfig.Cooldown;sealSince=-1f;

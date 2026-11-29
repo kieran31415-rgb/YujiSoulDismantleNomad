@@ -94,9 +94,13 @@ selecting on the spell wheel never casts.
 1. Inside an open domain of 100m or more, with burning debris out, select Furnace on both hands.
 2. Hold both Triggers (62%) with the palms facing you until the palms catch fire.
 3. Spread the arms out to the sides, palms over 1.05m apart near shoulder height, and hold it: the debris heats up.
-4. When it is fully heated, bring the hands back together (closer than 30cm): the arrow forms.
+4. When it is fully heated, bring the hands back together (closer than 30cm): the arrow forms ("Fuga").
 5. Push one hand forward and pull the other back at least 30cm, like a bow.
-6. Release the drawn hand's Trigger to fire. This ends the domain in the blast.
+6. Release the drawn hand's Trigger to fire. The arrow flies where you aim it (it lands on the first enemy or
+   surface it meets, 20m to 80% of the domain away, else straight ahead) and everything ignites where it lands:
+   a white flash, a fireball dome, then a towering pillar of fire with red flame ribbons, golden light lines
+   and red rays across a red sky; after about 8 seconds it all folds back into one point and is gone, leaving
+   smoke. Everything in the domain dies as the ignition wave reaches it. This ends the domain.
 
 ---
 
