@@ -40,7 +40,23 @@ def chain(a,b,step):
 c1=chain(i0,i1,1);c2=chain(i0,i1,-1);up,lo=(c1,c2) if L[c1,1].mean()>L[c2,1].mean() else (c2,c1)
 arc=lambda c:(lambda s:s/s[-1])(np.r_[0,np.cumsum(np.linalg.norm(np.diff(L[c],axis=0),axis=1))])
 xc=(L[i0,0]+L[i1,0])/2;half=(L[i1,0]-L[i0,0])/2*WIDTH
-yu=np.interp(.5,arc(up),L[up,1]);yl=np.interp(.5,arc(lo),L[lo,1]);yc=(yu+yl)/2
+yu=np.interp(.5,arc(up),L[up,1]);yl=np.interp(.5,arc(lo),L[lo,1]);yc=g('yline',(yu+yl)/2)
+# the teeth (front surface height field) hold the lips out: closed lips rest on them, they don't sink in
+TP=H['teeth']['P']
+# smooth front surface of the teeth: frontmost tooth point per 3mm cell, fitted with a low-order surface
+sel=(np.abs(TP[:,0])<0.045)&(TP[:,1]>-0.10)&(TP[:,1]<-0.06)
+cells={}
+for p in TP[sel]:
+    k_=(int(p[0]/0.003),int(p[1]/0.003))
+    if k_ not in cells or p[2]>cells[k_][2]:cells[k_]=p
+Fp=np.array(list(cells.values()))
+def basis(x,y):return np.c_[np.ones_like(x),x*x,y,y*y,x*x*y,x**4]
+coef=np.linalg.lstsq(basis(Fp[:,0],Fp[:,1]),Fp[:,2],rcond=None)[0]
+print('tooth surface fit rms mm',round(float(np.sqrt(np.mean((basis(Fp[:,0],Fp[:,1])@coef-Fp[:,2])**2))*1000),2))
+def tooth_front(q):
+    x_,y_=q[:,0],q[:,1];out=basis(x_,y_)@coef
+    out[(np.abs(x_)>0.045)|(y_<-0.105)|(y_>-0.055)]=-1.0
+    return out
 print(f'after jaw: upper {yu:.3f} lower {yl:.3f} gap {100*(yu-yl):.2f}cm')
 tgt={}
 for c,o in ((up,lo),(lo,up)):
@@ -49,7 +65,11 @@ for c,o in ((up,lo),(lo,up)):
         xx=xc-half+2*half*ti
         edge=4*ti*(1-ti)                                      # 0 at the corners, 1 mid-mouth
         lap=0.0015*edge*(-1 if c is up else 1)                # upper lip tucks just over the lower one
-        tgt[loop[j]]=np.array([xx,yc+CORNER*((xx-xc)/half)**2+lap,(L[j,2]+np.interp(ti,to,L[o,2]))/2-0.004*edge])
+        yy=yc+CORNER*((xx-xc)/half)**2+lap
+        tf=tooth_front(np.array([[xx,yy,0]]))[0]
+        dz=(L[j,2]+np.interp(ti,to,L[o,2]))/2-0.004*edge
+        if tf>-0.5:dz=max(dz,tf+0.002)                   # inner lip edge rests on the teeth
+        tgt[loop[j]]=np.array([xx,yy,dz])
 E=np.unique(np.sort(np.r_[TW[:,[0,1]],TW[:,[1,2]],TW[:,[2,0]]],1),axis=0)
 Adj=sp.coo_matrix((np.ones(2*len(E)),(np.r_[E[:,0],E[:,1]],np.r_[E[:,1],E[:,0]])),shape=(nW,nW)).tocsr();Adj.data[:]=1
 deg=np.asarray(Adj.sum(1)).ravel();Lap=sp.diags(deg)-Adj
@@ -62,6 +82,15 @@ F=np.where(free)[0];C=np.where(~free)[0]
 Aff=(Lap[F][:,F]+sp.identity(len(F))*1e-6).tocsc();Afc=Lap[F][:,C]
 for k in range(3):D[F,k]=sla.spsolve(Aff,-Afc@D[C,k])
 W=W+D
+lipzone=np.sqrt(((W[:,0]-xc)/(half+0.012))**2+((W[:,1]-yc)/0.028)**2)<1
+lipzone&=(deg>0)&(W[:,2]>-0.07)&(S['N'][wid][:,2]>0.3)   # front-facing lip skin only
+tf=np.full(nW,-1.0);idx=np.where(lipzone)[0];tf[idx]=tooth_front(W[idx])
+need=lipzone&(tf>-0.5)
+front_face=np.zeros(nW,bool);front_face[idx]=True
+loopset=np.zeros(nW,bool);loopset[loop]=True
+push=need&~loopset&(W[:,2]<tf+0.007)
+print('lip vertices pushed out over the teeth',int(push.sum()))
+W[push,2]=tf[push]+0.007
 # ---- 3) smile lines: smooth the nose-to-mouth folds and the raised cheek, keep the lips and nose
 def fold_mask(P):
     m=np.zeros(len(P))
@@ -80,6 +109,17 @@ for it in range(int(g('iters',80))):
     W=W+(nb-W)*(0.5*mask)[:,None]
     nb=(Adj@W)/np.maximum(deg,1)[:,None]
     W=W-(nb-W)*(0.53*mask)[:,None]*0.0   # (plain smoothing; shrink is small over this patch)
+# relax the compressed lip skin (the grin stretched it; closing bunches it), then keep the lips on the teeth
+lipm=np.clip(1-np.sqrt(((W[:,0]-xc)/(half+0.010))**2+((W[:,1]-yc)/0.022)**2),0,1)*(W[:,2]>-0.07)
+phil=np.clip(1-np.sqrt(((W[:,0]-xc)/(half+0.008))**2+((W[:,1]-(yc+0.014))/0.018)**2),0,1)*(W[:,2]>-0.07)
+phil[(np.abs(W[:,0])<0.022)&(W[:,1]>-0.052)]=0                       # not the nose
+lipm=np.maximum(lipm,phil)
+lipm=np.minimum(1,lipm*2.5)*g('lipsmooth',0.6);lipm[loop]=0
+idx=np.where(lipzone)[0]
+for it in range(int(g('lipiters',45))):
+    nb=(Adj@W)/np.maximum(deg,1)[:,None];W=W+(nb-W)*lipm[:,None]
+    tf2=tooth_front(W[idx]);lim=tf2+0.007;sel_=(tf2>-0.5)&~loopset[idx]&(W[idx,2]<lim)
+    W[idx[sel_],2]=lim[sel_]                       # lips settle on the teeth, smoothly
 Dall=W-W0
 print('max move cm',np.round(np.abs(Dall).max(0)*100,2))
 pickle.dump(dict(xc=xc,half=half,yc=yc),open('x/foldparams.pkl','wb'))
