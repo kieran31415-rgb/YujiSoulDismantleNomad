@@ -350,7 +350,7 @@ namespace ShrineNomad
                 if(!ShrineDismantleVisibility.ConnectedVisual){}
                 else if(kind==ShrineDismantleFlightKind.InvisibleKarateMesh)
                     CleaveHitBus.Strong(info);
-                else ShrineVfx.OnStrong(info);   // visible flight art draws no hit ribbon; the impact effects still play
+                else ShrineVfx.OnStrong(info,true);   // visible flight art draws no hit ribbon; the impact effects still play
                 ShrineFurnaceMarks.MarkDismantle(info.creature);
                 ShrineTechniqueDamage.Hit(info,attackDamage,false,true,false,attack);
                 CleaveV1Cosmetics.PlayCut(info.position);

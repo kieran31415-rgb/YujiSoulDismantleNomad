@@ -99,7 +99,8 @@ namespace ShrineNomad
         // ---- hits ----------------------------------------------------------------------------------
         /// <summary>Every strong hit (Dismantle strong/grip/karate/hand sign, Cleave, piece cuts): via CleaveHitBus.</summary>
         private static int lastStrongId;private static float lastStrongAt=-10f;
-        internal static void OnStrong(CleaveHitInfo hit)
+        internal static void OnStrong(CleaveHitInfo hit){OnStrong(hit,false);}
+        internal static void OnStrong(CleaveHitInfo hit,bool karate)
         {
             int tier=Tier;
             if(tier==Regular || !hit.Valid || CleaveHitBus.Muted)return;
@@ -127,9 +128,11 @@ namespace ShrineNomad
             d.ImpactFrame(p,view,size,cleave?5:6,.075f);
             d.AddRing(p,cutPlane,.03f,size*1.5f,.015f*size/.6f,.2f,new Color(1f,1f,1f,.7f),0f);
             d.AddRing(p,cutPlane,.05f,size*1.9f,.03f*size/.6f,.28f,new Color(0f,0f,0f,.35f),.03f);
-            d.DirectionalSparks(p,n,line,cleave?10:14,3f,9f,Spark);
+            // R61b: a Karate that lands (visible flight, no cut drawn on the body) throws no sparks or extra small
+            // cuts - with no main cut beside them they showed as stray white bits.
+            if(!karate)d.DirectionalSparks(p,n,line,cleave?10:14,3f,9f,Spark);
             if(body){d.BloodSpray(p,n,line,cleave?10:12);d.BloodMist(p,n,cleave?2:3);}
-            d.Fractures(p,n,line,size,cleave?3:4,view);
+            if(!karate)d.Fractures(p,n,line,size,cleave?3:4,view);
             RagdollHand h=RecentCaster();
             if(h)Haptic(h,tier>=High?.7f:.5f);
         }
@@ -199,8 +202,7 @@ namespace ShrineNomad
                 d.Flash(at,heavy?.36f:.14f,heavy?.09f:.06f,new Color(1f,1f,1f,.8f));
                 d.AddRing(at,forward,.04f,heavy?1.3f:.3f,heavy?.05f:.016f,heavy?.24f:.13f,new Color(1f,1f,1f,.55f),0f);
             }
-            // R61: none from a Karate (heavy) launch - they showed as stray white bits by the hand.
-            int n=heavy?0:2;
+            int n=heavy?8:2;
             for(int i=0;i<n;i++)
             {
                 Vector3 v=(forward+UnityEngine.Random.insideUnitSphere*.18f).normalized*UnityEngine.Random.Range(9f,15f);
@@ -219,8 +221,7 @@ namespace ShrineNomad
             if(ShrineDismantleVisibility.AfterImages)
                 d.AddLine(to-axis*length*.5f,to+axis*length*.5f,heavy?.024f:.012f,heavy?.11f:.08f,
                     new Color(0f,0f,0f,.42f),true,0f);
-            if(heavy)return;   // R61: Karate sheds no sparks in flight (stray white bits)
-            if((++flightTick&3)!=0)return;
+            if((++flightTick&(heavy?1:3))!=0)return;
             Vector3 back=from-to;
             Vector3 v=(back.sqrMagnitude>1e-4f?back.normalized*2f:Vector3.zero)+UnityEngine.Random.insideUnitSphere*1.4f;
             d.AddStreak(to+axis*UnityEngine.Random.Range(-.5f,.5f)*length,v,.07f,.006f,.22f,1.5f,1f,Spark,0f);
