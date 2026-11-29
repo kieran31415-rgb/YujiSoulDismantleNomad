@@ -25,6 +25,10 @@ side=np.abs(BN[j][:,0])                         # how much the scalp there faces
 wy=1-ss(0.10,0.16,v[:,1]-EYEY)
 k=1-SIDE*side*wy
 v=BP[j]+off*k[:,None]
+# 3) height: compress everything above the crown so the hair stands ~30% lower
+VERT=float(sys.argv[3]) if len(sys.argv)>3 else 0.7
+yy=v[:,1]-EYEY;yT=0.11
+over=np.maximum(yy-yT,0);v[:,1]=EYEY+np.where(yy>yT,yT+over*VERT+0*over,yy)
 # never inside the skull
 _,j=tree.query(v);h=((v-BP[j])*BN[j]).sum(1);m=h<0.003
 v[m]+=BN[j][m]*(0.003-h[m])[:,None]
