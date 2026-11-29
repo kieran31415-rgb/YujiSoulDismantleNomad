@@ -98,9 +98,11 @@ selecting on the spell wheel never casts.
 5. Push one hand forward and pull the other back at least 30cm, like a bow.
 6. Release the drawn hand's Trigger to fire. The arrow flies where you aim it (it lands on the first enemy or
    surface it meets, 20m to 80% of the domain away, else straight ahead) and everything ignites where it lands:
-   a white flash, a fireball dome, then a towering pillar of fire with red flame ribbons, golden light lines
-   and red rays across a red sky; after about 8 seconds it all folds back into one point and is gone, leaving
-   smoke. Everything in the domain dies as the ignition wave reaches it. This ends the domain.
+   a white flash, fire spewing up and out like a fountain while the ground floods with fire, then a giant
+   flame - widest at the ground, narrowing gently, swaying back and forth - with red flame ribbons, golden light
+   lines and red rays across a red sky. It calms into a tall thin pillar, and about 9 seconds in it all folds
+   back into one point and is gone, leaving smoke. Everything in the domain dies as the ignition wave reaches
+   it. This ends the domain.
 
 ---
 

@@ -185,6 +185,51 @@ def ring():
     save("fuga_ring.png", np.ones((n, n, 3)), a / a.max())
 
 
-for fn in (glow, puffs, flame, ribbon, line, ray, flare, spark, smoke, ring):
+# 11 ---- single anime flame tongues, 2x2 atlas (v=0 base, v=1 pointed tip)
+def tongues():
+    n = 256; cells = []
+    for c in range(4):
+        u = (np.arange(n) + .5) / n * 2 - 1          # -1..1 across
+        v = (np.arange(n) + .5) / n                  # 0 base .. 1 tip
+        U_, V_ = np.meshgrid(u, v)
+        wob = fbm(1, n, 1, 7, 400 + c, 3, False, False)[:, 0] - .5
+        lean = (.55 * wob + .12 * ((c % 2) * 2 - 1)) * V_ ** 1.3
+        hw = .88 * (1 - V_) ** .62 * smooth(0, .30, V_) ** .5 + .015
+        det = fbm(n, n, 6, 10, 420 + c, 4, False, False) - .5
+        f = (1 - np.abs(U_ - lean) / hw) * .95 + .55 * det * (.35 + .65 * V_)
+        if c >= 2:   # a forked tip: a second, thinner tongue peeling off one side
+            side = .38 if c == 2 else -.38
+            lean2 = lean + side * smooth(.35, 1, V_) ** 1.2
+            hw2 = .30 * (1 - V_) ** .7 * smooth(.30, .55, V_) + .01
+            f2 = (1 - np.abs(U_ - lean2) / hw2) * .95 + .45 * det
+            f = np.maximum(f, f2 * smooth(.3, .5, V_) - .6 * smooth(.82, .98, V_))
+        col = band_colour(f * 1.04 - .10 * V_, np.zeros_like(f))
+        a = smooth(.04, .09, f) * smooth(0, .05, V_) * (1 - smooth(.94, 1, V_))
+        cells.append((col, a))
+    rgb = np.zeros((2 * n, 2 * n, 3)); al = np.zeros((2 * n, 2 * n))
+    for i, (cc, a) in enumerate(cells):
+        oy, ox = (i // 2) * n, (i % 2) * n
+        rgb[oy:oy + n, ox:ox + n] = cc; al[oy:oy + n, ox:ox + n] = a
+    save("fuga_tongue.png", rgb, al)
+
+
+# 12 ---- the flame body: the same flowing column, but big smooth tongues (fewer, broader bands, softer edges)
+def body():
+    w, h = 256, 512
+    u = (np.arange(w) + .5) / w
+    prof = 1 - np.abs(2 * u - 1) ** 1.25
+    n1 = fbm(w, h, 4, 2, 501, 3, False, True)
+    n2 = fbm(w, h, 2, 3, 503, 3, False, True)
+    streak = np.sin(u[None, :] * np.pi * 5 + 2.5 * n2) * .5 + .5
+    f = prof[None, :] * .95 + .48 * (n1 - .5) + .16 * (streak - .5)
+    c = np.zeros(f.shape + (3,)) + RED
+    for col, th in ((ORA, .22), (YEL, .40), (CORE, .60)):
+        k = smooth(th - .035, th + .035, f)[..., None]
+        c = c * (1 - k) + col * k
+    a = smooth(.05, .17, f)
+    save("fuga_body.png", c, a)
+
+
+for fn in (glow, puffs, flame, ribbon, line, ray, flare, spark, smoke, ring, tongues, body):
     fn()
 print("textures ->", OUT, sorted(os.listdir(OUT)))

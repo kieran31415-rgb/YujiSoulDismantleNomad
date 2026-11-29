@@ -44,10 +44,13 @@ def with_a(c, a): d = c.copy(); d[3] = a; return d
 
 
 # ---------------------------------------------------------------- batches (draw order = index)
-B_SKY, B_RAY, B_RING, B_GGLOW, B_VEIN, B_DOME, B_PILLAR, B_BASE, B_STREAM, B_CORE, B_LINES, B_SPARK, B_FLASH, B_FLARE, B_SMOKE, B_TRAIL = range(16)
-BATCH_TEX = ["glow", "ray", "ring", "glow", "line", "puff", "flame", "puff", "ribbon", "line", "line", "spark", "glow", "flare", "smoke", "flame"]
+(B_SKY, B_RAY, B_RING, B_GGLOW, B_VEIN, B_TONGUE_B, B_PUFF_B, B_BODY, B_PILLAR, B_BODYCORE, B_PUFF_F, B_TONGUE_F,
+ B_STREAM, B_CORE, B_TRAIL, B_LINES, B_SPARK, B_SMOKE, B_FLASH, B_FLARE) = range(20)
+BATCH_TEX = ["glow", "ray", "ring", "glow", "line", "tongue", "puff", "body", "flame", "line", "puff", "tongue",
+             "ribbon", "line", "flame", "line", "spark", "smoke", "glow", "flare"]
+B_DOME = B_PUFF_B; B_BASE = B_PUFF_F
 # the arrow's own trail is drawn with the sparks/lines: keep it after them
-ORDER = [B_SKY, B_RAY, B_RING, B_GGLOW, B_VEIN, B_DOME, B_PILLAR, B_BASE, B_STREAM, B_CORE, B_TRAIL, B_LINES, B_SPARK, B_SMOKE, B_FLASH, B_FLARE]
+ORDER = list(range(20))   # draw order = batch index
 
 
 class Fx:
@@ -98,6 +101,16 @@ class Fx:
             a = base + i * 2
             self.t[b] += [a, a + 1, a + 3, a, a + 3, a + 2]
 
+    def tongue(self, b, base, tip, hw, col, cell):
+        """A flame-tongue sprite standing from base to tip, turned to face the eye round its own axis."""
+        d = tip - base
+        side = np.cross(d, self.eye - (base + tip) * .5)
+        if side @ side < 1e-12: return
+        side = norm(side) * hw
+        u0, v0 = (cell % 2) * .5, (cell // 2) * .5
+        self.quad(b, [base - side, base + side, tip + side, tip - side],
+                  [(u0, v0), (u0 + .5, v0), (u0 + .5, v0 + .5), (u0, v0 + .5)], [col, col, col, col])
+
     def ground(self, b, centre, size, col, rot=0.0):
         cs, sn = math.cos(rot), math.sin(rot)
         x = V(cs, 0, sn) * (size * .5); z = V(-sn, 0, cs) * (size * .5)
@@ -106,8 +119,10 @@ class Fx:
 
 
 # ---------------------------------------------------------------- the sequence
-FOLD = 7.6          # fold-in begins (seconds after impact)
-END = 12.0          # everything gone
+FOLD = 9.0          # fold-in begins (seconds after impact)
+END = 13.4          # everything gone
+BODY_H = 3.4        # the flame body's height in units of U
+SEA = .9            # radius of the sea of fire, in U
 PILLAR_H = 3.0      # pillar height in units of U
 
 
@@ -178,7 +193,9 @@ class Fuga:
             self.sky(fx, tau)
             self.rays(fx, tau)
             self.ground(fx, tau)
-            self.dome(fx, tau)
+            self.sea(fx, tau)
+            self.fountain(fx, tau)
+            self.body(fx, tau)
             self.pillar(fx, tau)
             self.base(fx, tau)
             self.streamers(fx, tau)
@@ -189,15 +206,218 @@ class Fuga:
             self.smoke(fx, tau)
         return fx
 
+    # -------------------------------------------------------- the flame body (R55)
+    def morph(self, tau):
+        """0 = the giant swaying flame, 1 = the tall thin pillar the fold starts from."""
+        return smooth((tau - (FOLD - 2.2)) / 1.6)
+
+    def body_height(self, tau):
+        rise = ease_out((tau - .03) / 1.0)
+        over = 1 + .08 * math.sin(clamp01((tau - .3) / 1.2) * math.pi)
+        return BODY_H * self.U * rise * over
+
+    def body_axis(self, y, tau):
+        U = self.U; Hc = max(1e-3, self.body_height(tau))
+        s = clamp01(y / Hc)
+        calm = 1 - .7 * self.morph(tau)
+        lat = calm * (.12 * U * s ** 1.3 * math.sin(2.73 * tau - 6.2832 * y / (1.4 * U))
+                      + .035 * U * s * math.sin(5.7 * tau - 6.2832 * y / (.6 * U) + .8))
+        dep = calm * .05 * U * s ** 1.3 * math.sin(2.1 * tau - 6.2832 * y / (.8 * U) + 1.3)
+        return self.epi + UP * y + self.right * lat + self.fwd * dep
+
+    def body_width(self, y, tau):
+        U = self.U; Hc = self.body_height(tau)
+        if Hc < .01: return 0.0
+        s = clamp01(y / Hc)
+        m = self.morph(tau)
+        Wb = lerp(.42 * U, .10 * U, m) * (.85 + .15 * ease_out(tau / 1.0))
+        prof = 1 - .5 * s
+        flare = 1 + (.5 + .8 * (1 - smooth(tau / 1.5))) * math.exp(-y / (.08 * U))
+        bulge = 1 + .14 * math.sin(6.2832 * (y / (.55 * U) - .55 * tau)) + .06 * math.sin(6.2832 * (y / (.21 * U) - 1.3 * tau))
+        head = 1.0 * math.exp(-((y - Hc * .9) / (.25 * U)) ** 2) * (1 - smooth((tau - .5) / .9))
+        return Wb * (prof * flare * bulge + head)
+
+    def edge_point(self, y, tau, rdir, k=.85):
+        """A point on the flame's (or, later, the pillar's) surface at height y, facing rdir."""
+        m = self.morph(tau)
+        a = self.body_axis(y, tau) + rdir * (self.body_width(y, tau) * k)
+        b = self.axis_point(y, tau) + rdir * (self.half_width(y, tau) * .6)
+        return a + (b - a) * m
+
+    TONGUE_LAYER = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2]
+
+    def body(self, fx, tau):
+        """The giant flame: wide at the ground, gently narrowing, made of eleven tongues that rise and fall
+        back on their own rhythms while the whole mass sways back and forth and bulges roll up it."""
+        U = self.U
+        m = self.morph(tau)
+        vis = 1 - m
+        if vis <= .005 or tau < 0: return
+        Hc = self.body_height(tau)
+        if Hc < .05: return
+        n = 30
+        cols_by = [(C4(1.70, .78, .20, .86), C4(1.30, .36, .08, .72)),
+                   (C4(2.00, 1.55, .65, .93), C4(1.75, .95, .25, .82)),
+                   (C4(2.40, 2.20, 1.60, .96), C4(2.10, 1.70, .80, .86))]
+        for j, layer in enumerate(self.TONGUE_LAYER):
+            h = [H(j, 200 + i) for i in range(9)]
+            xj = (h[0] * 2 - 1) * (1.0, .7, .35)[layer] * (1 - m)
+            sj = (.58, .50, .42)[layer] * (.8 + .4 * h[1])
+            per = 1.3 + 1.1 * h[2]
+            fj = (.75, .88, 1.0)[layer] * (.85 + .15 * h[3])
+            hj = Hc * fj * (.82 + .18 * math.sin(6.2832 * tau / per + 6.2832 * h[4]))
+            depth = self.fwd * ((1 - layer) * .05 * U)
+            pts = []; hw = []; cols = []; vs = []
+            lo, hi = cols_by[layer]
+            for i in range(n):
+                q = i / (n - 1); y = hj * q
+                w = self.body_width(y, tau)
+                own = .03 * U * q * math.sin(4.0 * tau * (1 + h[5]) - y / (.4 * U) + 6.2832 * h[4])
+                fan = (1 if xj >= 0 else -1) * .30 * U * q ** 2.2 * (1 - m) * min(1, abs(xj) * 2.5)
+                pts.append(self.body_axis(y, tau) + self.right * (xj * w * .62 + fan + own) + depth)
+                hw.append(w * sj * (1 - q) ** .55 * (1 + .1 * math.sin(q * 9 - tau * 6 + j)))
+                c = lo + (hi - lo) * smooth(q / .9)
+                c[3] *= vis * (1 - smooth((q - .82) / .18)) * smooth(q / .03 + .2)
+                cols.append(c)
+                vs.append(y / (1.1 * U * (1 + .2 * h[6])) - tau * (.8 + .25 * layer) + h[7])
+            fx.strip(B_BODY, pts, hw, cols, vs)
+        # incandescent heart
+        pts = []; hw = []; cols = []; vs = []
+        for i in range(24):
+            q = i / 23; y = Hc * .7 * q
+            pts.append(self.body_axis(y, tau))
+            hw.append(self.body_width(y, tau) * .42 + .004 * U)
+            cols.append(C4(2.6, 2.45, 2.1, .75 * vis * (1 - smooth((q - .6) / .4))))
+            vs.append(q)
+        fx.strip(B_BODYCORE, pts, hw, cols, vs)
+        # flame fragments tearing off the tongue tips and rising away
+        per = .05; jmax = int(tau / per)
+        items = []
+        for k in range(max(0, jmax - 24), jmax + 1):
+            born = k * per; age = tau - born
+            life = .5 + .45 * H(k, 220)
+            a = age / life
+            if a < 0 or a >= 1 or born < .4: continue
+            j = k % len(self.TONGUE_LAYER); layer = self.TONGUE_LAYER[j]
+            Hb = self.body_height(born)
+            y0 = Hb * (.55 + .4 * H(k, 221))
+            side = 1 if H(k, 222) < .5 else -1
+            p0 = self.body_axis(y0, born) + self.right * (side * self.body_width(y0, born) * (.3 + .5 * H(k, 223)))
+            p = p0 + UP * ((.25 + .25 * H(k, 224)) * U * age) + self.right * (side * .08 * U * age)
+            hgt = (.10 + .10 * H(k, 225)) * U * (1 - .6 * a)
+            col = self.heat_tint(.15 + .8 * a); col[3] = .9 * (1 - smooth((a - .5) / .5)) * vis
+            items.append((float(np.linalg.norm(p - fx.eye)), p, hgt, col, k % 4))
+        items.sort(key=lambda x: -x[0])
+        for _, p, hgt, col, cell in items:
+            fx.tongue(B_TONGUE_F, p - UP * (hgt * .3), p + UP * (hgt * .7), hgt * .28, col, cell)
+
+    # -------------------------------------------------------- the spew: a fountain of fire gushing up and out
+    def fountain(self, fx, tau):
+        U = self.U
+        if tau > 3.2: return
+        eD = float(np.linalg.norm(self.epi - fx.eye))
+        front = []; back = []
+        streaks = []
+        for k in range(36):
+            born = .02 + .8 * H(k, 300) ** 1.6
+            age = tau - born
+            life = 1.4 + .9 * H(k, 301)
+            if age < 0 or age >= life: continue
+            a = age / life
+            az = 6.2832 * H(k, 302); cone = math.radians(3 + 13 * H(k, 303))
+            vup = (1.6 + 1.2 * H(k, 304)) * U; vout = vup * math.tan(cone)
+            dh = V(math.cos(az), 0, math.sin(az))
+            g = 1.4 * U
+            p = self.epi + UP * (.05 * U) + UP * (vup * age - .5 * g * age * age) + dh * (vout * age)
+            if p[1] < self.epi[1] + .02 * U: continue
+            col = self.heat_tint(.05 + .85 * a); col[3] = .92 * (1 - smooth((a - .35) / .45))
+            d = float(np.linalg.norm(p - fx.eye))
+            if k % 3 == 0:
+                size = (.18 + .16 * H(k, 305)) * U * (.5 + .8 * a)
+                (front if d < eD else back).append((d, p, size, 6.2832 * H(k, 306) + a * (H(k, 307) - .5) * 2, col, k % 4))
+            else:
+                vel = UP * (vup - g * age) + dh * vout
+                L = (.45 + .30 * H(k, 308)) * U * (1.3 - .7 * a)
+                streaks.append((d, p - norm(vel) * (L * .35), p + norm(vel) * (L * .65), L * .30, col, k % 4))
+        streaks.sort(key=lambda x: -x[0])
+        # the rolling front of the flood, racing out over the ground
+        r = SEA * U * ease_out((tau - .02) / 1.3)
+        fa = .9 * (1 - smooth((tau - .9) / .9))
+        if fa > .01:
+            for k in range(56):
+                th = 6.2832 * (k + H(k, 310)) / 56
+                p = self.epi + V(math.cos(th), 0, math.sin(th)) * (r * (.92 + .12 * H(k, 311))) + UP * ((.03 + .03 * H(k, 312)) * U)
+                flat = p - fx.eye; flat[1] = 0
+                fd = math.sqrt(float(flat @ flat))
+                if fd < .45 * U: continue
+                size = (.14 + .12 * H(k, 313)) * U * (1 + .5 * ease_out(tau / 1.3)) * min(1, fd / (.9 * U))
+                col = self.heat_tint(.25 + .6 * smooth(tau / 1.6)); col[3] = fa
+                d = float(np.linalg.norm(p - fx.eye))
+                (front if d < eD else back).append((d, p, size, 6.2832 * H(k, 314), col, k % 4))
+        g = win(tau, 0, .08, .6, 2.0)
+        if g > .01: fx.billboard(B_SKY, self.epi + UP * (.25 * U), 2.2 * U * (.5 + .5 * ease_out(tau / .4)), 0, C4(2.2, 1.6, .8, .75 * g))
+        for lst, b in ((back, B_PUFF_B), (front, B_PUFF_F)):
+            lst.sort(key=lambda x: -x[0])
+            for _, p, size, rot, col, cell in lst:
+                fx.billboard(b, p, size, rot, col, cell)
+        for _, base, tip, hw, col, cell in streaks:
+            fx.tongue(B_TONGUE_F, base, tip, hw, col, cell)
+
+    # -------------------------------------------------------- the sea of fire
+    def sea(self, fx, tau):
+        """The ground floods with fire from the impact outward: a burning field, densest round the base."""
+        U = self.U; R = SEA * U
+        eD = float(np.linalg.norm(self.epi - fx.eye))
+        tf = []; tb = []; pf = []; pb = []
+        for k in range(70):
+            r = R * H(k, 330) ** .8 * .95 + .05 * R
+            th = 6.2832 * H(k, 331)
+            pos = self.epi + V(math.cos(th), 0, math.sin(th)) * r
+            flat = pos - fx.eye; flat[1] = 0
+            fd = math.sqrt(float(flat @ flat))
+            if fd < .45 * U: continue
+            near = smooth((fd - .45 * U) / (.2 * U))
+            x = 1 - (1 - min(.999, r / R)) ** (1 / 3.0)
+            age = tau - (.02 + 1.3 * x)
+            if age < 0: continue
+            grow = ease_out(age / .35)
+            die = 1 - smooth((tau - (FOLD - 3.0 + 2.0 * H(k, 332))) / 1.2)
+            if die <= .01: continue
+            u = r / R
+            big = H(k, 335) ** 2.2
+            d = float(np.linalg.norm(pos - fx.eye))
+            if True:
+                flick = .75 + .25 * math.sin(tau * (5 + 4 * H(k, 333)) + 6.2832 * H(k, 334))
+                hgt = (.05 + .22 * big) * U * (1 - .45 * u) * grow * die * flick * near
+                if hgt < .005 * U: continue
+                w = hgt * (.9 + .4 * H(k, 336))
+                tip = pos + UP * hgt + self.right * (.15 * hgt * math.sin(tau * 3 + 6.2832 * H(k, 337)))
+                col = C4(lerp(2.0, 1.5, u), lerp(1.4, .55, u), lerp(.5, .12, u), .92)
+                (tf if d < eD else tb).append((d, pos - UP * (hgt * (.15 + .2 * H(k, 338))), tip, w * .5, col, k % 4))
+            else:
+                size = (.08 + .22 * big) * U * (1 - .4 * u) * grow * die * near * (.9 + .1 * math.sin(tau * 2 + k))
+                if size < .01 * U: continue
+                col = self.heat_tint(.25 + .45 * u + .15 * smooth((tau - 2) / 4)); col[3] = .85
+                p = pos + UP * (size * .22)
+                (pf if d < eD else pb).append((d, p, size, 6.2832 * H(k, 339) + .2 * tau * (H(k, 340) - .5), col, k % 4))
+        for lst, b in ((pb, B_PUFF_B), (pf, B_PUFF_F)):
+            lst.sort(key=lambda x: -x[0])
+            for _, p, size, rot, col, cell in lst:
+                fx.billboard(b, p, size, rot, col, cell)
+        for lst, b in ((tb, B_TONGUE_B), (tf, B_TONGUE_F)):
+            lst.sort(key=lambda x: -x[0])
+            for _, base, tip, hw, col, cell in lst:
+                fx.tongue(b, base, tip, hw, col, cell)
+
     def overlay(self, t):
         """Head-locked screen tint (rgba): the impact flash, then a warm exposure lift while the pillar burns."""
         tau = t - self.flight
         if tau < 0: return C4(1, .9, .7, 0)
         flash = .88 * math.exp(-tau / .11)
-        lift = .22 * win(tau, .3, 1.2, FOLD, FOLD + 1.6)
+        lift = .28 * win(tau, .3, 1.2, FOLD, FOLD + 1.6)
         c = C4(1.0, .93, .78, flash)
         if lift > flash:
-            c = C4(2.0, 1.25, .55, lift)
+            c = C4(2.0, 1.45, .8, lift)
         return c
 
     def light(self, t):
@@ -315,7 +535,7 @@ class Fuga:
         a2 = .5 * (1 - smooth((tau - .2) / 2.6))
         if a2 > .01: fx.ground(B_RING, e + UP * .02, 2 * r2, C4(.55, .2, .08, a2), 1.0)
         g = win(tau, 0, .25, FOLD, FOLD + 2.2)
-        if g > .01: fx.ground(B_GGLOW, e + UP * .03, 1.9 * U, C4(2.2, .75, .16, .8 * g))
+        if g > .01: fx.ground(B_GGLOW, e + UP * .03, 2.4 * U, C4(2.2, .75, .16, .8 * g))
         # veins
         grow = ease_out(tau / 2.0)
         heat = 1 - smooth((tau - 1.6) / 4.0)
@@ -382,8 +602,7 @@ class Fuga:
         U = self.U
         top = self.pillar_top(tau)
         if top < .05: return
-        vis = 1 - smooth((tau - FOLD - 1.0) / .8)
-        if vis <= .005: return
+        vis = (1 - smooth((tau - FOLD - 1.0) / .8)) * self.morph(tau)
         n = 48
         ys = [top * (i / (n - 1)) ** 1.15 for i in range(n)]
         pts = [self.axis_point(y, tau) for y in ys]
@@ -400,9 +619,9 @@ class Fuga:
                     c = C4(2.0, lerp(1.6, 1.0, u), lerp(.65, .25, u), .95 * fadeTop * vis)
                     w.append(hw[i] * .62); vs.append(y / (1.3 * U) - tau * .95 + .37)
                 cols.append(c)
-            fx.strip(B_PILLAR, pts, w, cols, vs)
+            if vis > .005: fx.strip(B_PILLAR, pts, w, cols, vs)
         # legs: the column's root splits into three streams down to the ground
-        legs = win(tau, .25, .8, FOLD, FOLD + .9)
+        legs = win(tau, .25, .8, FOLD, FOLD + .9) * self.morph(tau)
         if legs > .01:
             join = self.axis_point(.26 * U, tau)
             for k in range(3):
@@ -424,7 +643,7 @@ class Fuga:
             cw.append(hw[i] * .26 + .004 * U)
             cc.append(C4(2.6, 2.45, 2.1, 1.0 * (1 - smooth((u - .82) / .18)) * vis))
             cv.append(u)
-        fx.strip(B_CORE, pts, cw, cc, cv)
+        if vis > .005: fx.strip(B_CORE, pts, cw, cc, cv)
         # after the fold the column is left as a thin wavering red thread
         rem = win(tau, FOLD + .8, FOLD + 1.2, FOLD + 2.4, FOLD + 3.4)
         if rem > .01:
@@ -450,7 +669,8 @@ class Fuga:
             out = V(math.cos(az), 0, math.sin(az))
             p = self.epi + out * r + UP * (.02 * U) + UP * ((.20 + .18 * H(j, 34)) * U * a) + out * (.05 * U * a)
             size = (.07 + .07 * H(j, 35)) * U * (.6 + .6 * a)
-            col = self.heat_tint(.15 + .75 * a); col[3] = .9 * (1 - smooth((a - .45) / .55))
+            col = self.heat_tint(.15 + .75 * a); col[3] = .9 * (1 - smooth((a - .45) / .55)) * self.morph(born)
+            if col[3] <= .01: continue
             items.append((float(np.linalg.norm(p - fx.eye)), p, size, 6.2832 * H(j, 36) + a * (H(j, 37) - .5) * 2, col, j % 4))
         items.sort(key=lambda x: -x[0])
         for _, p, size, rot, col, cell in items:
@@ -472,16 +692,17 @@ class Fuga:
             az = math.atan2(self.right[2] * side, self.right[0] * side) + (H(hk, 44) - .5) * 1.6
             rdir = V(math.cos(az), 0, math.sin(az))
             tdir = np.cross(UP, rdir)
-            y0 = (.12 + .80 * H(hk, 45)) * min(top, 1.5 * U)
+            y0 = (.12 + .80 * H(hk, 45)) * min(lerp(self.body_height(tau), top, self.morph(tau)), 1.5 * U)
             L = (1.2 + 1.0 * H(hk, 46)) * U
             curl = (H(hk, 47) - .5) * 2
             W = .08 * U * (.75 + .5 * H(hk, 48))
-            root = self.axis_point(y0, tau) + rdir * (self.half_width(y0, tau) * .6)
+            root = self.edge_point(y0, tau, rdir)
             s1 = ease_out(a / .35); s0 = smooth((a - .55) / .45) * .95
             env = (1 - smooth((a - .75) / .25)) * on
             # in the fold the streamers are drawn back into the column
             pull = smooth((tau - FOLD) / .9)
             s1 = s1 * (1 - pull)
+            env *= smooth((s1 - s0) / .2)
             if s1 - s0 < .03 or env <= .01: continue
             m = 18; pts = []; hw = []; cols = []; vs = []
             for i in range(m):
@@ -611,7 +832,7 @@ class Fuga:
             y0 = 1.3 * U * H(j, 92) ** 1.4
             az = 6.2832 * H(j, 93)
             out = V(math.cos(az), 0, math.sin(az))
-            p0 = self.axis_point(y0, born) + out * (self.half_width(y0, born) * (.5 + .7 * H(j, 94)))
+            p0 = self.edge_point(y0, born, out, .5 + .7 * H(j, 94))
             vel = UP * ((.18 + .25 * H(j, 95)) * U) + out * (.08 * U)
             swirl = np.cross(UP, out) * (.05 * U * math.sin(age * 3 + j))
             p = p0 + vel * age + swirl
@@ -661,7 +882,7 @@ class Fuga:
 
 # ---------------------------------------------------------------- preview harness
 TEXDIR = os.path.join(os.path.dirname(__file__), "fx")
-TEX_WRAP = {"flame": (0, 1), "ribbon": (0, 1)}
+TEX_WRAP = {"flame": (0, 1), "ribbon": (0, 1), "body": (0, 1)}
 
 
 def load_textures():

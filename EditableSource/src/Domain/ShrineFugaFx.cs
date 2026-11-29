@@ -17,11 +17,16 @@ namespace ShrineNomad
     /// </summary>
     internal sealed class ShrineFugaFx
     {
-        internal const int Sky=0,Ray=1,Ring=2,GroundGlow=3,Vein=4,Dome=5,Pillar=6,BaseFire=7,Stream=8,Core=9,Lines=10,Spark=11,Flash=12,Flare=13,Smoke=14,Trail=15;
-        internal const int Count=16;
-        private static readonly string[] BatchTex={"glow","ray","ring","glow","line","puff","flame","puff","ribbon","line","line","spark","glow","flare","smoke","flame"};
+        // R55: puffs and flame tongues come in a "behind the fire" and an "in front of the fire" batch, so a flame
+        // between you and the column is drawn over it and one behind it is drawn under it.
+        internal const int Sky=0,Ray=1,Ring=2,GroundGlow=3,Vein=4,TongueBack=5,PuffBack=6,Body=7,Pillar=8,BodyCore=9,
+            PuffFront=10,TongueFront=11,Stream=12,Core=13,Trail=14,Lines=15,Spark=16,Smoke=17,Flash=18,Flare=19;
+        internal const int Count=20;
+        private static readonly string[] BatchTex={"glow","ray","ring","glow","line","tongue","puff","body","flame","line",
+            "puff","tongue","ribbon","line","flame","line","spark","smoke","glow","flare"};
         /// <summary>Draw order (earliest first).</summary>
-        private static readonly int[] Order={Sky,Ray,Ring,GroundGlow,Vein,Dome,Pillar,BaseFire,Stream,Core,Trail,Lines,Spark,Smoke,Flash,Flare};
+        private static readonly int[] Order={Sky,Ray,Ring,GroundGlow,Vein,TongueBack,PuffBack,Body,Pillar,BodyCore,
+            PuffFront,TongueFront,Stream,Core,Trail,Lines,Spark,Smoke,Flash,Flare};
         private static Material[] materials;
         private static int[] queueOf;
 
@@ -110,6 +115,20 @@ namespace ShrineNomad
             }
         }
 
+        /// <summary>A flame-tongue sprite (one quarter of the 2x2 tongue atlas) standing from base to tip, turned to face
+        /// the eye round its own axis; hw = half width.</summary>
+        internal void Tongue(int b,Vector3 basePos,Vector3 tip,float hw,Color col,int cell)
+        {
+            if(col.a<=.003f || hw<=0f)return;
+            Vector3 d=tip-basePos;
+            Vector3 side=Vector3.Cross(d,eye-(basePos+tip)*.5f);
+            if(side.sqrMagnitude<1e-12f)return;
+            side=side.normalized*hw;
+            float u0=(cell%2)*.5f,v0=(cell/2)*.5f;
+            Quad(b,basePos-side,basePos+side,tip+side,tip-side,
+                new Vector2(u0,v0),new Vector2(u0+.5f,v0),new Vector2(u0+.5f,v0+.5f),new Vector2(u0,v0+.5f),col,col,col,col);
+        }
+
         /// <summary>A square lying on the ground, full width `size`.</summary>
         internal void Ground(int b,Vector3 centre,float size,Color col,float rot=0f)
         {
@@ -170,7 +189,7 @@ namespace ShrineNomad
         {
             Texture2D tex;
             if(cache.TryGetValue(name,out tex) && tex)return tex;
-            bool repeatV=name=="flame"||name=="ribbon";
+            bool repeatV=name=="flame"||name=="ribbon"||name=="body";
             try
             {
                 string root=String.IsNullOrEmpty(ShrineFurnaceSpell.ModRoot)?Path.Combine(Application.persistentDataPath,"Mods","ShrineBeta"):ShrineFurnaceSpell.ModRoot;
