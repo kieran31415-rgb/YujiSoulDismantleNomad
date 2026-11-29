@@ -48,9 +48,10 @@ selecting on the spell wheel never casts.
   shaking harder and harder, and a thin white line across your view at exactly the angle of your hand - the line the
   cut will take. It lies on the nearest enemy in your sights (just in front of them), otherwise a few metres out, and
   spreads from a short line to your whole view by 5s, when it turns bright (ready).
-- Let go after 5s: one huge blade appears at once across your whole view along that line and rushes out, and
-  everything on that plane in front of you (a 160 degree fan, 120m out) is cut at the same instant - every wall and
-  floor it crosses gets one continuous cut, and every creature it crosses is killed and cut in two. Nothing blocks it.
+- Let go after 5s: the line itself becomes the cut - it freezes where it is, flashes, and opens into a thin black cut
+  with white edges, and everything on that plane in front of you (a 160 degree fan, 120m out) is cut at the same
+  instant: every wall and floor it crosses gets one continuous cut, and every creature it crosses is killed and cut
+  in two. Nothing blocks it.
 - Let go between 2.5s and 5s: the ordinary 50m charged slash.
 
 **Held-up barrage sign : Dismantle selected + palm facing UP + press Trigger, then press the spell-wheel button**

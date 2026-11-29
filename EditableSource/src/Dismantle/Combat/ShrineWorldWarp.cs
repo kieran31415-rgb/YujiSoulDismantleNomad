@@ -37,7 +37,19 @@ namespace ShrineNomad
             }
             current.hand=hand;current.over=Mathf.Clamp01(over);current.ready=ready;current.lastHold=Time.unscaledTime;
         }
-        internal static void End(){if(current)Destroy(current.gameObject);current=null;}
+        internal static void End(){if(current && !current.releasing)Destroy(current.gameObject);if(current && !current.releasing)current=null;}
+        /// <summary>R48: the line IS the slash - on release it freezes where it is, flashes, opens into a thin black
+        /// cut with white edges and fades (the space itself made the target, as in the manga panel).</summary>
+        internal static void Release()
+        {
+            if(!current)return;
+            current.releasing=true;current.releasedAt=Time.unscaledTime;current.frozen=false;
+            current=null;   // a new charge starts its own line
+        }
+        private bool releasing,frozen;
+        private float releasedAt;
+        private Vector3 fEye,fForward,fAxis;private float fDistance,fReach;
+        private const float ReleaseSeconds=.7f;
 
         private void Prepare()
         {
@@ -55,7 +67,9 @@ namespace ShrineNomad
 
         private void LateUpdate()
         {
-            if(Time.unscaledTime-lastHold>.12f || !material){End();return;}
+            if(!material){Destroy(gameObject);return;}
+            if(releasing){DrawRelease();return;}
+            if(Time.unscaledTime-lastHold>.12f){End();return;}
             Camera cam=Camera.main;
             if(!cam)return;
             transform.position=Vector3.zero;transform.rotation=Quaternion.identity;
@@ -75,6 +89,31 @@ namespace ShrineNomad
                 line[i]=eye+(forward*Mathf.Cos(th)+axis*Mathf.Sin(th))*distance;
             }
             Strip(eye,ready?.0009f:.0006f,new Color(1f,1f,1f,ready?.95f:Mathf.Lerp(.35f,.8f,over)));
+            fEye=eye;fForward=forward;fAxis=axis;fDistance=distance;fReach=reach;
+            mesh.Clear();mesh.SetVertices(v);mesh.SetColors(c);mesh.SetTriangles(t,0,true);
+        }
+
+        private void DrawRelease()
+        {
+            float age=Time.unscaledTime-releasedAt;
+            if(age>=ReleaseSeconds){Destroy(gameObject);return;}
+            Camera cam=Camera.main;
+            Vector3 eye=cam?cam.transform.position:fEye;
+            // Frozen in the world where it was cut (it no longer follows your head or hand).
+            for(int i=0;i<Samples;i++)
+            {
+                float th=Mathf.Lerp(-fReach,fReach,i/(float)(Samples-1));
+                line[i]=fEye+(fForward*Mathf.Cos(th)+fAxis*Mathf.Sin(th))*fDistance;
+            }
+            v.Clear();c.Clear();t.Clear();
+            float open=Mathf.Clamp01((age-.04f)/.06f);
+            float fade=1f-Mathf.Pow(Mathf.Clamp01((age-.12f)/(ReleaseSeconds-.12f)),2f);
+            if(age<.04f)Strip(eye,.0016f,new Color(1f,1f,1f,1f));                       // the flash
+            else
+            {
+                Strip(eye,Mathf.Lerp(.0016f,.0024f,open),new Color(1f,1f,1f,.95f*fade));  // white edges
+                Strip(eye,Mathf.Lerp(.0002f,.0012f,open),new Color(0f,0f,0f,.97f*fade));  // the cut
+            }
             mesh.Clear();mesh.SetVertices(v);mesh.SetColors(c);mesh.SetTriangles(t,0,true);
         }
 

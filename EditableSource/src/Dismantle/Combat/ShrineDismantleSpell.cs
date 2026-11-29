@@ -734,7 +734,8 @@ namespace ShrineNomad
             float held=Mathf.Clamp(rawHeld,SignFormSeconds,SignMaxSeconds);
             bool world=worldReady && ShrineAppearanceSettings.WorldCuttingSlash && rawHeld>=WorldSlashSeconds;
             signFormed=false;signFailed=true;worldReady=false;chantBeat=0;
-            ShrineHandSignState.Stop();ShrineWorldWarp.End();
+            ShrineHandSignState.Stop();
+            if(world)ShrineWorldWarp.Release();else ShrineWorldWarp.End();
             Creature user=Player.local==null?null:Player.local.creature;
             Camera eye=Camera.main;
             Vector3 travel=eye?eye.transform.forward:(user?user.transform.forward:hand.PointDir);

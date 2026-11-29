@@ -161,28 +161,8 @@ namespace ShrineNomad
             return true;
         }
 
-        // ---- the look (R47) -----------------------------------------------------------------------------------
-        // One solid blade (black core, white edge - the Dismantle art, scaled up) that appears instantly across the
-        // whole field of view along the cut and rushes out to the end of its reach while it fades.
-        private ShrineHandSignVisual blade;
-        private float startDistance=4f;
-        private void Draw(float age)
-        {
-            if(!blade)
-            {
-                var g=new GameObject("SHRINE World Cutting Slash blade");
-                g.transform.SetParent(transform,false);
-                blade=g.AddComponent<ShrineHandSignVisual>();
-                blade.Configure(axis,forward);
-            }
-            float k=Mathf.Clamp01(age/Rush);
-            float ease=1f-(1f-k)*(1f-k)*(1f-k);
-            float d=Mathf.Lerp(startDistance,Range,ease);
-            float width=Mathf.Min(320f,2f*d*Mathf.Tan(72f*Mathf.Deg2Rad));
-            float fade=1f-Mathf.InverseLerp(.18f,Life,age);
-            blade.transform.position=origin+forward*d;
-            blade.Tick(origin+forward*d,width,fade,.3f*d);
-        }
+        // R48: no art of its own - the preview line becomes the cut (ShrineWorldWarp.Release).
+        private void Draw(float age){}
 
         private void OnDestroy(){}
     }
