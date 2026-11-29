@@ -126,6 +126,18 @@ namespace ShrineNomad
             ShrineFlameArrow.Build(geo,a,b,aim,now,charge,draw,tips,iTip,mTip,1.5f);
         }
 
+        /// <summary>R56: the Domain Furnace arrow once loosed - your launched-arrow look (the regular Furnace's in-flight
+        /// lance, ShrineFurnaceVisuals.DrawArrow) at the domain arrow's 1.5x size, head at `tip`. Its tail never
+        /// reaches back past where it was let go (so it does not flash through your head as it leaves).</summary>
+        internal void FlyingArrow(Vector3 tip,Vector3 axis,float travelled,float now)
+        {
+            if(material==null)return;
+            axis=axis.sqrMagnitude>1e-6f?axis.normalized:Vector3.forward;
+            const float k=1.5f/.8f;
+            float len=Mathf.Min(1.39f*k,.45f+travelled);
+            ShrineFlameArrow.Build(geo,tip-axis*(.06f*k),tip-axis*(.06f*k+len),axis,now,1.5f,.6f,false,tip,tip,1.5f,true);
+        }
+
         private void LateUpdate()
         {
             if(material==null||frame!=Time.frameCount){if(display)display.enabled=false;return;}

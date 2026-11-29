@@ -9,24 +9,23 @@ namespace ShrineNomad
     /// <summary>
     /// R54: textured VFX builder for the Domain Furnace (Fuga). Geometry is rebuilt every frame into one mesh per
     /// "batch"; every batch has its own texture and render queue, so the draw order is fixed (glows behind, rays,
-    /// ground, fire, pillar, ribbons, lines, sparks, flashes on top). All camera-facing.
+    /// ground, the column, pillar, ribbons, lines, sparks, flashes on top).
     /// Rendering is Sprites/Default (texture x vertex colour, alpha-blended): vertex colours above 1 are kept
     /// (float vertex colours), so a bright colour at a low alpha adds light almost like an additive blend
     /// without darkening what is behind it.
+    /// R56: the column is real 3D geometry - three nested shells (and the eruption's rolling rings), each split into
+    /// the half facing away from you (drawn first) and the half facing you (drawn last), so the volume layers
+    /// correctly from any side. No more camera-facing flame sprites.
     /// Ported 1:1 from the offline preview (tools/fuga_preview/fuga_proto.py).
     /// </summary>
     internal sealed class ShrineFugaFx
     {
-        // R55: puffs and flame tongues come in a "behind the fire" and an "in front of the fire" batch, so a flame
-        // between you and the column is drawn over it and one behind it is drawn under it.
-        internal const int Sky=0,Ray=1,Ring=2,GroundGlow=3,Vein=4,TongueBack=5,PuffBack=6,Body=7,Pillar=8,BodyCore=9,
-            PuffFront=10,TongueFront=11,Stream=12,Core=13,Trail=14,Lines=15,Spark=16,Smoke=17,Flash=18,Flare=19;
-        internal const int Count=20;
-        private static readonly string[] BatchTex={"glow","ray","ring","glow","line","tongue","puff","body","flame","line",
-            "puff","tongue","ribbon","line","flame","line","spark","smoke","glow","flare"};
-        /// <summary>Draw order (earliest first).</summary>
-        private static readonly int[] Order={Sky,Ray,Ring,GroundGlow,Vein,TongueBack,PuffBack,Body,Pillar,BodyCore,
-            PuffFront,TongueFront,Stream,Core,Trail,Lines,Spark,Smoke,Flash,Flare};
+        // Shell 2 = outer, 1 = middle, 0 = core; B = the half facing away from you, F = the half facing you.
+        internal const int Sky=0,Ray=1,Ring=2,GroundGlow=3,Vein=4,Sh2B=5,Sh1B=6,FilB=7,Sh0B=8,Sh0F=9,Halo=10,Sh1F=11,
+            Sh2F=12,FilF=13,Pillar=14,Stream=15,Core=16,Lines=17,Spark=18,Smoke=19,Flash=20,Flare=21;
+        internal const int Count=22;
+        private static readonly string[] BatchTex={"glow","ray","ring","glow","line","flow","flow","line","flow","flow","glow",
+            "flow","flow","line","flame","wisp","line","line","spark","smoke","glow","flare"};
         private static Material[] materials;
         private static int[] queueOf;
 
@@ -115,18 +114,18 @@ namespace ShrineNomad
             }
         }
 
-        /// <summary>A flame-tongue sprite (one quarter of the 2x2 tongue atlas) standing from base to tip, turned to face
-        /// the eye round its own axis; hw = half width.</summary>
-        internal void Tongue(int b,Vector3 basePos,Vector3 tip,float hw,Color col,int cell)
+        /// <summary>Appends ready-made vertices to batch b; returns the index of the first, for Tri().</summary>
+        internal int AddVerts(int b,Vector3[] p,Vector2[] a,Color[] col,int n)
         {
-            if(col.a<=.003f || hw<=0f)return;
-            Vector3 d=tip-basePos;
-            Vector3 side=Vector3.Cross(d,eye-(basePos+tip)*.5f);
-            if(side.sqrMagnitude<1e-12f)return;
-            side=side.normalized*hw;
-            float u0=(cell%2)*.5f,v0=(cell/2)*.5f;
-            Quad(b,basePos-side,basePos+side,tip+side,tip-side,
-                new Vector2(u0,v0),new Vector2(u0+.5f,v0),new Vector2(u0+.5f,v0+.5f),new Vector2(u0,v0+.5f),col,col,col,col);
+            int first=v[b].Count;
+            for(int i=0;i<n;i++){v[b].Add(p[i]);uv[b].Add(a[i]);c[b].Add(col[i]);}
+            return first;
+        }
+        /// <summary>Appends triangles to batch b (indices relative to `first`, as returned by AddVerts).</summary>
+        internal void Tris(int b,int first,List<int> idx)
+        {
+            List<int> tt=t[b];
+            for(int i=0;i<idx.Count;i++)tt.Add(first+idx[i]);
         }
 
         /// <summary>A square lying on the ground, full width `size`.</summary>
@@ -149,7 +148,7 @@ namespace ShrineNomad
             }
             Shader shader=Shader.Find("Sprites/Default");
             materials=new Material[Count];queueOf=new int[Count];
-            for(int k=0;k<Order.Length;k++)queueOf[Order[k]]=3120+k;
+            for(int k=0;k<Count;k++)queueOf[k]=3120+k;   // draw order = batch index
             for(int i=0;i<Count;i++)
             {
                 if(!shader)continue;
@@ -189,7 +188,8 @@ namespace ShrineNomad
         {
             Texture2D tex;
             if(cache.TryGetValue(name,out tex) && tex)return tex;
-            bool repeatV=name=="flame"||name=="ribbon"||name=="body";
+            bool repeatV=name=="flame"||name=="ribbon"||name=="flow"||name=="wisp";
+            bool repeatU=name=="flow";
             try
             {
                 string root=String.IsNullOrEmpty(ShrineFurnaceSpell.ModRoot)?Path.Combine(Application.persistentDataPath,"Mods","ShrineBeta"):ShrineFurnaceSpell.ModRoot;
@@ -200,7 +200,7 @@ namespace ShrineNomad
                     if(ImageConversion.LoadImage(tex,File.ReadAllBytes(path),false))
                     {
                         tex.name="SHRINE fuga_"+name;
-                        tex.wrapModeU=TextureWrapMode.Clamp;
+                        tex.wrapModeU=repeatU?TextureWrapMode.Repeat:TextureWrapMode.Clamp;
                         tex.wrapModeV=repeatV?TextureWrapMode.Repeat:TextureWrapMode.Clamp;
                         tex.filterMode=FilterMode.Bilinear;
                         cache[name]=tex;
@@ -210,19 +210,19 @@ namespace ShrineNomad
                 Debug.LogWarning("[SHRINE Fuga] texture missing: "+path+" (using a soft fallback)");
             }
             catch(Exception e){Debug.LogWarning("[SHRINE Fuga] texture "+name+": "+e.Message);}
-            tex=Fallback(repeatV);
+            tex=Fallback(repeatV,repeatU);
             cache[name]=tex;
             return tex;
         }
-        private static Texture2D Fallback(bool repeatV)
+        private static Texture2D Fallback(bool repeatV,bool repeatU)
         {
             const int N=64;
             var tex=new Texture2D(N,N,TextureFormat.RGBA32,false){name="SHRINE fuga fallback"};
-            tex.wrapModeU=TextureWrapMode.Clamp;tex.wrapModeV=repeatV?TextureWrapMode.Repeat:TextureWrapMode.Clamp;
+            tex.wrapModeU=repeatU?TextureWrapMode.Repeat:TextureWrapMode.Clamp;tex.wrapModeV=repeatV?TextureWrapMode.Repeat:TextureWrapMode.Clamp;
             var px=new Color32[N*N];
             for(int y=0;y<N;y++)for(int x=0;x<N;x++)
             {
-                float dx=(x+.5f)/N*2f-1f,dy=repeatV?0f:(y+.5f)/N*2f-1f;
+                float dx=repeatU?0f:(x+.5f)/N*2f-1f,dy=repeatV?0f:(y+.5f)/N*2f-1f;
                 float a=Mathf.Clamp01(1f-Mathf.Sqrt(dx*dx+dy*dy));a*=a;
                 px[y*N+x]=new Color32(255,255,255,(byte)(255*a));
             }

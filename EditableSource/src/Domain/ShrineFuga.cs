@@ -7,24 +7,25 @@ namespace ShrineNomad
 {
     /// <summary>
     /// R54: the Domain Furnace (Fuga), remade after the Shibuya clip (Sukuna vs Mahoraga): the drawn arrow is let
-    /// go, flies as a burning star with a fiery wake, and where it lands everything ignites at once (the dust of
-    /// everything the domain cut down - the thermobaric blast): a white flash, a fireball dome throwing arcs of
-    /// fire, lava cracks racing over the ground, then a towering pillar of white-yellow fire whose flames flow
-    /// upward, with red flame ribbons peeling off it, golden light lines sweeping across a sky turned red, red
-    /// rays and rising embers. At the end it all folds back into itself: the lines curve in and knot round one
-    /// point, the rays close to an X, the pillar thins to a wavering red thread, a few straight lines cross at
-    /// the point - and it is gone, leaving smoke.
-    /// R55: the beginning and middle remade after the clip's 8.8-23s: the fire spews up and out of the impact like a
-    /// fountain while the ground floods with fire, and the column is a giant flame - widest at the ground, narrowing
-    /// only gently, made of eleven tongues that rise and fall back on their own rhythms while the whole mass sways
-    /// back and forth and bulges roll up it. Only near the end does it calm and slim into the tall thin pillar the
-    /// (unchanged) fold-in starts from.
-    /// Timeline (seconds after the arrow lands): flash 0-.6, spew 0-2, flame 0-7, slimming 6.8-8.4, fold 9-11.4,
-    /// smoke to 13.4. Ported 1:1 from tools/fuga_preview/fuga_proto.py (the offline preview the look was designed in).
+    /// go, flies, and where it lands everything ignites at once (the dust of everything the domain cut down - the
+    /// thermobaric blast): a white flash, lava cracks racing over the ground, a towering column of fire, golden light
+    /// lines sweeping across a sky turned red, red rays and rising embers. At the end it all folds back into itself:
+    /// the lines curve in and knot round one point, the rays close to an X, the pillar thins to a wavering red
+    /// thread, a few straight lines cross at the point - and it is gone, leaving smoke.
+    /// R56: the column is one solid 3D mass instead of many flat flame sprites: three nested volumetric shells
+    /// (outer red-orange, middle orange-yellow, white-hot core) whose surfaces bulge and roll upward in helical
+    /// waves, densest where you look through the most fire, hotter low and redder high. It erupts with a rolling
+    /// fireball head and a ring of fire racing over the ground, sways back and forth, widest at the ground and
+    /// narrowing gently, with bright threads spiralling up its surface, heat rings climbing it and soft red
+    /// ribbons peeling off it. Near the end it slims into the tall thin pillar the (unchanged) fold-in starts from.
+    /// The arrow in flight is your own (drawn by the domain flames), with only a thin light streak behind it.
+    /// Timeline (seconds after the arrow lands): flash 0-.6, eruption 0-1.8, column 0-7, slimming 6.8-8.4,
+    /// fold 9-11.4, smoke to 13.4. Ported 1:1 from tools/fuga_preview/fuga_proto.py (the offline preview the look
+    /// was designed in).
     /// </summary>
     internal sealed class ShrineFuga
     {
-        internal const float Fold=9f, EndAt=13.4f, PillarH=3f, BodyH=3.4f, SeaR=.9f;
+        internal const float Fold=9f, EndAt=13.4f, PillarH=3f, BodyH=3.4f;
         private readonly ShrineFugaFx fx=new ShrineFugaFx();
         private Vector3 start, epi, fwd, right, domainCentre;
         private float U, flight, startTime;
@@ -44,6 +45,21 @@ namespace ShrineNomad
         internal float SinceImpact{get{return ShrineFocusTime.Now-startTime-flight;}}
         /// <summary>0..1 for the debris: the heat leaving the arena at the end.</summary>
         internal float Fade{get{return ShrineDomainShared.Smooth((SinceImpact-Fold)/2f);}}
+
+        /// <summary>R56: while the arrow flies - where its head is, which way it points and how far it has come (the
+        /// domain flames draw your arrow there).</summary>
+        internal bool InFlight(out Vector3 head,out Vector3 dir,out float travelled)
+        {
+            head=dir=Vector3.zero;travelled=0f;
+            if(!Running)return false;
+            float t=ShrineFocusTime.Now-startTime;
+            if(t<0f||t>=flight)return false;
+            Vector3 d=epi+Vector3.up-start;
+            dir=d.sqrMagnitude>1e-6f?d.normalized:Vector3.forward;
+            head=start+d*(t/flight);
+            travelled=(head-start).magnitude;
+            return true;
+        }
 
         private static float H(int k,int salt){return ShrineFurnaceFlow.Hash(k*7919+salt*104729);}
         private static float Smooth(float x){return ShrineDomainShared.Smooth(x);}
@@ -73,12 +89,14 @@ namespace ShrineNomad
             Debug.Log("[SHRINE Fuga] arrow loosed: lands "+Vector3.Distance(viewer,epi).ToString("F1")+"m away in "+flight.ToString("F2")+"s (scale "+U.ToString("F0")+"m)");
         }
 
-        /// <summary>Where the arrow lands: the first enemy or world surface along the aim (20m to 80% of the domain),
+        /// <summary>Where the arrow lands: the first enemy or world surface along the aim (20m - or 60% of a small
+        /// domain - to 80% of the domain),
         /// else a point straight ahead; always brought down to the ground.</summary>
         private Vector3 Target(Vector3 from,Vector3 aim,Vector3 viewer,Creature user)
         {
             float R=ShrineDomainConfig.Radius;
-            float dMin=20f,dMax=Mathf.Clamp(R*.8f,40f,140f),dDefault=Mathf.Clamp(R*.45f,35f,90f);
+            // (R56: smaller domains - possible without conditions - keep the landing inside them.)
+            float dMin=Mathf.Min(20f,R*.6f),dMax=Mathf.Clamp(R*.8f,dMin+5f,140f),dDefault=Mathf.Clamp(R*.45f,35f,90f);
             aim=aim.sqrMagnitude>.01f?aim.normalized:Vector3.forward;
             Vector3 flatAim=aim;flatAim.y=0f;
             if(flatAim.sqrMagnitude<.01f)flatAim=fwdOf(viewer,from);
@@ -174,16 +192,18 @@ namespace ShrineNomad
 
         private void Build(float t,float tau)
         {
-            if(tau<0f){Arrow(t);return;}
+            if(tau<0f){FlightLine(t);return;}
             TrailAfter(tau);
             SkyGlow(tau);
             Rays(tau);
             GroundFx(tau);
-            SeaFx(tau);
-            Fountain(tau);
-            BodyFx(tau);
+            Surge(tau);
+            for(int k=0;k<3;k++)Shell(tau,k);
+            Cap(tau);
+            Halo(tau);
+            Filaments(tau);
+            HeatRings(tau);
             PillarFx(tau);
-            BaseFire(tau);
             Streamers(tau);
             Lines(tau);
             Fireworks(tau);
@@ -273,7 +293,7 @@ namespace ShrineNomad
         {
             if(tau<0f)return C(1f,.9f,.7f,0f);
             float flash=.88f*Mathf.Exp(-tau/.11f);
-            float lift=.28f*Win(tau,.3f,1.2f,Fold,Fold+1.6f);
+            float lift=.20f*Win(tau,.3f,1.2f,Fold,Fold+1.6f);
             return lift>flash?C(2f,1.45f,.8f,lift):C(1f,.93f,.78f,flash);
         }
         private void DrawOverlay(Camera cam,Color col)
@@ -293,8 +313,8 @@ namespace ShrineNomad
 
         // ---- shared shapes --------------------------------------------------------------------------------
         private static readonly Vector3[] P=new Vector3[64];
-        private static readonly float[] W=new float[64],Vv=new float[64];
-        private static readonly Color[] Cc=new Color[64];
+        private static readonly float[] W=new float[64],Vv=new float[64],Sd=new float[64];
+        private static readonly Color[] Cc=new Color[64],CcB=new Color[64],CcF=new Color[64];
 
         private Vector3 AxisPoint(float y,float tau)
         {
@@ -327,90 +347,30 @@ namespace ShrineNomad
             return C(.22f,.04f,.03f,1f);
         }
 
-        // depth-sorted billboards and flame tongues (far first), each into its own batch
-        private struct Item{internal float d,size,rot;internal Vector3 p,q;internal Color col;internal int cell,batch;internal bool tongue;}
-        private readonly List<Item> items=new List<Item>(256);
+        // depth-sorted billboards (far first)
+        private struct Item{internal float d,size,rot;internal Vector3 p;internal Color col;internal int cell,batch;}
+        private readonly List<Item> items=new List<Item>(64);
         private static readonly Comparison<Item> FarFirst=(a,b)=>b.d.CompareTo(a.d);
         private void Push(int batch,Vector3 p,float size,float rot,Color col,int cell)
         {items.Add(new Item{d=(p-fx.eye).magnitude,p=p,size=size,rot=rot,col=col,cell=cell,batch=batch});}
-        private void PushTongue(int batch,float d,Vector3 basePos,Vector3 tip,float hw,Color col,int cell)
-        {items.Add(new Item{d=d,p=basePos,q=tip,size=hw,col=col,cell=cell,batch=batch,tongue=true});}
         private void FlushItems()
         {
             items.Sort(FarFirst);
-            foreach(Item it in items)
-            {
-                if(it.tongue)fx.Tongue(it.batch,it.p,it.q,it.size,it.col,it.cell);
-                else fx.Billboard(it.batch,it.p,it.size,it.rot,it.col,it.cell);
-            }
+            foreach(Item it in items)fx.Billboard(it.batch,it.p,it.size,it.rot,it.col,it.cell);
             items.Clear();
         }
 
-        // ---- the arrow in flight --------------------------------------------------------------------------
-        private void Arrow(float t)
+        // ---- the arrow in flight: the domain flames draw your arrow; here only its thin light streak ----------
+        private void FlightLine(float t)
         {
             Vector3 d=epi+Vector3.up-start;
-            Vector3 dn=d.normalized;
             Vector3 head=start+d*(t/flight);
-            float distEye=(head-fx.eye).magnitude;
-            float k=.2f+.012f*distEye;
-            float travelled=(head-start).magnitude;
-            float tr=Smooth(travelled/4f);
-            fx.Billboard(ShrineFugaFx.Flare,head,3.2f*k,0f,C(2.4f,2f,1.5f,.95f));
-            fx.Billboard(ShrineFugaFx.Flash,head,1.6f*k,0f,C(2f,1.2f,.45f,.8f));
-            float back=Mathf.Min(travelled,10f+6f*k);
-            fx.Axial(ShrineFugaFx.Trail,head-dn*back,head,.3f*k,.9f*k,C(1.2f,.25f,.06f,0f),C(1.6f,.7f,.15f,.8f*tr),-t*6f,-t*6f+1.2f);
-            fx.Axial(ShrineFugaFx.Trail,head-dn*back*.6f,head,.16f*k,.30f*k,C(1.7f,1.2f,.4f,0f),C(2.2f,1.9f,1.2f,.95f*tr),-t*9f,-t*9f+1f);
-            fx.Axial(ShrineFugaFx.Lines,start,head,.02f*k,.04f*k,C(1.8f,1.2f,.5f,.2f*tr),C(2.2f,1.9f,1.4f,.8f*tr));
-            ReleaseBurst(t);
-            Wake(t);
-        }
-
-        /// <summary>Fire blooming off the hand as the arrow leaves it.</summary>
-        private void ReleaseBurst(float t)
-        {
-            if(t>.5f)return;
-            Vector3 dn=(epi-start).normalized;
-            for(int k=0;k<10;k++)
-            {
-                float a=t/(.25f+.2f*H(k,111));
-                if(a>=1f)continue;
-                Vector3 off=new Vector3(H(k,112)-.5f,H(k,113)-.3f,H(k,114)-.5f)*.5f;
-                Vector3 p=start+(dn*(.4f+1.2f*H(k,115))+off)*EaseOut(a)+Vector3.up*(.3f*a);
-                Color col=HeatTint(.2f+.7f*a);col.a=.9f*(1f-Smooth((a-.4f)/.6f));
-                Push(ShrineFugaFx.PuffFront,p,(.18f+.22f*H(k,116))*(.5f+a),6.28f*H(k,117),col,k%4);
-            }
-            FlushItems();
-        }
-
-        /// <summary>Fire shed along the flight path: a puff every 1.6m, born as the head passes, gone .5s later.</summary>
-        private void Wake(float t)
-        {
-            Vector3 d=epi+Vector3.up-start;
-            float L=d.magnitude;if(L<.1f)return;
-            Vector3 dn=d/L;
-            float speed=L/flight;
-            int n=(int)(L/1.6f);
-            for(int i=2;i<n;i++)
-            {
-                float x=i*1.6f;
-                float age=t-x/speed;
-                float life=.45f+.25f*H(i,121);
-                float a=age/life;
-                if(a<0f||a>=1f)continue;
-                Vector3 off=new Vector3(H(i,122)-.5f,H(i,123)-.5f,H(i,124)-.5f)*.5f;
-                Vector3 p=start+dn*x+(off+Vector3.up*.6f)*a;
-                float de=(p-fx.eye).magnitude;
-                float size=(.5f+.5f*H(i,125))*(.6f+.9f*a)*(.5f+.012f*de);
-                Color col=HeatTint(.15f+.8f*a);col.a=.85f*(1f-Smooth((a-.3f)/.7f));
-                Push(ShrineFugaFx.PuffFront,p,size,6.28f*H(i,126),col,i%4);
-            }
-            FlushItems();
+            float tr=Smooth((head-start).magnitude/4f);
+            fx.Axial(ShrineFugaFx.Lines,start,head,.012f,.02f,C(1.8f,1f,.4f,.2f*tr),C(2.2f,1.8f,1.2f,.8f*tr));
         }
 
         private void TrailAfter(float tau)
         {
-            Wake(tau+flight);
             float a=.7f*(1f-Smooth(tau/.45f));
             if(a<=.01f)return;
             const float k=.6f;
@@ -525,9 +485,9 @@ namespace ShrineNomad
             if(Hc<.01f)return 0f;
             float s=Mathf.Clamp01(y/Hc);
             float m=Morph(tau);
-            float Wb=Mathf.Lerp(.42f*U,.10f*U,m)*(.85f+.15f*EaseOut(tau/1f));
-            float prof=1f-.5f*s;
-            float flare=1f+(.5f+.8f*(1f-Smooth(tau/1.5f)))*Mathf.Exp(-y/(.08f*U));
+            float Wb=Mathf.Lerp(.40f*U,.10f*U,m)*(.85f+.15f*EaseOut(tau/1f));
+            float prof=1f-.4f*s;
+            float flare=1f+(.3f+.8f*(1f-Smooth(tau/1.5f)))*Mathf.Exp(-y/(.08f*U));
             float bulge=1f+.14f*Mathf.Sin(6.2832f*(y/(.55f*U)-.55f*tau))+.06f*Mathf.Sin(6.2832f*(y/(.21f*U)-1.3f*tau));
             float head=1f*Mathf.Exp(-Sq((y-Hc*.9f)/(.25f*U)))*(1f-Smooth((tau-.5f)/.9f));
             return Wb*(prof*flare*bulge+head);
@@ -541,166 +501,250 @@ namespace ShrineNomad
             return a+(b-a)*m;
         }
 
-        private static readonly int[] TongueLayer={0,0,0,0,1,1,1,1,2,2,2};
-        private static readonly Color[] TongueLo={C(1.70f,.78f,.20f,.86f),C(2.00f,1.55f,.65f,.93f),C(2.40f,2.20f,1.60f,.96f)};
-        private static readonly Color[] TongueHi={C(1.30f,.36f,.08f,.72f),C(1.75f,.95f,.25f,.82f),C(2.10f,1.70f,.80f,.86f)};
-        private static readonly float[] LayerX={1f,.7f,.35f},LayerW={.58f,.50f,.42f},LayerH={.75f,.88f,1f};
+        // ---- R56: the column - three nested 3D shells ------------------------------------------------------------
+        // Index 0 = outer (red-orange), 1 = middle (orange-yellow), 2 = core (white-hot). k = radius scale, h = height
+        // scale, spin rad/s, rep = texture repeats round it, lam = texture length (U), spd = texture flow up (per s),
+        // amax = densest alpha, p = falloff toward the silhouette, floor = alpha left at the silhouette.
+        private static readonly float[] ShK={1.20f,.82f,.46f},ShH={1f,.92f,.80f},ShSpin={.10f,-.14f,.20f},ShRep={3f,3f,2f},
+            ShLam={.9f,.7f,.55f},ShSpd={.55f,.85f,1.15f},ShAmax={.55f,.55f,.75f},ShP={.55f,.7f,.8f},ShFloor={.22f,.12f,.12f};
+        private static readonly Color[] ShEdge={C(1.1f,.18f,.05f,1f),C(1.7f,.66f,.15f,1f),C(2.3f,1.6f,.65f,1f)};
+        private static readonly Color[] ShCentre={C(1.8f,.72f,.18f,1f),C(2.3f,1.65f,.7f,1f),C(2.8f,2.6f,2.2f,1f)};
+        private static readonly int[] ShBack={ShrineFugaFx.Sh2B,ShrineFugaFx.Sh1B,ShrineFugaFx.Sh0B};
+        private static readonly int[] ShFront={ShrineFugaFx.Sh2F,ShrineFugaFx.Sh1F,ShrineFugaFx.Sh0F};
+        // Helical bulges rolling round and up the column: amplitude, lobes round it, wavelength (U), speed.
+        private static readonly float[] WvA={.10f,.07f,.05f,.03f},WvM={2f,3f,5f,8f},WvL={1.1f,.55f,.35f,.20f},WvO={2.2f,3.4f,4.6f,6.0f};
+        private static float[] wavePhase;
+        private const int SN=34,SM=30,GridMax=SN*(SM+1);
+        private readonly Vector3[] gP=new Vector3[GridMax];
+        private readonly Vector2[] gUV=new Vector2[GridMax];
+        private readonly Color[] gC=new Color[GridMax];
+        private readonly float[] gS=new float[GridMax];
+        private readonly float[] ringCos=new float[SM+1],ringSin=new float[SM+1],ringTh=new float[SM+1];
+        private readonly List<int> idxB=new List<int>(SN*SM*6),idxF=new List<int>(SN*SM*6);
 
-        /// <summary>The giant flame: wide at the ground, gently narrowing, eleven tongues that rise and fall back on
-        /// their own rhythms while the whole mass sways back and forth and bulges roll up it.</summary>
-        private void BodyFx(float tau)
+        private float Turb(float th,float y,float tau,int si)
         {
-            float m=Morph(tau);
-            float vis=1f-m;
-            if(vis<=.005f||tau<0f)return;
-            float Hc=BodyHeight(tau);
-            if(Hc<.05f)return;
-            const int n=30;
-            for(int j=0;j<TongueLayer.Length;j++)
+            if(wavePhase==null)
             {
-                int layer=TongueLayer[j];
-                float h0=H(j,200),h1=H(j,201),h2=H(j,202),h3=H(j,203),h4=H(j,204),h5=H(j,205),h6=H(j,206),h7=H(j,207);
-                float xj=(h0*2f-1f)*LayerX[layer]*(1f-m);
-                float sj=LayerW[layer]*(.8f+.4f*h1);
-                float per=1.3f+1.1f*h2;
-                float fj=LayerH[layer]*(.85f+.15f*h3);
-                float hj=Hc*fj*(.82f+.18f*Mathf.Sin(6.2832f*tau/per+6.2832f*h4));
-                Vector3 depth=fwd*((1-layer)*.05f*U);
-                Color lo=TongueLo[layer],hi=TongueHi[layer];
+                var ph=new float[12];
+                for(int s=0;s<3;s++)for(int w=0;w<4;w++)ph[s*4+w]=6.2832f*H(s*10+w,400);
+                wavePhase=ph;
+            }
+            float d=0f;
+            for(int w=0;w<4;w++)d+=WvA[w]*Mathf.Sin(WvM[w]*th+6.2832f*y/(WvL[w]*U)-WvO[w]*tau+wavePhase[si*4+w]);
+            return d;
+        }
+
+        /// <summary>Hands the grid's quads to the batch for the half facing away from you and the one facing you
+        /// (a quad faces you when its corners' surface directions point at your eye on average).</summary>
+        private void SplitGrid(int rows,int cols,int bback,int bfront)
+        {
+            idxB.Clear();idxF.Clear();
+            for(int j=0;j<rows-1;j++)
+                for(int i=0;i<cols-1;i++)
+                {
+                    int a0=j*cols+i,a1=a0+1,b0=a0+cols,b1=b0+1;
+                    List<int> L=gS[a0]+gS[a1]+gS[b0]+gS[b1]>0f?idxF:idxB;
+                    L.Add(a0);L.Add(a1);L.Add(b1);L.Add(a0);L.Add(b1);L.Add(b0);
+                }
+            int n=rows*cols;
+            if(idxB.Count>0)fx.Tris(bback,fx.AddVerts(bback,gP,gUV,gC,n),idxB);
+            if(idxF.Count>0)fx.Tris(bfront,fx.AddVerts(bfront,gP,gUV,gC,n),idxF);
+        }
+
+        /// <summary>One shell of the column: a turbulent tube round the swaying axis, fresnel-dense (thick where you
+        /// look through it, thin at its silhouette), hotter low and redder high, its texture flowing upward.</summary>
+        private void Shell(float tau,int si)
+        {
+            float m=Morph(tau),vis=1f-Smooth((m-.4f)/.6f);
+            if(vis<=.005f)return;
+            float Hc=BodyHeight(tau)*ShH[si];
+            if(Hc<.05f)return;
+            for(int i=0;i<=SM;i++)
+            {
+                float th=6.2832f*i/SM+ShSpin[si]*tau;
+                ringTh[i]=th;ringCos[i]=Mathf.Cos(th);ringSin[i]=Mathf.Sin(th);
+            }
+            Color edge=ShEdge[si],cen=ShCentre[si];
+            float amax=ShAmax[si],floor=ShFloor[si],pw=ShP[si],lam=ShLam[si]*U,spd=ShSpd[si],k=ShK[si],rep=ShRep[si];
+            for(int j=0;j<SN;j++)
+            {
+                float q=j/(float)(SN-1);
+                float y=Hc*Mathf.Pow(q,1.1f);
+                Vector3 ax=BodyAxis(y,tau);
+                float wr=BodyWidth(y,tau)*k;
+                float amp=.6f+.8f*q;
+                float fade=Smooth(q/.06f)*(1f-Smooth((q-.62f)/.38f))*vis;
+                float cool=Mathf.Pow(q,1.4f);
+                float kg=Mathf.Pow(.62f,cool),kb=Mathf.Pow(.42f,cool);
+                float vrow=y/lam-tau*spd;
+                for(int i=0;i<=SM;i++)
+                {
+                    Vector3 radial=right*ringCos[i]+fwd*ringSin[i];
+                    Vector3 p=ax+radial*(wr*(1f+amp*Turb(ringTh[i],y,tau,si)));
+                    Vector3 toE=fx.eye-p;
+                    float side=Vector3.Dot(radial,toE)/Mathf.Max(1e-4f,toE.magnitude);
+                    float w=Mathf.Pow(Mathf.Abs(side),pw);
+                    Color col=Color.LerpUnclamped(edge,cen,w);
+                    col.g*=kg;col.b*=kb;
+                    col.a=amax*(floor+(1f-floor)*w)*fade;
+                    int g=j*(SM+1)+i;
+                    gP[g]=p;gUV[g]=new Vector2(i/(float)SM*rep,vrow);gC[g]=col;gS[g]=side;
+                }
+            }
+            SplitGrid(SN,SM+1,ShBack[si],ShFront[si]);
+        }
+
+        /// <summary>A 3D ring of fire (the eruption's head, the ground surge): fresnel-dense like the shells, rolling
+        /// outward.</summary>
+        private void Torus(Vector3 centre,float R,float r,Color col0,float alpha,float roll,int bback,int bfront,int nmaj,int nmin)
+        {
+            if(alpha<=.003f)return;
+            float mx=Mathf.Max(1e-3f,Mathf.Max(col0.r,Mathf.Max(col0.g,col0.b)));
+            Color edge=C(1.2f*col0.r/mx,.28f*col0.g/mx,.06f*col0.b/mx,1f);
+            int cols=nmin+1;
+            for(int j=0;j<=nmaj;j++)
+            {
+                float ph=6.2832f*j/nmaj;
+                Vector3 radial=right*Mathf.Cos(ph)+fwd*Mathf.Sin(ph);
+                for(int i=0;i<=nmin;i++)
+                {
+                    float ps=6.2832f*i/nmin;
+                    Vector3 nrm=radial*Mathf.Cos(ps)+Vector3.up*Mathf.Sin(ps);
+                    Vector3 p=centre+radial*R+nrm*r;
+                    Vector3 toE=fx.eye-p;
+                    float side=Vector3.Dot(nrm,toE)/Mathf.Max(1e-4f,toE.magnitude);
+                    float w=Mathf.Pow(Mathf.Abs(side),.7f);
+                    Color col=C(edge.r+(col0.r-edge.r)*w,edge.g+(col0.g-edge.g)*w,edge.b+(col0.b-edge.b)*w,alpha*(.2f+.8f*w));
+                    int g=j*cols+i;
+                    gP[g]=p;gUV[g]=new Vector2(ps/6.2832f*2f,ph/6.2832f*4f-roll);gC[g]=col;gS[g]=side;
+                }
+            }
+            SplitGrid(nmaj+1,cols,bback,bfront);
+        }
+
+        /// <summary>The head of the eruption: a rolling ring of fire at the top of the rising column, curling outward.</summary>
+        private void Cap(float tau)
+        {
+            if(tau<.03f||tau>1.8f)return;
+            float yc=BodyHeight(tau)*.9f;
+            float r=.16f*U*(1f+.6f*tau);
+            float R=Mathf.Max(.55f*r,BodyWidth(yc,tau)*(.25f+.45f*EaseOut(tau/1.2f)));
+            float a=.6f*Smooth(tau/.1f)*(1f-Smooth((tau-.7f)/.9f));
+            float k=1f-.3f*Smooth(tau/1.6f);
+            Torus(BodyAxis(yc,tau),R,r,C(2.3f*k,1.7f*k,.8f*k,1f),a,tau*.9f,ShrineFugaFx.Sh2B,ShrineFugaFx.Sh2F,28,12);
+        }
+
+        /// <summary>The ground floods: a rolling ring of fire racing out over the floor from the base.</summary>
+        private void Surge(float tau)
+        {
+            if(tau<.02f||tau>2.2f)return;
+            float R=.7f*U*EaseOut((tau-.02f)/1.3f);
+            float r=.035f*U+.03f*U*tau;
+            float a=.8f*Smooth(tau/.1f)*(1f-Smooth((tau-.4f)/1.2f));
+            float k=1f-.35f*Smooth(tau/1.8f);
+            Torus(epi+Vector3.up*(r*.55f),R,r,C(2.4f*k,1.5f*k,.6f*k,1f),a,tau*1.2f,ShrineFugaFx.Sh2B,ShrineFugaFx.Sh2F,40,10);
+        }
+
+        /// <summary>Light scattering round the column: a warm glow hugging its core.</summary>
+        private void Halo(float tau)
+        {
+            float vis=1f-Morph(tau);
+            float Hc=BodyHeight(tau);
+            if(vis<=.005f||Hc<.05f)return;
+            for(int i=0;i<5;i++)
+            {
+                float y=Hc*(.08f+.16f*i);
+                fx.Billboard(ShrineFugaFx.Halo,BodyAxis(y,tau),3f*BodyWidth(y,tau),0f,C(2.2f,1.35f,.55f,.20f*vis));
+            }
+        }
+
+        /// <summary>A point on the outer shell's (turbulent) surface, and its outward direction.</summary>
+        private Vector3 Surface(float y,float th,float tau,float k,out Vector3 radial)
+        {
+            float Hc=Mathf.Max(.001f,BodyHeight(tau));
+            float q=Mathf.Min(1f,y/Hc);
+            radial=right*Mathf.Cos(th)+fwd*Mathf.Sin(th);
+            float r=BodyWidth(y,tau)*k*(1f+(.6f+.8f*q)*Turb(th,y,tau,0));
+            return BodyAxis(y,tau)+radial*r;
+        }
+
+        /// <summary>One line drawn twice: where it passes behind the column into the back batch, in front into the
+        /// front one (Sd = how much each point faces you).</summary>
+        private void SplitStrip(int n,int bback,int bfront)
+        {
+            for(int i=0;i<n;i++)
+            {
+                float k=Smooth((Sd[i]+.15f)/.3f);
+                Color b=Cc[i];b.a*=1f-k;CcB[i]=b;
+                Color f=Cc[i];f.a*=k;CcF[i]=f;
+            }
+            fx.Strip(bback,P,W,CcB,Vv,n);
+            fx.Strip(bfront,P,W,CcF,Vv,n);
+        }
+
+        /// <summary>Bright threads of flame spiralling up the column's surface.</summary>
+        private void Filaments(float tau)
+        {
+            float vis=1f-Morph(tau);
+            float Hc=BodyHeight(tau);
+            if(vis<=.005f||Hc<.05f||tau<.5f)return;
+            const int n=26;
+            for(int k=0;k<10;k++)
+            {
+                float h0=H(k,420),h1=H(k,421),h2=H(k,422),h3=H(k,423),h4=H(k,424);
+                float per=1.6f+1.2f*h0;
+                float x=tau/per+h1;x-=Mathf.Floor(x);
+                float head=Hc*.85f*x,tail=Mathf.Max(0f,head-(.35f+.25f*h2)*Hc);
+                float th0=6.2832f*h3,twist=1.4f+.6f*h4;
+                float life=Smooth(x/.1f)*(1f-Smooth((x-.85f)/.15f));
+                if(life<=.005f)continue;
                 for(int i=0;i<n;i++)
                 {
-                    float q=i/(float)(n-1),y=hj*q;
-                    float w=BodyWidth(y,tau);
-                    float own=.03f*U*q*Mathf.Sin(4f*tau*(1f+h5)-y/(.4f*U)+6.2832f*h4);
-                    float fan=(xj>=0f?1f:-1f)*.30f*U*Mathf.Pow(q,2.2f)*(1f-m)*Mathf.Min(1f,Mathf.Abs(xj)*2.5f);
-                    P[i]=BodyAxis(y,tau)+right*(xj*w*.62f+fan+own)+depth;
-                    W[i]=w*sj*Mathf.Pow(1f-q,.55f)*(1f+.1f*Mathf.Sin(q*9f-tau*6f+j));
-                    Color c=Color.LerpUnclamped(lo,hi,Smooth(q/.9f));
-                    c.a*=vis*(1f-Smooth((q-.82f)/.18f))*Smooth(q/.03f+.2f);
-                    Cc[i]=c;
-                    Vv[i]=y/(1.1f*U*(1f+.2f*h6))-tau*(.8f+.25f*layer)+h7;
+                    float u=i/(float)(n-1);
+                    float y=tail+(head-tail)*u;
+                    Vector3 radial;
+                    Vector3 p=Surface(y,th0+twist*y/U+.10f*tau,tau,1.04f,out radial);
+                    P[i]=p;
+                    Vector3 toE=fx.eye-p;
+                    Sd[i]=Vector3.Dot(radial,toE)/Mathf.Max(1e-4f,toE.magnitude);
+                    W[i]=.005f*U;
+                    float env=u*u*(1f-Smooth((u-.9f)/.1f))*life;
+                    Cc[i]=C(2.4f,2f,1.1f,.95f*env*vis);
+                    Vv[i]=.5f;
                 }
-                fx.Strip(ShrineFugaFx.Body,P,W,Cc,Vv,n);
+                SplitStrip(n,ShrineFugaFx.FilB,ShrineFugaFx.FilF);
             }
-            // incandescent heart
-            for(int i=0;i<24;i++)
-            {
-                float q=i/23f,y=Hc*.7f*q;
-                P[i]=BodyAxis(y,tau);
-                W[i]=BodyWidth(y,tau)*.42f+.004f*U;
-                Cc[i]=C(2.6f,2.45f,2.1f,.75f*vis*(1f-Smooth((q-.6f)/.4f)));
-                Vv[i]=q;
-            }
-            fx.Strip(ShrineFugaFx.BodyCore,P,W,Cc,Vv,24);
-            // flame fragments tearing off the tongues and rising away
-            const float per2=.05f;
-            int jmax=(int)(tau/per2);
-            for(int k=Mathf.Max(0,jmax-24);k<=jmax;k++)
-            {
-                float born=k*per2,age=tau-born;
-                float life=.5f+.45f*H(k,220);
-                float a=age/life;
-                if(a<0f||a>=1f||born<.4f)continue;
-                float Hb=BodyHeight(born);
-                float y0=Hb*(.55f+.4f*H(k,221));
-                float side=H(k,222)<.5f?1f:-1f;
-                Vector3 p0=BodyAxis(y0,born)+right*(side*BodyWidth(y0,born)*(.3f+.5f*H(k,223)));
-                Vector3 p=p0+Vector3.up*((.25f+.25f*H(k,224))*U*age)+right*(side*.08f*U*age);
-                float hgt=(.10f+.10f*H(k,225))*U*(1f-.6f*a);
-                Color col=HeatTint(.15f+.8f*a);col.a=.9f*(1f-Smooth((a-.5f)/.5f))*vis;
-                PushTongue(ShrineFugaFx.TongueFront,(p-fx.eye).magnitude,p-Vector3.up*(hgt*.3f),p+Vector3.up*(hgt*.7f),hgt*.28f,col,k%4);
-            }
-            FlushItems();
         }
 
-        // ---- R55: the spew - a fountain of fire gushing up and out, and the flood rolling over the ground --------
-        private void Fountain(float tau)
+        /// <summary>Heat pulses: thin rings that climb the column and fade.</summary>
+        private void HeatRings(float tau)
         {
-            if(tau>3.2f)return;
-            float eD=(epi-fx.eye).magnitude;
-            for(int k=0;k<36;k++)
+            float vis=1f-Morph(tau);
+            if(vis<=.005f||tau<.6f)return;
+            const float per=.9f;
+            const int n=49;
+            int jmax=(int)((tau-.6f)/per);
+            for(int j=Mathf.Max(0,jmax-3);j<=jmax;j++)
             {
-                float born=.02f+.8f*Mathf.Pow(H(k,300),1.6f);
-                float age=tau-born;
-                float life=1.4f+.9f*H(k,301);
-                if(age<0f||age>=life)continue;
-                float a=age/life;
-                float az=6.2832f*H(k,302),cone=(3f+13f*H(k,303))*Mathf.Deg2Rad;
-                float vup=(1.6f+1.2f*H(k,304))*U,vout=vup*Mathf.Tan(cone);
-                Vector3 dh=new Vector3(Mathf.Cos(az),0f,Mathf.Sin(az));
-                float g=1.4f*U;
-                Vector3 p=epi+Vector3.up*(.05f*U)+Vector3.up*(vup*age-.5f*g*age*age)+dh*(vout*age);
-                if(p.y<epi.y+.02f*U)continue;
-                Color col=HeatTint(.05f+.85f*a);col.a=.92f*(1f-Smooth((a-.35f)/.45f));
-                float d=(p-fx.eye).magnitude;
-                if(k%3==0)
+                float age=tau-(.6f+j*per);
+                if(age<0f||age>2.4f)continue;
+                float a=age/2.4f;
+                float y=.04f*U+.45f*U*age;
+                float alpha=.85f*Mathf.Pow(1f-a,1.3f)*Smooth(age/.15f)*vis;
+                for(int i=0;i<n;i++)
                 {
-                    float size=(.18f+.16f*H(k,305))*U*(.5f+.8f*a);
-                    Push(d<eD?ShrineFugaFx.PuffFront:ShrineFugaFx.PuffBack,p,size,6.2832f*H(k,306)+a*(H(k,307)-.5f)*2f,col,k%4);
+                    Vector3 radial;
+                    Vector3 p=Surface(y,6.2832f*i/(n-1),tau,1.10f,out radial);
+                    P[i]=p;
+                    Vector3 toE=fx.eye-p;
+                    Sd[i]=Vector3.Dot(radial,toE)/Mathf.Max(1e-4f,toE.magnitude);
+                    W[i]=.007f*U;
+                    Cc[i]=C(2.3f,1.6f,.65f,alpha);
+                    Vv[i]=.5f;
                 }
-                else
-                {
-                    Vector3 vel=(Vector3.up*(vup-g*age)+dh*vout).normalized;
-                    float L=(.45f+.30f*H(k,308))*U*(1.3f-.7f*a);
-                    PushTongue(ShrineFugaFx.TongueFront,d,p-vel*(L*.35f),p+vel*(L*.65f),L*.30f,col,k%4);
-                }
+                SplitStrip(n,ShrineFugaFx.FilB,ShrineFugaFx.FilF);
             }
-            // the rolling front of the flood, racing out over the ground
-            float r=SeaR*U*EaseOut((tau-.02f)/1.3f);
-            float fa=.9f*(1f-Smooth((tau-.9f)/.9f));
-            if(fa>.01f)
-            {
-                for(int k=0;k<56;k++)
-                {
-                    float th=6.2832f*(k+H(k,310))/56f;
-                    Vector3 p=epi+new Vector3(Mathf.Cos(th),0f,Mathf.Sin(th))*(r*(.92f+.12f*H(k,311)))+Vector3.up*((.03f+.03f*H(k,312))*U);
-                    Vector3 flat=p-fx.eye;flat.y=0f;
-                    float fd=flat.magnitude;
-                    if(fd<.45f*U)continue;
-                    float size=(.14f+.12f*H(k,313))*U*(1f+.5f*EaseOut(tau/1.3f))*Mathf.Min(1f,fd/(.9f*U));
-                    Color col=HeatTint(.25f+.6f*Smooth(tau/1.6f));col.a=fa;
-                    float d=(p-fx.eye).magnitude;
-                    Push(d<eD?ShrineFugaFx.PuffFront:ShrineFugaFx.PuffBack,p,size,6.2832f*H(k,314),col,k%4);
-                }
-            }
-            float gl=Win(tau,0f,.08f,.6f,2f);
-            if(gl>.01f)fx.Billboard(ShrineFugaFx.Sky,epi+Vector3.up*(.25f*U),2.2f*U*(.5f+.5f*EaseOut(tau/.4f)),0f,C(2.2f,1.6f,.8f,.75f*gl));
-            FlushItems();
-        }
-
-        /// <summary>The ground floods with fire from the impact outward: a burning field, densest round the base
-        /// (kept clear of where you stand).</summary>
-        private void SeaFx(float tau)
-        {
-            float R=SeaR*U;
-            float eD=(epi-fx.eye).magnitude;
-            for(int k=0;k<70;k++)
-            {
-                float r=R*Mathf.Pow(H(k,330),.8f)*.95f+.05f*R;
-                float th=6.2832f*H(k,331);
-                Vector3 pos=epi+new Vector3(Mathf.Cos(th),0f,Mathf.Sin(th))*r;
-                Vector3 flat=pos-fx.eye;flat.y=0f;
-                float fd=flat.magnitude;
-                if(fd<.45f*U)continue;
-                float near=Smooth((fd-.45f*U)/(.2f*U));
-                float x=1f-Mathf.Pow(1f-Mathf.Min(.999f,r/R),1f/3f);
-                float age=tau-(.02f+1.3f*x);
-                if(age<0f)continue;
-                float grow=EaseOut(age/.35f);
-                float die=1f-Smooth((tau-(Fold-3f+2f*H(k,332)))/1.2f);
-                if(die<=.01f)continue;
-                float u=r/R;
-                float big=Mathf.Pow(H(k,335),2.2f);
-                float d=(pos-fx.eye).magnitude;
-                float flick=.75f+.25f*Mathf.Sin(tau*(5f+4f*H(k,333))+6.2832f*H(k,334));
-                float hgt=(.05f+.22f*big)*U*(1f-.45f*u)*grow*die*flick*near;
-                if(hgt<.005f*U)continue;
-                float w=hgt*(.9f+.4f*H(k,336));
-                Vector3 tip=pos+Vector3.up*hgt+right*(.15f*hgt*Mathf.Sin(tau*3f+6.2832f*H(k,337)));
-                Color col=C(Mathf.Lerp(2f,1.5f,u),Mathf.Lerp(1.4f,.55f,u),Mathf.Lerp(.5f,.12f,u),.92f);
-                PushTongue(d<eD?ShrineFugaFx.TongueFront:ShrineFugaFx.TongueBack,d,pos-Vector3.up*(hgt*(.15f+.2f*H(k,338))),tip,w*.5f,col,k%4);
-            }
-            FlushItems();
         }
 
         // ---- the pillar -----------------------------------------------------------------------------------------
@@ -787,35 +831,16 @@ namespace ShrineNomad
             }
         }
 
-        // ---- fire mass at the base -------------------------------------------------------------------------------
-        private void BaseFire(float tau)
-        {
-            const float t0=.25f,per=.04f;
-            float t1=Fold;
-            int jmax=(int)((Mathf.Min(tau,t1)-t0)/per);
-            for(int j=Mathf.Max(0,jmax-40);j<=jmax;j++)
-            {
-                float born=t0+j*per;
-                float life=.85f+.55f*H(j,31);
-                float a=(tau-born)/life;
-                if(a<0f||a>=1f)continue;
-                float az=6.2832f*H(j,32),r=.12f*U*Mathf.Sqrt(H(j,33));
-                Vector3 o=new Vector3(Mathf.Cos(az),0f,Mathf.Sin(az));
-                Vector3 p=epi+o*r+Vector3.up*(.02f*U)+Vector3.up*((.20f+.18f*H(j,34))*U*a)+o*(.05f*U*a);
-                float size=(.07f+.07f*H(j,35))*U*(.6f+.6f*a);
-                Color col=HeatTint(.15f+.75f*a);col.a=.9f*(1f-Smooth((a-.45f)/.55f))*Morph(born);
-                if(col.a<=.01f)continue;
-                Push(ShrineFugaFx.PuffFront,p,size,6.2832f*H(j,36)+a*(H(j,37)-.5f)*2f,col,j%4);
-            }
-            FlushItems();
-        }
-
-        // ---- red streamers peeling off the pillar --------------------------------------------------------------------
+        // ---- red ribbons peeling off the column ------------------------------------------------------------------
+        // R56: soft 3D bands (the wisp texture) whose face turns along their length, so they read as ribbons of
+        // flame from any side instead of flat strips.
+        private readonly List<int> ribbonIdx=new List<int>(18*6);
         private void Streamers(float tau)
         {
             float on=1f-Smooth((tau-Fold-.9f)/.5f);
             if(tau<.6f||on<=.01f)return;
             float top=PillarTop(tau);
+            const int m=18;
             for(int k=0;k<10;k++)
             {
                 float per=2.8f+1.6f*H(k,41);
@@ -832,14 +857,14 @@ namespace ShrineNomad
                 float L=(1.2f+1f*H(hk,46))*U;
                 float curl=(H(hk,47)-.5f)*2f;
                 float Wd=.08f*U*(.75f+.5f*H(hk,48));
-                Vector3 root=EdgePoint(y0,tau,rdir,.85f);
+                Vector3 root=EdgePoint(y0,tau,rdir,.95f);
                 float s1=EaseOut(a/.35f),s0=Smooth((a-.55f)/.45f)*.95f;
                 float env=(1f-Smooth((a-.75f)/.25f))*on;
+                // in the fold the ribbons are drawn back into the column
                 float pull=Smooth((tau-Fold)/.9f);
                 s1*=1f-pull;
                 env*=Smooth((s1-s0)/.2f);
                 if(s1-s0<.03f||env<=.01f)continue;
-                const int m=18;
                 for(int i=0;i<m;i++)
                 {
                     float s=s0+(s1-s0)*i/(m-1);
@@ -847,11 +872,32 @@ namespace ShrineNomad
                     P[i]=root+rdir*(L*.7f*Mathf.Pow(s,.8f))+Vector3.up*(L*(.05f*s+.8f*Mathf.Pow(s,1.5f)))
                         +tdir*(L*(.35f*curl*s*s+.12f*Mathf.Sin(3.5f*s+k)*s)+flut);
                     W[i]=Wd*Mathf.Pow(1f-s,.65f)*(.7f+.3f*Mathf.Sin(s*11f-tau*5f+k));
-                    Color col=C(Mathf.Lerp(1.45f,1f,Smooth(s/.35f)),Mathf.Lerp(.36f,.07f,Smooth(s/.35f)),Mathf.Lerp(.07f,.03f,s),.95f*env*(1f-Smooth((s-.7f)/.3f)));
+                    float hs=Smooth(s/.4f);
+                    Color col=C(Mathf.Lerp(1.9f,1.2f,hs),Mathf.Lerp(.6f,.1f,hs),Mathf.Lerp(.12f,.04f,s),.9f*env*(1f-Smooth((s-.7f)/.3f)));
                     if(s>.6f){float d=Mathf.Lerp(1f,.55f,(s-.6f)/.4f);col.r*=d;col.g*=d;col.b*=d;}
                     Cc[i]=col;Vv[i]=s*2.2f-tau*.8f;
                 }
-                fx.Strip(ShrineFugaFx.Stream,P,W,Cc,Vv,m);
+                // the twisting band
+                float ph0=H(hk,49)*6.2832f;
+                for(int i=0;i<m;i++)
+                {
+                    Vector3 tan=(P[Mathf.Min(m-1,i+1)]-P[Mathf.Max(0,i-1)]).normalized;
+                    Vector3 sa=Vector3.Cross(tan,Vector3.up);
+                    sa=sa.sqrMagnitude>1e-6f?sa.normalized:right;
+                    Vector3 sb=Vector3.Cross(tan,sa);
+                    float ph=ph0+2.6f*(s0+(s1-s0)*i/(m-1))+tau*1.4f;
+                    Vector3 sd=(sa*Mathf.Cos(ph)+sb*Mathf.Sin(ph))*W[i];
+                    gP[2*i]=P[i]-sd;gP[2*i+1]=P[i]+sd;
+                    gUV[2*i]=new Vector2(0f,Vv[i]);gUV[2*i+1]=new Vector2(1f,Vv[i]);
+                    gC[2*i]=Cc[i];gC[2*i+1]=Cc[i];
+                }
+                ribbonIdx.Clear();
+                for(int i=0;i<m-1;i++)
+                {
+                    int a0=i*2;
+                    ribbonIdx.Add(a0);ribbonIdx.Add(a0+1);ribbonIdx.Add(a0+3);ribbonIdx.Add(a0);ribbonIdx.Add(a0+3);ribbonIdx.Add(a0+2);
+                }
+                fx.Tris(ShrineFugaFx.Stream,fx.AddVerts(ShrineFugaFx.Stream,gP,gUV,gC,2*m),ribbonIdx);
             }
         }
 

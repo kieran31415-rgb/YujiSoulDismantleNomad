@@ -90,19 +90,26 @@ selecting on the spell wheel never casts.
 **Domain shape and where the shrine lands : BOOK > Mods > Barrier Settings**
 - Closed / open, open radius, and Shrine Position (Auto, on top, in the mouth, behind you).
 
+**Domain Furnace Without Conditions (BOOK > Mods > Sandbox, ON by default) : both hands Furnace + both Triggers → hands together → release**
+- In any of your domains, select Furnace on both hands and hold both Triggers: the palms catch fire.
+- Bring the hands together (closer than 30cm): the arrow forms on its own.
+- Let go to launch it. Pulling one hand back like a bow first is optional (it aims along the draw; otherwise
+  where you look). Turn the setting off for the full version below.
+
 **Domain Furnace (Binding Vow ON only) : both hands Furnace + both Triggers → T-pose → hands together → draw → release**
 1. Inside an open domain of 100m or more, with burning debris out, select Furnace on both hands.
 2. Hold both Triggers (62%) with the palms facing you until the palms catch fire.
 3. Spread the arms out to the sides, palms over 1.05m apart near shoulder height, and hold it: the debris heats up.
-4. When it is fully heated, bring the hands back together (closer than 30cm): the arrow forms ("Fuga").
+4. When it is fully heated, bring the hands back together (closer than 30cm): the arrow forms.
 5. Push one hand forward and pull the other back at least 30cm, like a bow.
-6. Release the drawn hand's Trigger to fire. The arrow flies where you aim it (it lands on the first enemy or
+6. Release the drawn hand's Trigger to fire. Your arrow flies where you aim it (it lands on the first enemy or
    surface it meets, 20m to 80% of the domain away, else straight ahead) and everything ignites where it lands:
-   a white flash, fire spewing up and out like a fountain while the ground floods with fire, then a giant
-   flame - widest at the ground, narrowing gently, swaying back and forth - with red flame ribbons, golden light
-   lines and red rays across a red sky. It calms into a tall thin pillar, and about 9 seconds in it all folds
-   back into one point and is gone, leaving smoke. Everything in the domain dies as the ignition wave reaches
-   it. This ends the domain.
+   a white flash, a fireball erupting with a ring of fire racing over the ground, then one solid column of fire -
+   a white-hot core inside orange and red layers that roll upward, widest at the ground, narrowing gently and
+   swaying back and forth - with bright threads spiralling up it, heat rings climbing it, red ribbons peeling
+   off it, golden light lines and red rays across a red sky. It calms into a tall thin pillar, and about 9
+   seconds in it all folds back into one point and is gone, leaving smoke. Everything in the domain dies as
+   the ignition wave reaches it. This ends the domain.
 
 ---
 
@@ -157,7 +164,8 @@ selecting on the spell wheel never casts.
   A hostile is a living NPC actively targeting you **from within 30m**; anything further than 30m does not count,
   however many there are. A second hostile inside 30m blocks a new Furnace and cancels one in progress.
   In exchange, the Domain Furnace works inside the open domain.
-- **Binding Vow OFF**: the number of enemies does not matter. The Domain Furnace does not work.
+- **Binding Vow OFF**: the number of enemies does not matter. The Domain Furnace does not work (unless Sandbox >
+  Domain Furnace Without Conditions is on).
 - Requires The Fallen to be active (unless BOOK > The Fallen > Shrine Without The Fallen is on).
 
 **The full ritual (Simplistic Furnace OFF)**
@@ -253,7 +261,8 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
 - **Controls** — every move written out, in order: Dismantle (Weak Barrage, Preview, Grip, Karate, Charged Karate,
   World Cutting Slash, Barrage Sign, Palm Guard), Cleave (Cleave, Swipe, Strong Cleave, Spiderweb, Combined Shrine),
   Furnace, Domain Amped Furnace, Domain Expansion, The Fallen, Incarnation, Cursed Technique Burnout.
-- **Sandbox** — Finger Count (1–20), Simplistic Furnace, Without Conditions, then a damage mode for every attack
+- **Sandbox** — Finger Count (1–20), Simplistic Furnace, Without Conditions, Domain Furnace Without Conditions
+  (on by default), then a damage mode for every attack
   (Weak Dismantle, Strong Dismantle, Grip Cut, Karate, Hand Sign, Cleave): Regular / Skin Deep Only / One Shot,
   and WCS Without True Form (on by default; off = the World Cutting Slash needs Sukuna's True Form).
 - **Voice Lines** — Fuga, Domain Expansion.

@@ -10,6 +10,8 @@ namespace ShrineNomad
     ///    grip it with the other hand, pull back and let go.
     ///  Without Conditions (Yes/No, default Yes): no Cleave + Dismantle hits needed first, and any number of
     ///    enemies may be on you (the Binding Vow's one-attacker limit no longer applies).
+    ///  R56 Domain Furnace Without Conditions (default On): in any of your domains, Furnace held in both hands and
+    ///    brought together forms the arrow; letting go launches it.
     /// </summary>
     public static class ShrineFurnaceSettings
     {
@@ -25,6 +27,11 @@ namespace ShrineNomad
         [ModOption("Without Conditions","Yes (default): Furnace has no conditions - no Cleave and Dismantle need to land first, and it works with any number of enemies on you, Binding Vow or not. No: those conditions apply.")]
         [ModOptionOrder(3)]
         public static bool WithoutConditions=true;
+
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("Domain Furnace Without Conditions","On (default): inside your domain, hold Furnace in both hands and bring them together - the arrow forms on its own. Let go to launch it (pulling back first is optional). No Binding Vow, technique hits, debris heating, T-pose or full draw needed, and it works in any domain. Off: the Domain Furnace's full conditions apply.")]
+        [ModOptionOrder(4)]
+        public static bool DomainWithoutConditions=true;
 
         /// <summary>True when Furnace's conditions are lifted.</summary>
         internal static bool Unconditional { get { return WithoutConditions; } }

@@ -31,31 +31,31 @@ namespace ShrineNomad
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Weak Dismantle (Barrage)","Palm-forward trigger stream. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: every slash kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(4)] public static int WeakDismantle=Regular;
+        [ModOptionOrder(5)] public static int WeakDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Strong Dismantle (Flick)","Back-of-hand preview, then a flick. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(5)] public static int StrongDismantle=Regular;
+        [ModOptionOrder(6)] public static int StrongDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Grip Cut Dismantle","Preview held + grip squeeze. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(6)] public static int GripCut=Regular;
+        [ModOptionOrder(7)] public static int GripCut=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Karate Dismantle","Grip + chop. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(7)] public static int KarateDismantle=Regular;
+        [ModOptionOrder(8)] public static int KarateDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Hand Sign Dismantle","The charged Karate hand-sign slash (up to 50m wide, cut along your hand). Regular: 2000 damage. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices everything it crosses.",nameof(ModeValues))]
-        [ModOptionOrder(8)] public static int HandSignDismantle=Regular;
+        [ModOptionOrder(9)] public static int HandSignDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Cleave","Palm contact or swipe. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices.",nameof(ModeValues))]
-        [ModOptionOrder(9)] public static int Cleave=Regular;
+        [ModOptionOrder(10)] public static int Cleave=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("WCS Without True Form","On (default): the World Cutting Slash (hand sign held to 5s) works in any form. Off: it needs Sukuna's True Form (The Fallen on, 20 fingers, True Form on); outside it the charge stops at the 50m slash.")]
-        [ModOptionOrder(10)] public static bool WcsWithoutTrueForm=true;
+        [ModOptionOrder(11)] public static bool WcsWithoutTrueForm=true;
 
         /// <summary>The World Cutting Slash is available now (its own switch, and True Form unless the sandbox lifts it).</summary>
         internal static bool WorldSlashAllowed

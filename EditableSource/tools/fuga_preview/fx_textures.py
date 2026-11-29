@@ -230,6 +230,28 @@ def body():
     save("fuga_body.png", c, a)
 
 
-for fn in (glow, puffs, flame, ribbon, line, ray, flare, spark, smoke, ring, tongues, body):
+# 13 ---- volumetric flow (tiles both ways): soft rising streaks for the 3D shells of the column
+def flow():
+    n = 256
+    n1 = fbm(n, n, 6, 2, 601, 4, True, True)
+    n2 = fbm(n, n, 12, 4, 603, 3, True, True)
+    v = .62 * n1 + .38 * n2
+    a = .10 + .90 * smooth(.40, .70, v)
+    lum = .65 + .35 * smooth(.30, .80, v)
+    save("fuga_flow.png", np.repeat(lum[..., None], 3, 2), a)
+
+
+# 14 ---- wisp: a soft band of flame for the red ribbons (soft edges, fibres along it, tiles along V)
+def wisp():
+    w, h = 64, 256
+    u = (np.arange(w) + .5) / w
+    across = np.exp(-((u - .5) / .26) ** 2) * smooth(.5, .40, np.abs(u - .5))
+    fib = fbm(w, h, 8, 3, 701, 3, False, True)
+    a = across[None, :] * (.45 + .55 * smooth(.25, .75, fib))
+    lum = .78 + .22 * fib
+    save("fuga_wisp.png", np.repeat(lum[..., None], 3, 2), a / a.max())
+
+
+for fn in (glow, puffs, flame, ribbon, line, ray, flare, spark, smoke, ring, tongues, body, flow, wisp):
     fn()
 print("textures ->", OUT, sorted(os.listdir(OUT)))

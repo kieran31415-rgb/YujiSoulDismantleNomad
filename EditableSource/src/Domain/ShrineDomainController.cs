@@ -465,15 +465,21 @@ namespace ShrineNomad
             {
                 if(t>=ShrineDomainConfig.Duration){state=State.Ending;endStart=ShrineFocusTime.Now;endVortex=endInk=false;return;}
                 if(ShrineDomainConfig.Closed)closedSpace.Tick(t);
-                slashes.Draw(t,1f);model.Tick(t,0f,0f);DomainDamage(dt);return;
+                slashes.Draw(t,1f);model.Tick(t,0f,0f);DomainDamage(dt);
+                // R56: Sandbox > Domain Furnace Without Conditions - the Domain Furnace works in this domain too.
+                if(ShrineFurnaceSettings.DomainWithoutConditions)EasyFurnace(user,dt);
+                return;
             }
             if(state==State.Retained && Time.unscaledTime>=retentionDeadline){End();return;}
             if(t<ShrineDomainConfig.DebrisStartAt)debris.ResolveStep(64);
             else debris.ResolveStep(64);
 
             RagdollHand L=user.handLeft,R=user.handRight;
-            // Furnace Trade Off OFF: the Domain Furnace does not work at all.
-            bool furnaceReady=ShrineBindingVows.FurnaceTradeOff&&ShrineFurnaceMarks.Satisfied();
+            // R56: Sandbox > Domain Furnace Without Conditions (default on): no Binding Vow, hits, debris heating,
+            // T-pose or full draw - hold Furnace in both hands, bring them together, let go.
+            bool easy=ShrineFurnaceSettings.DomainWithoutConditions;
+            // Furnace Trade Off OFF: the Domain Furnace does not work at all (unless without conditions).
+            bool furnaceReady=easy||(ShrineBindingVows.FurnaceTradeOff&&ShrineFurnaceMarks.Satisfied());
             furnaceLeftHeld=furnaceReady&&FurnaceHeld(L,furnaceLeftHeld);
             furnaceRightHeld=furnaceReady&&FurnaceHeld(R,furnaceRightHeld);
             bool both=furnaceLeftHeld&&furnaceRightHeld;
@@ -521,48 +527,11 @@ namespace ShrineNomad
                 {
                     flames.PalmHeat(L,ShrineNomad.ShrineFocusTime.Now,palm,heat);flames.PalmHeat(R,ShrineNomad.ShrineFocusTime.Now,palm,heat);
                 }
-                // Pull the hands together once everything is ignited: the arrow forms.
-                if(ready&&both&&sep<ShrineDomainConfig.ArrowTogether)
-                {
-                    arrowHeld=true;arrowDrawnPulse=false;arrowSince=ShrineNomad.ShrineFocusTime.Now;Haptic(L,1f);Haptic(R,1f);
-                    // "Fuga" (Open) as the arrow is formed, like the clip (BOOK > Voice Lines > Fuga).
-                    if(ShrineVoiceSettings.Fuga)
-                    {
-                        Camera vc=Camera.main;
-                        ShrineSoundBank.PlayAttached("furnace-fuga.wav",ShrineFurnaceSpell.ModRoot,vc?vc.transform:null,1f);
-                    }
-                }
+                // Pull the hands together once everything is ignited (or at once, without conditions): the arrow forms.
+                if((ready||easy)&&both&&sep<ShrineDomainConfig.ArrowTogether)
+                {arrowHeld=true;arrowDrawnPulse=false;arrowSince=ShrineNomad.ShrineFocusTime.Now;Haptic(L,1f);Haptic(R,1f);}
             }
-            else
-            {
-                // Bow-style, like the base Furnace: one hand holds the arrow forward,
-                // the other is drawn back. Release after a full draw = ignition.
-                Camera cam=Camera.main;
-                Vector3 look=cam?cam.transform.forward:user.transform.forward;
-                Vector3 head=cam?cam.transform.position:user.transform.position;
-                bool leftFront=Vector3.Dot(pl-head,look)>=Vector3.Dot(pr-head,look);
-                Vector3 front=leftFront?pl:pr,nock=leftFront?pr:pl;
-                Vector3 drawn=front-nock;
-                Vector3 aim=drawn.magnitude>.12f?drawn.normalized:look;
-                bool full=sep>=ShrineDomainConfig.ArrowDrawn;
-                if(both){lastArrowTip=front+aim*.07f;lastArrowAim=aim;}
-                if(!both)
-                {
-                    if(full){Explode(user);return;}   // released after a full draw: the blast
-                    arrowHeld=false;                  // let go before drawing: arrow dissolves
-                }
-                else if(flames)   // no maximum draw: pull back as far as you like
-                {
-                    if(full&&!arrowDrawnPulse){arrowDrawnPulse=true;Haptic(L,.8f);Haptic(R,.8f);}
-                    // R54: the remade Fuga arrow (ShrineFugaArrow), blackened fingertips on the hand holding the head.
-                    RagdollHand fh=leftFront?L:R;
-                    Vector3 tA=front,tB=front,dd;
-                    bool tips=fh && ShrineDomainFlames.FingerTip(fh.fingerIndex,front,out tA,out dd) && ShrineDomainFlames.FingerTip(fh.fingerMiddle,front,out tB,out dd);
-                    ShrineFugaArrow.Draw(front,nock,aim,ShrineNomad.ShrineFocusTime.Now,ShrineNomad.ShrineFocusTime.Now-arrowSince,sep,tips,tA,tB);
-                    lastArrowTip=front+aim*.07f;lastArrowAim=aim;
-                    Haptic(L,.12f+(full?.2f:0f));Haptic(R,.12f+(full?.2f:0f));
-                }
-            }
+            else if(HoldArrow(user,L,R,pl,pr,sep,both,easy))return;
 
             // Hard time limit.
             if(t>=ShrineDomainConfig.Duration && state==State.Active)
@@ -590,6 +559,64 @@ namespace ShrineNomad
             DomainDamage(dt);
         }
 
+        /// <summary>The formed arrow, bow-style like the base Furnace: one hand holds it forward, the other is drawn
+        /// back (no maximum draw: pull back as far as you like). Released after a full draw - or at all, without
+        /// conditions - it is loosed; let go before drawing (with conditions) and it dissolves.
+        /// Returns true once loosed (the blast has begun).</summary>
+        private bool HoldArrow(Creature user,RagdollHand L,RagdollHand R,Vector3 pl,Vector3 pr,float sep,bool both,bool easy)
+        {
+            Camera cam=Camera.main;
+            Vector3 look=cam?cam.transform.forward:user.transform.forward;
+            Vector3 head=cam?cam.transform.position:user.transform.position;
+            bool leftFront=Vector3.Dot(pl-head,look)>=Vector3.Dot(pr-head,look);
+            Vector3 front=leftFront?pl:pr,nock=leftFront?pr:pl;
+            Vector3 drawn=front-nock;
+            Vector3 aim=drawn.magnitude>.12f?drawn.normalized:look;
+            bool full=sep>=ShrineDomainConfig.ArrowDrawn;
+            if(both){lastArrowTip=front+aim*.07f;lastArrowAim=aim;}
+            if(!both)
+            {
+                if(full||easy){Explode(user);return true;}   // loosed: the blast
+                arrowHeld=false;                              // let go before drawing: arrow dissolves
+                return false;
+            }
+            if(flames)
+            {
+                if(full&&!arrowDrawnPulse){arrowDrawnPulse=true;Haptic(L,.8f);Haptic(R,.8f);}
+                flames.FireArrow(front,nock,aim,ShrineNomad.ShrineFocusTime.Now,ShrineNomad.ShrineFocusTime.Now-arrowSince,sep,leftFront?L:R);
+                Haptic(L,.12f+(full?.2f:0f));Haptic(R,.12f+(full?.2f:0f));
+            }
+            return false;
+        }
+
+        /// <summary>R56: Sandbox &gt; Domain Furnace Without Conditions in a domain without debris (closed, or open under
+        /// 100m): hold Furnace in both hands (the palms catch fire) and bring them together - the arrow forms; let go -
+        /// it is loosed (pulling back first is optional).</summary>
+        private void EasyFurnace(Creature user,float dt)
+        {
+            RagdollHand L=user.handLeft,R=user.handRight;
+            furnaceLeftHeld=FurnaceHeld(L,furnaceLeftHeld);
+            furnaceRightHeld=FurnaceHeld(R,furnaceRightHeld);
+            bool both=furnaceLeftHeld&&furnaceRightHeld;
+            Vector3 pl=ShrineDomainShared.Palm(L),pr=ShrineDomainShared.Palm(R);
+            float sep=Vector3.Distance(pl,pr);
+            if(arrowHeld){HoldArrow(user,L,R,pl,pr,sep,both,true);return;}
+            if(both)palmTimer=Mathf.Min(ShrineDomainConfig.PalmHeatSeconds,palmTimer+dt);
+            else palmTimer=Mathf.Max(0f,palmTimer-dt*2.5f);
+            float palm=Mathf.Clamp01(palmTimer/ShrineDomainConfig.PalmHeatSeconds);
+            if(both)
+            {
+                KeepIndexOpen(L);KeepIndexOpen(R);
+                Haptic(L,.02f+.08f*palm);Haptic(R,.02f+.08f*palm);
+            }
+            if(flames&&palm>0f)
+            {
+                flames.PalmHeat(L,ShrineNomad.ShrineFocusTime.Now,palm,0f);flames.PalmHeat(R,ShrineNomad.ShrineFocusTime.Now,palm,0f);
+            }
+            if(both&&sep<ShrineDomainConfig.ArrowTogether)
+            {arrowHeld=true;arrowDrawnPulse=false;arrowSince=ShrineNomad.ShrineFocusTime.Now;Haptic(L,1f);Haptic(R,1f);}
+        }
+
         private void Explode(Creature user)
         {
             // Premature end of the domain: the blast is the finale.
@@ -607,6 +634,11 @@ namespace ShrineNomad
         private void BlastTick(float t)
         {
             fuga.Update();
+            // R56: while it flies it is your own arrow (the launched look of your Furnace arrow, at the domain's size).
+            Vector3 arrowHead,arrowDir;float travelled;
+            if(flames && fuga.InFlight(out arrowHead,out arrowDir,out travelled))
+                flames.FlyingArrow(arrowHead,arrowDir,travelled,ShrineNomad.ShrineFocusTime.Now);
+            if(ShrineDomainConfig.Closed)closedSpace.Tick(t);
             // Negative while the arrow is still flying: the domain holds until it lands.
             float b=fuga.SinceImpact;
             float hit=Mathf.Max(0f,b);

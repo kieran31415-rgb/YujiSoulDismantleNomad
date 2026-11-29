@@ -2,7 +2,7 @@ using ThunderRoad;
 namespace ShrineNomad {
  public static class ShrineDomainSettings {
   [ModOptionCategory("Barrier Settings",5)]
-  [ModOption("Closed Barrier","Off = open barrier. On = a separate 30 metre radius spherical chamber (no debris or Domain Furnace).")]
+  [ModOption("Closed Barrier","Off = open barrier. On = a separate 30 metre radius spherical chamber (no debris; the Domain Furnace only with Sandbox > Domain Furnace Without Conditions).")]
   [ModOptionOrder(1)]
   public static bool Closed=false;
   [ModOptionCategory("Barrier Settings",5)]
