@@ -241,8 +241,9 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
   CT Output, Amplified Spell Output, Amplified Strength (lift, punches, knockback, kicks), Amplified Movement
   (speed and jumps), Amplified Reaction (Hyperfocus slowing time).
 - **Barrier Settings** — closed/open, open radius, Shrine Position.
-- **Controls** — Preview Dismantle, Grip Dismantle, Cleave, Spiderweb, Furnace, Granite Bla-, Domain Amped Furnace,
-  Combined Shrine: each with a short explanation and a clip.
+- **Controls** — every move written out, in order: Dismantle (Weak Barrage, Preview, Grip, Karate, Charged Karate,
+  World Cutting Slash, Barrage Sign, Palm Guard), Cleave (Cleave, Swipe, Strong Cleave, Spiderweb, Combined Shrine),
+  Furnace, Domain Amped Furnace, Domain Expansion, The Fallen, Incarnation, Cursed Technique Burnout.
 - **Sandbox** — Finger Count (1–20), Simplistic Furnace, Without Conditions, then a damage mode for every attack
   (Weak Dismantle, Strong Dismantle, Grip Cut, Karate, Hand Sign, Cleave): Regular / Skin Deep Only / One Shot,
   and WCS Without True Form (on by default; off = the World Cutting Slash needs Sukuna's True Form).

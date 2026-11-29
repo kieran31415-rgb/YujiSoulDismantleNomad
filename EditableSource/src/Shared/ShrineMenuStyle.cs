@@ -220,7 +220,7 @@ namespace ShrineNomad
             found.AddRange(open.contentArea.GetComponentsInChildren(tmpType,true));
             var toggle=typeof(UIModsMenu.ModMenu).GetField("toggle")?.GetValue(open) as Component;
             if(toggle)found.AddRange(toggle.GetComponentsInChildren(tmpType,true));
-            try{PlaceClips(found);}catch(Exception e){if(!warned){warned=true;Debug.LogWarning("[SHRINE Menu] clips: "+e.Message);}}
+            try{PlaceExplanations(found);}catch(Exception e){if(!warned){warned=true;Debug.LogWarning("[SHRINE Menu] explanations: "+e.Message);}}
             bool added=false;
             foreach(Component c in found)
             {
@@ -239,11 +239,10 @@ namespace ShrineNomad
             }
         }
 
-        // ---- Controls page clips (R49) ------------------------------------------------------------------------
-        private static readonly Dictionary<string,Texture2D> clips=new Dictionary<string,Texture2D>();
+        // ---- Controls page explanations (R50) ------------------------------------------------------------------
         private static PropertyInfo pText;
-        /// <summary>Under each Controls entry (found by its name), the clip for it, as its own row in the list.</summary>
-        private static void PlaceClips(List<Component> found)
+        /// <summary>Under each Controls entry (found by its name), its explanation, as its own row in the list.</summary>
+        private static void PlaceExplanations(List<Component> found)
         {
             if(pText==null)pText=tmpType.GetProperty("text");
             Type layoutGroup=Type.GetType("UnityEngine.UI.LayoutGroup, UnityEngine.UI");
@@ -253,72 +252,40 @@ namespace ShrineNomad
             {
                 if(!c)continue;
                 string label=(pText.GetValue(c,null) as string)??"";
-                foreach(string[] clip in ShrineControlsSettings.Clips)
+                foreach(string[] entry in ShrineControlsSettings.Entries)
                 {
-                    if(label.Trim()!=clip[0])continue;
-                    // The list row holding this label: the ancestor whose parent lays the rows out.
+                    if(label.Trim()!=entry[0])continue;
                     Transform row=c.transform;
                     while(row.parent && !row.parent.GetComponent(layoutGroup))row=row.parent;
                     if(!row.parent)break;
-                    string key=clip[2],explanation=clip[1];
-                    string name="SHRINE_Clip_"+key;
+                    string name="SHRINE_Explain_"+entry[0];
                     if(row.parent.Find(name))break;
-                    Texture2D tex=Clip(key);
-                    if(!tex)break;
+                    float height=Mathf.Clamp(entry[1].Length*.42f,60f,200f);
                     var holder=new GameObject(name,typeof(RectTransform));holder.layer=row.gameObject.layer;
                     holder.transform.SetParent(row.parent,false);
                     holder.transform.SetSiblingIndex(row.GetSiblingIndex()+1);
                     Component le=holder.AddComponent(layoutElement);
-                    float textHeight=string.IsNullOrEmpty(explanation)?0f:120f;
-                    layoutElement.GetProperty("minHeight").SetValue(le,310f+textHeight,null);
-                    layoutElement.GetProperty("preferredHeight").SetValue(le,310f+textHeight,null);
-                    if(textHeight>0f)
+                    layoutElement.GetProperty("minHeight").SetValue(le,height,null);
+                    layoutElement.GetProperty("preferredHeight").SetValue(le,height,null);
+                    // A copy of the entry's own label (same font and style), wrapping the explanation.
+                    var words=UnityEngine.Object.Instantiate(c.gameObject,holder.transform,false);
+                    words.name="Explanation";
+                    foreach(Component extra in words.GetComponents<Component>())
+                        if(extra && extra.GetType().Name.Contains("Layout"))UnityEngine.Object.Destroy(extra);
+                    var wr=(RectTransform)words.transform;
+                    wr.anchorMin=Vector2.zero;wr.anchorMax=Vector2.one;wr.pivot=new Vector2(.5f,.5f);
+                    wr.offsetMin=new Vector2(16f,4f);wr.offsetMax=new Vector2(-16f,-4f);
+                    Component tmp=words.GetComponent(tmpType);
+                    if(tmp)
                     {
-                        // The explanation, above the clip: a copy of the entry's own label (same font and style).
-                        var words=UnityEngine.Object.Instantiate(c.gameObject,holder.transform,false);
-                        words.name="Explanation";
-                        foreach(Component extra in words.GetComponents<Component>())
-                            if(extra && extra.GetType().Name.Contains("Layout"))UnityEngine.Object.Destroy(extra);
-                        var wr=(RectTransform)words.transform;
-                        wr.anchorMin=new Vector2(0f,1f);wr.anchorMax=new Vector2(1f,1f);wr.pivot=new Vector2(.5f,1f);
-                        wr.sizeDelta=new Vector2(-24f,textHeight);wr.anchoredPosition=Vector2.zero;
-                        Component tmp=words.GetComponent(tmpType);
-                        if(tmp)
-                        {
-                            pText.SetValue(tmp,explanation,null);
-                            PropertyInfo wrap=tmpType.GetProperty("enableWordWrapping");if(wrap!=null)wrap.SetValue(tmp,true,null);
-                            PropertyInfo auto=tmpType.GetProperty("enableAutoSizing");if(auto!=null)auto.SetValue(tmp,true,null);
-                            PropertyInfo min=tmpType.GetProperty("fontSizeMin");if(min!=null)min.SetValue(tmp,8f,null);
-                        }
+                        pText.SetValue(tmp,entry[1],null);
+                        PropertyInfo wrap=tmpType.GetProperty("enableWordWrapping");if(wrap!=null)wrap.SetValue(tmp,true,null);
+                        PropertyInfo auto=tmpType.GetProperty("enableAutoSizing");if(auto!=null)auto.SetValue(tmp,true,null);
+                        PropertyInfo min=tmpType.GetProperty("fontSizeMin");if(min!=null)min.SetValue(tmp,8f,null);
                     }
-                    var pic=new GameObject("Clip",typeof(RectTransform));pic.layer=row.gameObject.layer;
-                    pic.transform.SetParent(holder.transform,false);
-                    var rt=(RectTransform)pic.transform;rt.anchorMin=rt.anchorMax=new Vector2(.5f,0f);rt.pivot=new Vector2(.5f,0f);
-                    rt.sizeDelta=new Vector2(171f,304f);rt.anchoredPosition=new Vector2(0f,3f);
-                    Component raw=pic.AddComponent(rawImageType);
-                    pRawTexture.SetValue(raw,tex,null);pRaycast.SetValue(raw,false,null);
-                    Debug.Log("[SHRINE Menu] clip placed under "+clip[0]);
                     break;
                 }
             }
-        }
-        private static Texture2D Clip(string key)
-        {
-            Texture2D t;
-            if(clips.TryGetValue(key,out t))return t;
-            t=null;
-            try
-            {
-                string path=Path.Combine(root,"Assets","UI","Controls",key+".png");
-                if(File.Exists(path))
-                {
-                    t=new Texture2D(2,2,TextureFormat.RGB24,false){name="SHRINE control "+key,wrapMode=TextureWrapMode.Clamp};
-                    if(!ImageConversion.LoadImage(t,File.ReadAllBytes(path),false)){UnityEngine.Object.Destroy(t);t=null;}
-                }
-            }
-            catch(Exception e){Debug.LogWarning("[SHRINE Menu] clip "+key+": "+e.Message);}
-            clips[key]=t;
-            return t;
         }
 
         private static bool loggedTree;
