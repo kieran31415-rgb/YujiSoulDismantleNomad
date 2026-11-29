@@ -46,7 +46,7 @@ namespace ShrineNomad
         [ModOptionOrder(7)] public static int KarateDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Hand Sign Dismantle","The 25m level slash from the Karate hand sign. Regular: 2000 damage. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices everything it crosses.",nameof(ModeValues))]
+        [ModOption("Hand Sign Dismantle","The charged Karate hand-sign slash (up to 50m wide, cut along your hand). Regular: 2000 damage. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: kills and slices everything it crosses.",nameof(ModeValues))]
         [ModOptionOrder(8)] public static int HandSignDismantle=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]

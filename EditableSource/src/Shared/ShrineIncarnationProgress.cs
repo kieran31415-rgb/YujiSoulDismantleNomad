@@ -45,7 +45,7 @@ namespace ShrineNomad
         internal static float HyperfocusAirAcceleration { get { return 1.5f; } } // relative to Incarnation
         internal static float HyperfocusThrowImpulse { get { return 2f; } } // relative to Incarnation
         internal static float HyperfocusPunchDamage { get { return 3f; } } // only native closed-fist extra HP damage
-        internal static float HyperfocusWorldTimeScale { get { return Mathf.Lerp(1f,Mathf.Lerp(.15f,.03f,T),Mathf.Clamp01(ShrineOutputSettings.CeReinforcement/100f)); } } // linear 1F->20F
+        internal static float HyperfocusWorldTimeScale { get { return Mathf.Lerp(1f,Mathf.Lerp(.15f,.03f,T),Mathf.Clamp01(ShrineOutputSettings.CeReinforcement/100f)*(ShrineOutputSettings.AmplifiedReaction?1f:0f)); } } // linear 1F->20F
         internal static float HyperfocusPunchExponent { get { return .65f; } }
         internal static float HyperfocusPunchFactor
         {

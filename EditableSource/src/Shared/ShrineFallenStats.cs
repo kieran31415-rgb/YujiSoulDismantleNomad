@@ -117,9 +117,31 @@ namespace ShrineNomad
                 "%maxHP/s after "+ShrineIncarnationProgress.RegenDelay+"s");
         }
 
+        /// <summary>Set after True Form changes the player's height: re-seating the creature clears the speed
+        /// registration on the (unchanged) locomotion, so it is registered again on the next tick.</summary>
+        internal static bool SpeedRefreshRequested;
+
         private void EnsureLiveComponents(Creature creature)
         {
             if (!creature || !applied) return;
+            if (SpeedRefreshRequested && liveLocomotion)
+            {
+                SpeedRefreshRequested=false;
+                try
+                {
+                    if (masterSpeedApplied && masterSpeedField!=null) masterSpeedField.SetValue(liveLocomotion,masterDesired);
+                    else if (nativeSpeedApplied) { RemoveNativeSpeed(liveLocomotion); nativeSpeedApplied=TryNativeSpeed(liveLocomotion,MoveScale); }
+                    else
+                    {
+                        liveLocomotion.forwardSpeed=liveForward*MoveScale;liveLocomotion.backwardSpeed=liveBackward*MoveScale;
+                        liveLocomotion.strafeSpeed=liveStrafe*MoveScale;liveLocomotion.runSpeedAdd=liveRun*MoveScale;
+                        liveLocomotion.crouchSpeed=liveCrouch*MoveScale;
+                    }
+                    liveLocomotion.horizontalAirSpeed=liveAir*MoveScale;
+                    Debug.Log("[SHRINE] Speed x"+MoveScale.ToString("F2")+" re-applied after a height change");
+                }
+                catch(Exception e){Debug.LogWarning("[SHRINE] Speed re-apply: "+e.Message);}
+            }
             // Quest player control may own a different locomotion component
             // from creature.locomotion. Target the actual player locomotion.
             Player player=Player.local;

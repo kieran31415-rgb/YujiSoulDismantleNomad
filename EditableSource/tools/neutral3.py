@@ -41,7 +41,7 @@ if REFW>0:
     wr=ss(-0.012,-0.042,y)                          # below the cheekbones
     wr*=ss(-0.135,-0.100,d)                         # in front of the ear
     wr*=ss(-0.185,-0.150,y)                         # above the throat
-    nose=ss(-0.074,-0.063,y)*(1-ss(0.030,0.042,np.abs(x)));wr*=1-nose   # not the nose (incl. its base and nostrils)
+    nose=ss(g('ny0',-0.074),g('ny1',-0.063),y)*(1-ss(g('nx0',0.030),g('nx1',0.042),np.abs(x)));wr*=1-nose   # not the nose (incl. its base and nostrils)
     wr*=(deg0>0)
     dd,j=rt.query(W,k=4);ww=1/(dd+1e-4);ww/=ww.sum(1,keepdims=True);tgt_=(dense[j]*ww[:,:,None]).sum(1)
     Dr=(tgt_-W)*(wr*REFW)[:,None]
@@ -120,7 +120,10 @@ def fold_mask(P):
         m=np.maximum(m,1-np.clip((e-0.55)/0.45,0,1))
     m=m*m*(3-2*m)
     m*=np.clip((P[:,2]+0.11)/0.03,0,1)                                   # front of the face only
-    nosez=(1-np.clip((np.abs(P[:,0])-0.030)/0.012,0,1))*np.clip((P[:,1]+0.074)/0.010,0,1);m*=1-nosez   # keep off the nose wings
+    if g('nosez',1):
+        nosez=(1-np.clip((np.abs(P[:,0])-0.030)/0.012,0,1))*np.clip((P[:,1]+0.074)/0.010,0,1);m*=1-nosez   # keep off the nose wings
+    else:
+        m[(np.abs(P[:,0])<0.026)&(P[:,1]>-0.062)]=0
     lips=np.sqrt(((P[:,0]-xc)/(half+0.004))**2+((P[:,1]-yc)/0.014)**2);m*=np.clip((lips-1)/0.5,0,1)
     return m
 mask=fold_mask(W)*SMOOTH
@@ -140,9 +143,16 @@ for it in range(int(g('lipiters',45))):
     nb=(Adj@W)/np.maximum(deg,1)[:,None];W=W+(nb-W)*lipm[:,None]
     tf2=tooth_front(W[idx]);lim=tf2+0.007;sel_=(tf2>-0.5)&~loopset[idx]&(W[idx,2]<lim)
     W[idx[sel_],2]=lim[sel_]                       # lips settle on the teeth, smoothly
+# final light clean-up of the lip surface only (no pushing, no volume change)
+LF=g('lipfinal',0.0)
+if LF>0:
+    band=np.clip(1-np.sqrt(((W[:,0]-xc)/(half+0.006))**2+((W[:,1]-yc)/0.016)**2),0,1)*(W[:,2]>-0.07)
+    band=np.minimum(1,band*3)*LF
+    for it in range(int(g('lfiters',8))):
+        nb=(Adj@W)/np.maximum(deg,1)[:,None];W=W+(nb-W)*band[:,None]
 # the nose is never part of the expression change: restore it exactly, fading over 1cm
-nz=(1-ss(0.032,0.044,np.abs(W0[:,0])))*ss(-0.0605,-0.0545,W0[:,1])*(W0[:,2]>-0.07)
-W=W*(1-nz[:,None])+W0*nz[:,None]
+nz=(1-ss(0.032,0.044,np.abs(W0[:,0])))*ss(-0.0605,-0.0545,W0[:,1])*ss(-0.014,-0.006,W0[:,2])
+W=W*(1-nz[:,None]*g('lock',1))+W0*nz[:,None]*g('lock',1)
 Dall=W-W0
 print('max move cm',np.round(np.abs(Dall).max(0)*100,2))
 pickle.dump(dict(xc=xc,half=half,yc=yc),open('x/foldparams.pkl','wb'))

@@ -33,14 +33,26 @@ selecting on the spell wheel never casts.
 
 **Karate Hand Sign : Grip held + hand still, then let go**
 - Start a Karate Dismantle (Grip held, Trigger released) and keep that hand still (it may drift about 7cm).
-  The hand forms the sign after 0.5s (pulse). Keep holding to grow it; the rumble climbs to full at 2.5s, where the
-  completion effect plays and it stays at full size.
-- Let go of the Grip to release it (chops are ignored while the sign is held): a level Dismantle flies where you look.
-  Width by hold time:
-  0.5s = 7.5m, 1s = 25m, 2.5s = 100m (and 50% thicker).
-- It cannot be tilted: the cut line is always horizontal. It widens as it flies, passes through walls (scarring
-  them) and cuts every enemy it crosses once, for 2000 damage.
+  The hand forms the sign after 0.5s (pulse). Keep holding to grow it; the rumble climbs to full at 2.5s.
+- Let go of the Grip to release it (chops are ignored while the sign is held): it flies where you look.
+  Width by hold time: 0.5s = 3.75m, 1s = 12.5m, 2.5s = 50m (and 50% thicker).
+- Aimed by your hand (BOOK > Shrine's Appearance > Aim Charged Karate Dismantle, on by default): a flat hand cuts
+  level, a hand turned on its side cuts vertically, anything in between cuts at that angle. Off: always level.
+- It widens as it flies, passes through walls (scarring them) and cuts every enemy it crosses once, for 2000 damage.
 - Moving the hand during the first half second gives an ordinary Karate chop instead.
+- The slice sound plays where it strikes something, never on a miss (the same for ordinary Karate chops).
+
+**World Cutting Slash : keep holding the hand sign past 2.5s, to 5s, then let go**
+- BOOK > Shrine's Appearance > World Cutting Slash (on by default).
+- From 2.5s a second charge begins: three chant beats (Scale of the Dragon, Recoil, Twin Meteors), the controller
+  shaking harder and harder, cracks splitting the air round your hand, and the space itself warping in a line
+  across your view at exactly the angle of your hand: the line the cut will take. It spreads from a short ripple to
+  your whole view by 5s, when a white hairline runs down its middle (ready).
+- Let go after 5s: nothing flies. A silent hairline splits your view from edge to edge, then 0.2s later it tears open
+  into a black void: everything on that plane in front of you (a 160 degree fan, 120m out) is cut at once - every wall
+  and floor it crosses gets one continuous cut, and every creature it crosses is killed and cut in two. Nothing
+  blocks it.
+- Let go between 2.5s and 5s: the ordinary 50m charged slash.
 
 **Held-up barrage sign : Dismantle selected + palm facing UP + press Trigger, then press the spell-wheel button**
 - With the palm up, a trigger press opens the hand into the sign instead of a barrage. Let go of the trigger: it stays.
@@ -90,6 +102,11 @@ selecting on the spell wheel never casts.
 **Cleave cut (contact) : Cleave selected + palm touching an enemy + Trigger**
 - Selecting Cleave makes the palm stick magnetically to a body it touches.
 - With the palm on them, pull the Trigger (12%) to cut once. 0.8s between cuts.
+
+**Strong Cleave : hold an enemy (grabbed, or Cleave's palm stuck to them) for 3s, then Cleave**
+- From 0.5s the controller starts to shake and the shaking grows until 3s (a pulse marks it ready).
+- The next Cleave on that enemy does 10,000 damage plus 40% of its maximum health, and sends a 50m slash on through
+  and past them, cut along the same line as your Cleave.
 
 **Cleave swipe : Cleave selected + Trigger held + swipe the hand across the enemy**
 - Hold the Trigger and sweep the palm across the body (at least 0.18 m/s, about 5.5cm of travel).
@@ -168,6 +185,9 @@ selecting on the spell wheel never casts.
 - A mouth opens on your belly: your own skin forms its lips, with the Sukuna model's teeth, tongue and mouth inside, and the
   face growth with its two eyes covers the right of your face; both are fitted to your body's own shape.
 - Arm and wrist markings become single, thicker bands; the forehead and stomach marks go.
+  The shoulder marking becomes one solid circle (the centre dot, 50% bigger; the outer ring goes).
+- The stomach mouth is closed to a thin line; it opens while you charge a Karate hand sign with the hand held out in
+  front, and the lower arms leave your arms' pose to form Sukuna's domain hand sign in front of the stomach.
 - Your head is replaced by Sukuna's own, from the uploaded model (BOOK > Incarnation > Sukuna's Head, on by default): his face with a neutral expression (mouth closed), the growth with its eyes, his brows, ear ring and hair, joined to your neck and matched to your skin tone. Off: your own head with the growth and his hair added.
 - You stand seven feet tall (BOOK > Incarnation > True Form Height, on by default); your own height comes back after.
 - Holding a weapon or object in an upper hand with a spell equipped: that side's LOWER hand casts it - trigger fires
@@ -212,11 +232,13 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
 - **The Fallen** — Stat Increase, Mark Visibility, Shrine Without The Fallen (Dismantle, Cleave and Furnace usable
   without The Fallen), Binding Vow: Furnace Trade Off.
 - **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form, True Form Height, Sukuna's Head.
-- **Shrine Appearance** — Yuji's Shrine, Combined Shrine.
+- **Shrine Appearance** — Yuji's Shrine, Combined Shrine, Aim Charged Karate Dismantle, World Cutting Slash.
 - **Visuals** — Visual Style (Simple / Impact / High VFX), Visible Dismantles, Dismantle Surface Cuts, Big Cleave
-  Effect, Slash Colour, Hand Shockwave.
+  Effect, Slash Colour, Hand Shockwave, Slash After-images (High VFX: every flying Dismantle leaves after-images).
+  Surface cuts stay dark whatever the Slash Colour (Pure White included).
 - **CE Reinforcement & Output** — CE Reinforcement (every body boost and Hyperfocus perception), Double Jumps,
-  CT Output, Amplified Spell Output.
+  CT Output, Amplified Spell Output, Amplified Strength (lift, punches, knockback, kicks), Amplified Movement
+  (speed and jumps), Amplified Reaction (Hyperfocus slowing time).
 - **Barrier Settings** — closed/open, open radius, Shrine Position.
 - **Sandbox** — Finger Count (1–20), Simplistic Furnace, Without Conditions, then a damage mode for every attack
   (Weak Dismantle, Strong Dismantle, Grip Cut, Karate, Hand Sign, Cleave): Regular / Skin Deep Only / One Shot.

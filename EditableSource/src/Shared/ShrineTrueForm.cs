@@ -43,7 +43,8 @@ namespace ShrineNomad
         }
         private sealed class BoneCopy { internal Transform original, copy; internal bool left; }
         private sealed class Hole { internal SkinnedMeshRenderer renderer; internal Mesh original, holed; }
-        private sealed class Piece { internal SkinnedMeshRenderer renderer, reference; internal int skinSlot=-1; }
+        private enum PieceKind { Other, Mouth, Closed }
+        private sealed class Piece { internal SkinnedMeshRenderer renderer, reference; internal int skinSlot=-1; internal PieceKind kind; }
 
         private struct Frame
         {
@@ -150,8 +151,10 @@ namespace ShrineNomad
         private readonly List<Piece> pieces=new List<Piece>();
         private readonly List<UnityEngine.Object> owned=new List<UnityEngine.Object>();
         private readonly HashSet<int> builtFrom=new HashSet<int>();
+        private readonly Dictionary<Transform,Transform> bodyCopiesLeft=new Dictionary<Transform,Transform>(),bodyCopiesRight=new Dictionary<Transform,Transform>();
         private readonly MaterialPropertyBlock block=new MaterialPropertyBlock();
         private bool holesApplied;
+        private bool signWarned;
 
         // ------------------------------------------------------------------ casting with the lower hands
         /// <summary>
@@ -248,12 +251,13 @@ namespace ShrineNomad
                 }
             }
             bool show=emerge>.35f;
-            SetHoles(show);
+            TickSign(show);   // R46: the stomach mouth (open only while the hand sign charges) and the lower-arm sign
             ShowHead(show);
             foreach(Piece p in pieces)
             {
                 if(!p.renderer)continue;
                 bool live=show && p.reference && p.reference.enabled && p.reference.gameObject.activeInHierarchy;
+                if(p.kind!=PieceKind.Other)live=p.renderer.enabled;   // set by TickSign
                 if(p.renderer.enabled!=live)p.renderer.enabled=live;
                 if(p.reference){p.renderer.shadowCastingMode=p.reference.shadowCastingMode;p.renderer.gameObject.layer=p.reference.gameObject.layer;}
                 // The skin ring carries the body's live skin values (ink, wounds) like the body itself.
@@ -301,6 +305,7 @@ namespace ShrineNomad
                 b.copy.SetPositionAndRotation(b.original.position+(b.left?left:right),b.original.rotation);
                 b.copy.localScale=b.original.lossyScale;
             }
+            try{PoseSign();}catch(Exception e){if(!signWarned){signWarned=true;Debug.LogWarning("[SHRINE TrueForm] hand sign pose: "+e.Message);}}
         }
 
         // ------------------------------------------------------------------ build
@@ -354,6 +359,7 @@ namespace ShrineNomad
             AddPiece(dir,"stomach_lips",torsoSkin,torsoFrame,belly,Color.white,.3f);
             AddPiece(dir,"stomach_teeth",torsoSkin,torsoFrame,belly,Color.white,.55f);
             AddPiece(dir,"stomach_tongue",torsoSkin,torsoFrame,belly,Color.white,.6f);
+            try{AddMouthSeam(torsoSkin,torsoFrame,belly);}catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] closed mouth line skipped: "+e.Message);}
             foreach(SkinnedMeshRenderer r in all)PrepareHole(r,torsoSkin,torso,torsoFrame,belly);
 
             // Face growth and extra eyes.
@@ -399,6 +405,7 @@ namespace ShrineNomad
                 Transform copy;
                 casting[side]=new LowerCast{hand=hand,copy=hand && copies.TryGetValue(hand,out copy)?copy:null};
             }
+            try{PrepareSign(player);}catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] hand sign setup: "+e.Message);}
             built=arms.Count>0 || pieces.Count>0;
             Debug.Log("[SHRINE TrueForm] built: lower-arm renderers="+arms.Count+" bones="+bones.Count+" pieces="+pieces.Count+
                 " belly holes="+holes.Count+" scale="+torsoFrame.k.ToString("F3")+" torso="+torsoSkin.name+" head="+(headSkin?headSkin.name:"none")+
@@ -599,7 +606,7 @@ namespace ShrineNomad
             Bounds b=reference.localBounds;b.Expand(.3f);smr.localBounds=b;
             smr.shadowCastingMode=reference.shadowCastingMode;smr.receiveShadows=true;smr.enabled=false;
             owned.Add(go);
-            pieces.Add(new Piece{renderer=smr,reference=reference,skinSlot=skinTris!=null?skinSlot:-1});
+            pieces.Add(new Piece{renderer=smr,reference=reference,skinSlot=skinTris!=null?skinSlot:-1,kind=name.StartsWith("stomach")?PieceKind.Mouth:PieceKind.Other});
         }
 
         // ------------------------------------------------------------------ Sukuna's hair
@@ -1027,17 +1034,30 @@ namespace ShrineNomad
             BoneWeight[] w=mesh.boneWeights;
             if(w==null || w.Length!=mesh.vertexCount)return;
             var pick=new bool[w.Length];int picked=0;
+            var band=new bool[rb.Length];   // body bones the shoulder blend band hangs from
             for(int i=0;i<w.Length;i++)
             {
                 BoneWeight b=w[i];
                 float s=(arm[b.boneIndex0]?b.weight0:0f)+(arm[b.boneIndex1]?b.weight1:0f)+(arm[b.boneIndex2]?b.weight2:0f)+(arm[b.boneIndex3]?b.weight3:0f);
-                if(s<.5f)continue;
+                if(s<.25f)continue;
                 pick[i]=true;picked++;
-                // The copy hangs from the duplicate arm alone: drop shoulder/chest influence and renormalise.
-                if(!arm[b.boneIndex0])b.weight0=0f; if(!arm[b.boneIndex1])b.weight1=0f;
-                if(!arm[b.boneIndex2])b.weight2=0f; if(!arm[b.boneIndex3])b.weight3=0f;
-                b.weight0/=s;b.weight1/=s;b.weight2/=s;b.weight3/=s;
-                w[i]=b;
+                if(s>=.5f)
+                {
+                    // The arm itself hangs from the duplicate arm alone: drop shoulder/chest influence and renormalise.
+                    if(!arm[b.boneIndex0])b.weight0=0f; if(!arm[b.boneIndex1])b.weight1=0f;
+                    if(!arm[b.boneIndex2])b.weight2=0f; if(!arm[b.boneIndex3])b.weight3=0f;
+                    b.weight0/=s;b.weight1/=s;b.weight2/=s;b.weight3/=s;
+                    w[i]=b;
+                }
+                else
+                {
+                    // R46: the shoulder blend band (25-50% arm) keeps its body weights, on an offset copy of those body
+                    // bones, so raising the lower arm stretches the skin to the body instead of opening a gap.
+                    if(b.weight0>0f && !arm[b.boneIndex0])band[b.boneIndex0]=true;
+                    if(b.weight1>0f && !arm[b.boneIndex1])band[b.boneIndex1]=true;
+                    if(b.weight2>0f && !arm[b.boneIndex2])band[b.boneIndex2]=true;
+                    if(b.weight3>0f && !arm[b.boneIndex3])band[b.boneIndex3]=true;
+                }
             }
             if(picked==0)return;
             var tris=new List<int>[mesh.subMeshCount];int kept=0;
@@ -1056,18 +1076,34 @@ namespace ShrineNomad
             owned.Add(copy);
 
             var mapped=(Transform[])rb.Clone();
+            Dictionary<Transform,Transform> bodyCopies=left?bodyCopiesLeft:bodyCopiesRight;
             for(int i=0;i<rb.Length;i++)
             {
-                if(!arm[i])continue;
-                Transform dup;
-                if(!copies.TryGetValue(rb[i],out dup))
+                if(arm[i])
                 {
-                    dup=new GameObject(rb[i].name+"_SHRINE_lower").transform;
-                    dup.SetParent(boneRoot.transform,false);
-                    copies[rb[i]]=dup;
-                    bones.Add(new BoneCopy{original=rb[i],copy=dup,left=left});
+                    Transform dup;
+                    if(!copies.TryGetValue(rb[i],out dup))
+                    {
+                        dup=new GameObject(rb[i].name+"_SHRINE_lower").transform;
+                        dup.SetParent(boneRoot.transform,false);
+                        copies[rb[i]]=dup;
+                        bones.Add(new BoneCopy{original=rb[i],copy=dup,left=left});
+                    }
+                    mapped[i]=dup;
                 }
-                mapped[i]=dup;
+                else if(band[i] && rb[i])
+                {
+                    // One copy of each body bone per side (each side has its own offset).
+                    Transform dup;
+                    if(!bodyCopies.TryGetValue(rb[i],out dup))
+                    {
+                        dup=new GameObject(rb[i].name+"_SHRINE_lower_"+(left?"L":"R")).transform;
+                        dup.SetParent(boneRoot.transform,false);
+                        bodyCopies[rb[i]]=dup;
+                        bones.Add(new BoneCopy{original=rb[i],copy=dup,left=left});
+                    }
+                    mapped[i]=dup;
+                }
             }
             var go=new GameObject("SHRINE_TrueForm_LowerArm_"+(left?"L_":"R_")+r.name);
             go.transform.SetParent(r.transform.parent,false);
@@ -1146,7 +1182,8 @@ namespace ShrineNomad
             }
             foreach(Hole h in holes)if(h.holed)holedToOriginal.Remove(h.holed);
             foreach(UnityEngine.Object o in owned)if(o)UnityEngine.Object.Destroy(o);
-            owned.Clear();arms.Clear();bones.Clear();holes.Clear();pieces.Clear();builtFrom.Clear();
+            owned.Clear();arms.Clear();bones.Clear();holes.Clear();pieces.Clear();builtFrom.Clear();bodyCopiesLeft.Clear();bodyCopiesRight.Clear();
+            signLeft=null;signRight=null;signBlend=0f;mouthBlend=0f;mouthOpenShown=false;
             boneRoot=null;torsoBone=null;built=false;holesApplied=false;
         }
     }

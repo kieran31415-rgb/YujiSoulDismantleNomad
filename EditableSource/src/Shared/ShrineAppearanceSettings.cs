@@ -24,6 +24,16 @@ namespace ShrineNomad
 
         public static bool KarateHandSign=true;
 
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("Aim Charged Karate Dismantle","On (default): the charged Karate Dismantle (hold the grip with the hand still) cuts along the line of your hand: a flat hand cuts level, a hand turned on its side cuts vertically. Off: it always cuts level.")]
+        [ModOptionOrder(3)]
+        public static bool AimHandSign=true;
+
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("World Cutting Slash","On (default): keep charging the Karate Dismantle past its 2.5s maximum and a second charge begins (the three-part chant, violent shaking); after 5s letting go releases the World Cutting Slash, which cuts the space itself along your hand's line and kills anything it crosses. Off: the charge stops at 2.5s.")]
+        [ModOptionOrder(4)]
+        public static bool WorldCuttingSlash=true;
+
         /// <summary>Spiderweb is drawn in scissors (its own option, or Yuji Visuals).</summary>
         internal static bool ScissorWeb { get { return ScissorSpiderweb || YujiVisuals; } }
     }

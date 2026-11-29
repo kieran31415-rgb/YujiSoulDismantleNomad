@@ -273,7 +273,7 @@ namespace ShrineNomad
                 builtTrueForm ? "front_no_stomach_trueform.png" : "front_sukuna_v0840.png",
                 "back_sukuna_reference_decals_v0824.png",
                 builtTrueForm ? "arms_single_thick_trueform.png" : "arms_original_double_bands_v0824.png",
-                "side_deltoid_circle_v0838.png",
+                builtTrueForm ? "side_deltoid_dot_trueform.png" : "side_deltoid_circle_v0838.png",   // R46 true form: the centre dot 1.5x, no outer ring
                 "top_collar_connection_v0824.png",
                 builtTrueForm ? "face_no_forehead_trueform.png" : "SHRINE_Sukuna_Face_UV_1024_v0832.png",
                 "single_ring_ink_v0834.png",

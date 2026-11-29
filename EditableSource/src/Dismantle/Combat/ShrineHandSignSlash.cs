@@ -19,35 +19,37 @@ namespace ShrineNomad
     internal sealed class ShrineHandSignSlash : MonoBehaviour
     {
         internal const float BaseDamage=2000f;
-        internal const float StartWidth=25f;   // the width of a 1s sign (reference for growth and art)
-        private const float GrowthPerMetre=.4f;   // at 25m; scales with the sign's own width
+        internal const float StartWidth=12.5f;   // the width of a 1s sign (reference for growth and art; R46 halved)
+        private const float GrowthPerMetre=.2f;   // at 12.5m; scales with the sign's own width (R46 halved)
         private const float BaseSpeed=40f,Range=120f;
         private const float PlaneHalfThickness=.18f;
         private const int MaxScars=120;
         private Vector3 origin,forward,cutAxis,normal,position;
         private float travelled,damage,startWidth=StartWidth,thickness=1f,speed=BaseSpeed;
         private int scars;
+        private bool cleave;   // R46: the Strong Cleave's slash (lives while Cleave is on)
         private readonly HashSet<int> struck=new HashSet<int>();
         private ShrineHandSignVisual visual;
 
         private float Width(float distance)
         {return startWidth+GrowthPerMetre*(startWidth/StartWidth)*Mathf.Max(0f,distance);}
 
-        /// <summary>Launch width for how long the sign was held: 0.5s 7.5m, 1s 25m, 2.5s 100m.</summary>
+        /// <summary>Launch width for how long the sign was held (R46: halved): 0.5s 3.75m, 1s 12.5m, 2.5s 50m.</summary>
         internal static float WidthForHold(float seconds)
         {
-            if(seconds<=1f)return Mathf.Lerp(7.5f,25f,Mathf.InverseLerp(.5f,1f,seconds));
-            return Mathf.Lerp(25f,100f,Mathf.InverseLerp(1f,2.5f,seconds));
+            if(seconds<=1f)return Mathf.Lerp(3.75f,12.5f,Mathf.InverseLerp(.5f,1f,seconds));
+            return Mathf.Lerp(12.5f,50f,Mathf.InverseLerp(1f,2.5f,seconds));
         }
         /// <summary>Blade thickness factor: x1 up to 1s, rising to x1.5 at 2.5s.</summary>
         internal static float ThicknessForHold(float seconds){return Mathf.Lerp(1f,1.5f,Mathf.InverseLerp(1f,2.5f,seconds));}
 
-        internal static void Launch(Vector3 from,Vector3 direction,RagdollHand hand,float width=StartWidth,float thickness=1f)
+        internal static void Launch(Vector3 from,Vector3 direction,RagdollHand hand,float width=StartWidth,float thickness=1f,Vector3 aim=default(Vector3),bool fromCleave=false)
         {
-            if(!ShrineRuntime.DismantleOn || direction.sqrMagnitude<.25f)return;
+            if(!(fromCleave?ShrineRuntime.CleaveOn:ShrineRuntime.DismantleOn) || direction.sqrMagnitude<.25f)return;
             direction.Normalize();
-            // Level: the cut line is horizontal and square to the travel direction.
-            Vector3 axis=Vector3.Cross(Vector3.up,direction);
+            // R46: aimed along the hand's line when given; otherwise level and square to the travel direction.
+            Vector3 axis=Vector3.ProjectOnPlane(aim,direction);
+            if(axis.sqrMagnitude<.04f)axis=Vector3.Cross(Vector3.up,direction);
             if(axis.sqrMagnitude<.01f)
             {
                 // Looking straight up or down: fall back to the head's right.
@@ -59,7 +61,7 @@ namespace ShrineNomad
             GameObject go=new GameObject("SHRINE Hand Sign Dismantle");
             go.transform.position=from;
             ShrineHandSignSlash slash=go.AddComponent<ShrineHandSignSlash>();
-            slash.origin=from;slash.position=from;
+            slash.origin=from;slash.position=from;slash.cleave=fromCleave;
             slash.forward=direction;slash.cutAxis=axis;
             slash.normal=Vector3.Cross(direction,axis).normalized;
             slash.damage=BaseDamage*ShrineIncarnationProgress.CtOutput;
@@ -68,7 +70,6 @@ namespace ShrineNomad
             slash.speed=BaseSpeed*ShrineDismantleVisibility.SpeedScale;
             slash.visual=go.AddComponent<ShrineHandSignVisual>();
             slash.visual.Configure(axis,direction);
-            ShrineDismantleProjectile.LaunchSound(from,1f);
             ShrineVfx.SignLaunch(from,direction,axis,hand);
             Debug.Log("[SHRINE] Hand sign Dismantle launched: "+slash.startWidth.ToString("F1")+"m wide, "+slash.damage.ToString("F0")+
                 " damage, mode "+ShrineAttackSettings.Mode(ShrineAttack.HandSignDismantle));
@@ -76,7 +77,7 @@ namespace ShrineNomad
 
         private void Update()
         {
-            if(!ShrineRuntime.DismantleOn){Destroy(gameObject);return;}
+            if(!(cleave?ShrineRuntime.CleaveOn:ShrineRuntime.DismantleOn)){Destroy(gameObject);return;}
             float dt=Mathf.Clamp(ShrineFocusTime.Delta,0f,.05f);
             if(dt<=0f)return;
             float step=speed*dt;
@@ -134,6 +135,9 @@ namespace ShrineNomad
                 Strike(c,bestPart,bestCollider,bestPoint);
             }
         }
+        private bool sounded;
+        /// <summary>R46: the slice sound plays once, where the slash first strikes something (never on a miss).</summary>
+        private void Sounded(Vector3 at){if(sounded)return;sounded=true;ShrineDismantleProjectile.LaunchSound(at,1f);ShrineVfx.StrikeSound(at);}
         private static float Reach(Vector3 axis,Vector3 extents)
         {return Mathf.Abs(axis.x)*extents.x+Mathf.Abs(axis.y)*extents.y+Mathf.Abs(axis.z)*extents.z;}
 
@@ -151,6 +155,7 @@ namespace ShrineNomad
             info.visualLengthMultiplier=4.5f;
             info.visualThicknessMultiplier=1.75f;
             ShrineFurnaceMarks.MarkDismantle(creature);
+            Sounded(point);
             ShrineTechniqueDamage.Hit(info,damage,false,true,true,ShrineAttack.HandSignDismantle);
             CleaveV1Cosmetics.PlayCut(point);
             Debug.Log("[SHRINE] Hand sign Dismantle crossed "+creature.name+" at "+part.name+
@@ -171,6 +176,7 @@ namespace ShrineNomad
                 if(!Physics.Raycast(start,forward,out h,step+.05f,~0,QueryTriggerInteraction.Ignore))continue;
                 if(!ShrineTerrainScars.Scarrable(h.collider))continue;
                 ShrineTerrainScars.Line(h.point,h.normal,cutAxis,spacing*1.05f,.07f);
+                Sounded(h.point);
                 if(k%3==0)ShrineVfx.SurfaceCut(h.point,h.normal,cutAxis,spacing);
                 scars++;
             }

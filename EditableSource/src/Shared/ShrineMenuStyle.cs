@@ -110,6 +110,7 @@ namespace ShrineNomad
                 Type mask=Type.GetType("UnityEngine.UI.RectMask2D, UnityEngine.UI");
                 if(mask!=null)go.AddComponent(mask);else Debug.LogWarning("[SHRINE Menu] RectMask2D not found: the circle is not clipped");
             }
+            IgnoreLayout(clip.gameObject);IgnoreLayout(bgRect.gameObject);
             var clipRect=(RectTransform)clip;
             clipRect.anchorMin=Vector2.zero;clipRect.anchorMax=Vector2.one;clipRect.offsetMin=Vector2.zero;clipRect.offsetMax=Vector2.zero;
             clip.gameObject.SetActive(true);
@@ -118,6 +119,21 @@ namespace ShrineNomad
             bgRaw=bgRect.GetComponent(rawImageType);circleRaw=circleRect.GetComponent(rawImageType);
             LoadFont(area);
             return true;
+        }
+
+        /// <summary>R46: the page is a layout list; without this the clip frame was laid out as a zero-height row,
+        /// so the circle inside it was clipped away entirely (only the labels changed).</summary>
+        private static void IgnoreLayout(GameObject go)
+        {
+            try
+            {
+                Type le=Type.GetType("UnityEngine.UI.LayoutElement, UnityEngine.UI");
+                if(le==null)return;
+                Component c=go.GetComponent(le);
+                if(!c)c=go.AddComponent(le);
+                le.GetProperty("ignoreLayout").SetValue(c,true,null);
+            }
+            catch(Exception e){Debug.LogWarning("[SHRINE Menu] layout: "+e.Message);}
         }
 
         private static RectTransform Layer(Transform area,string name,Texture tex,bool behind)
@@ -153,7 +169,12 @@ namespace ShrineNomad
             if(Time.unscaledTime>=nextScan){nextScan=Time.unscaledTime+.5f;Scan();}
 
             // Behind everything: the domain (black circle, clipped to this page), then the shrine art, then the words.
-            if(clipFrame){clipFrame.SetAsFirstSibling();if(!clipFrame.gameObject.activeSelf)clipFrame.gameObject.SetActive(true);}
+            if(clipFrame)
+            {
+                clipFrame.SetAsFirstSibling();if(!clipFrame.gameObject.activeSelf)clipFrame.gameObject.SetActive(true);
+                clipFrame.anchorMin=Vector2.zero;clipFrame.anchorMax=Vector2.one;clipFrame.offsetMin=Vector2.zero;clipFrame.offsetMax=Vector2.zero;
+                clipFrame.pivot=new Vector2(.5f,.5f);clipFrame.localScale=Vector3.one;
+            }
             if(bgRect)bgRect.SetSiblingIndex(clipFrame?1:0);
 
             // 1. The domain expands from the middle to the page's corners (never past the page: RectMask2D).

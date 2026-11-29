@@ -30,8 +30,22 @@ namespace ShrineNomad
         [ModOption("CE Reinforcement","Every body boost The Fallen gives: movement, strength, punch, knockback, kick, jump and double jumps, and Hyperfocus perception, all scale with it. 100% (default) = full finger value, 0% = no boost at all (your normal body).")]
         [ModOptionIntValues(0,100,5)] [ModOptionSlider] [ModOptionOrder(1)]
         public static int CeReinforcement=100;
-        // Fixed at 100% since R38 (only CE Reinforcement is a BOOK option); kept so each boost has its own share.
-        public static int Movement=100, Strength=100, Punch=100, Knockback=100, Kick=100, Jump=100;
+        // R46: three on/off switches replace the fixed 100% shares.
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("Amplified Strength","On (default): The Fallen boosts your lifting force, punches, punch knockback and kicks. Off: your normal strength.")]
+        [ModOptionOrder(5)] public static bool AmplifiedStrength=true;
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("Amplified Movement","On (default): The Fallen boosts your running speed, ground jump and mid-air jumps. Off: your normal movement.")]
+        [ModOptionOrder(6)] public static bool AmplifiedMovement=true;
+        [ModOptionCategory(Category,CategoryOrder)]
+        [ModOption("Amplified Reaction","On (default): Hyperfocus slows the world around you by your finger count. Off: Hyperfocus does not slow time.")]
+        [ModOptionOrder(7)] public static bool AmplifiedReaction=true;
+        internal static int Movement{get{return AmplifiedMovement?100:0;}}
+        internal static int Jump{get{return AmplifiedMovement?100:0;}}
+        internal static int Strength{get{return AmplifiedStrength?100:0;}}
+        internal static int Punch{get{return AmplifiedStrength?100:0;}}
+        internal static int Knockback{get{return AmplifiedStrength?100:0;}}
+        internal static int Kick{get{return AmplifiedStrength?100:0;}}
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Double Jumps","On (default): with The Fallen on you can jump again in mid-air. Off: no mid-air jumps (your ground jump keeps its boost).")]
         [ModOptionOrder(2)] public static bool DoubleJumps=true;
@@ -67,6 +81,7 @@ namespace ShrineNomad
                     h=h*131+Mathf.Clamp(Knockback,0,100);
                     h=h*131+Mathf.Clamp(Kick,0,100);
                     h=h*131+Mathf.Clamp(Jump,0,100);
+                    h=h*131+(AmplifiedReaction?1:0);
                     return h;
                 }
             }

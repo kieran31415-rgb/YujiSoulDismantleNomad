@@ -32,6 +32,12 @@ namespace ShrineNomad
         [ModOptionOrder(6)]
         public static bool HandShockwave = true;
 
+        [ModOptionCategory(Category, CategoryOrder)]
+        [ModOption("Slash After-images",
+            "On (default): with High VFX, every flying Dismantle (barrage, karate, claw volley, the charged hand sign) leaves dark after-images of itself behind as it flies. Off: no after-images.")]
+        [ModOptionOrder(7)]
+        public static bool AfterImages = true;
+
         // Fixed at 150% since R38 (no longer a BOOK option).
         public static int DismantleSpeed = 150;
         /// <summary>Multiplier for every flying Dismantle's speed.</summary>

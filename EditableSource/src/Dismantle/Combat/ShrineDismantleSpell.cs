@@ -35,6 +35,10 @@ namespace ShrineNomad
         // R33: the sign forms after 0.5s of stillness and keeps charging while held, up to 2.5s
         // (0.5s = 7.5m wide, 1s = 25m, 2.5s = 100m and 50% thicker; it releases itself at 2.5s).
         private const float SignFormSeconds = .5f, SignMaxSeconds = 2.5f;
+        // R46: past 2.5s a second charge (the chant) runs to 5s; letting go after that is the World Cutting Slash.
+        private const float WorldSlashSeconds = 5f;
+        private int chantBeat;
+        private bool worldReady;
         private const float SignStillTolerance = .07f;   // metres the hand may drift (body-relative) while forming
         private float nextSignBuzz;
         private bool signFull;   // reached 2.5s: the completion effect has played
@@ -149,6 +153,8 @@ namespace ShrineNomad
 
         private void ResetCasting()
         {
+            if(mode==CastMode.Karate){ShrineHandSignState.Stop();ShrineWorldWarp.End();}
+            worldReady=false;chantBeat=0;
             mode=CastMode.Idle;
             target=null;
             barrageColliders=null;
@@ -638,7 +644,29 @@ namespace ShrineNomad
             float held=now-karateBegan;
             if(signFormed)
             {
-                // Still charging: the rumble climbs to 100% at 2.5s, where it releases itself.
+                ShrineHandSignState.Charging(hand,held,AimingForward(hand));
+                if(held>=SignMaxSeconds && ShrineAppearanceSettings.WorldCuttingSlash)
+                {
+                    // The second charge: three chant beats (Scale of the Dragon, Recoil, Twin Meteors), the hand
+                    // shaking harder and harder; at 5s the space round the hand starts to split.
+                    float over=Mathf.InverseLerp(SignMaxSeconds,WorldSlashSeconds,held);
+                    int beat=Mathf.Min(3,Mathf.FloorToInt(over*3f+.0001f));
+                    if(beat>chantBeat){chantBeat=beat;ShrineVfx.WorldChant(sign,hand,beat);}
+                    if(now>=nextSignBuzz)
+                    {
+                        nextSignBuzz=now+Mathf.Lerp(.06f,.025f,over);
+                        ShrineVfx.Haptic(hand,1f);
+                    }
+                    ShrineVfx.WorldCharge(sign,hand,over,worldReady);
+                    ShrineWorldWarp.Hold(hand,over,worldReady);   // the space warping along the line the cut will take
+                    if(held>=WorldSlashSeconds && !worldReady)
+                    {
+                        worldReady=true;ShrineVfx.WorldReady(sign,hand);
+                        Debug.Log("[SHRINE] World Cutting Slash ready: let go of the grip to release");
+                    }
+                    return;
+                }
+                // Still charging: the rumble climbs to 100% at 2.5s.
                 if(now>=nextSignBuzz)
                 {
                     nextSignBuzz=now+.08f;
@@ -655,11 +683,34 @@ namespace ShrineNomad
             if(!signAnchorSet){signAnchor=local;signAnchorSet=true;}
             if((local-signAnchor).magnitude>SignStillTolerance){signFailed=true;return;}
             float progress=held/SignFormSeconds;
+            ShrineHandSignState.Charging(hand,held,AimingForward(hand));
             if(progress<1f){ShrineVfx.SignCharge(sign,hand.PalmDir,progress,hand);return;}
-            signFormed=true;
+            signFormed=true;chantBeat=0;worldReady=false;
             nextSignBuzz=0f;
             ShrineVfx.Haptic(hand,.5f);
             Debug.Log("[SHRINE] Karate hand sign formed: keep holding to grow it (max 2.5s), let go of the grip to release");
+        }
+
+        /// <summary>The hand held out in front, pointing roughly where you look (clearly aiming).</summary>
+        private static bool AimingForward(RagdollHand hand)
+        {
+            Camera eye=Camera.main;
+            if(!eye || !hand)return false;
+            Vector3 toHand=hand.playerHand.transform.position-eye.transform.position;
+            return Vector3.Dot(toHand,eye.transform.forward)>.25f && Vector3.Dot(hand.PointDir.normalized,eye.transform.forward)>.45f;
+        }
+
+        /// <summary>The cut line for a charged sign: along the flat of the hand (level for a flat hand, vertical
+        /// for a hand on its side), square to the travel direction. Level when aiming is off.</summary>
+        private static Vector3 SignAxis(RagdollHand hand,Vector3 travel)
+        {
+            if(ShrineAppearanceSettings.AimHandSign && hand)
+            {
+                Vector3 a=Vector3.Cross(hand.PalmDir,travel);
+                a=Vector3.ProjectOnPlane(a,travel);
+                if(a.sqrMagnitude>.04f)return a.normalized;
+            }
+            return Vector3.zero;   // level (worked out by the slash)
         }
 
         /// <summary>Between the thumb and index tips (the pinch), else the palm.</summary>
@@ -679,16 +730,28 @@ namespace ShrineNomad
         /// <summary>Releases the hand sign: a level 25m Dismantle along the gaze (never tilted by the hand).</summary>
         private void FireHandSign(RagdollHand hand,float now)
         {
-            float held=Mathf.Clamp(now-karateBegan,SignFormSeconds,SignMaxSeconds);
-            signFormed=false;signFailed=true;
+            float rawHeld=now-karateBegan;
+            float held=Mathf.Clamp(rawHeld,SignFormSeconds,SignMaxSeconds);
+            bool world=worldReady && ShrineAppearanceSettings.WorldCuttingSlash && rawHeld>=WorldSlashSeconds;
+            signFormed=false;signFailed=true;worldReady=false;chantBeat=0;
+            ShrineHandSignState.Stop();ShrineWorldWarp.End();
             Creature user=Player.local==null?null:Player.local.creature;
             Camera eye=Camera.main;
             Vector3 travel=eye?eye.transform.forward:(user?user.transform.forward:hand.PointDir);
             if(travel.sqrMagnitude<.2f)return;
             travel.Normalize();
             Vector3 origin=eye?eye.transform.position:hand.playerHand.transform.position;
+            Vector3 aim=SignAxis(hand,travel);
+            if(world)
+            {
+                nextKarateAt=now+1.5f;
+                mode=CastMode.Spent;
+                if(pose)pose.Release();
+                ShrineWorldSlash.Launch(origin,travel,aim,hand);
+                return;
+            }
             ShrineHandSignSlash.Launch(origin+travel*1.1f,travel,hand,
-                ShrineHandSignSlash.WidthForHold(held),ShrineHandSignSlash.ThicknessForHold(held));
+                ShrineHandSignSlash.WidthForHold(held),ShrineHandSignSlash.ThicknessForHold(held),aim);
             nextKarateAt=now+.9f;
             mode=CastMode.Spent;
             if(pose)pose.Release();

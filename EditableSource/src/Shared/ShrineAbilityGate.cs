@@ -55,6 +55,7 @@ namespace ShrineNomad
                         if(Player.characterData!=null)Player.characterData.calibration.height=calibrationBefore;
                     }
                     Debug.Log("[SHRINE TrueForm] height restored to "+heightBefore.ToString("F2")+"m");
+                    ShrineFallenStats.SpeedRefreshRequested=true;
                     heightOwner=null;
                 }
                 else if(!heightOwner && !tall)return;
@@ -64,6 +65,7 @@ namespace ShrineNomad
                     calibrationBefore=Player.characterData!=null?Player.characterData.calibration.height:heightBefore;
                     PlayerHeight(who,SevenFeet);
                     heightOwner=who;
+                    ShrineFallenStats.SpeedRefreshRequested=true;
                     Debug.Log("[SHRINE TrueForm] height "+heightBefore.ToString("F2")+"m -> "+who.GetHeight().ToString("F2")+"m (offset "+Player.heightOffset.ToString("F2")+")");
                 }
             }

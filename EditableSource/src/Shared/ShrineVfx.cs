@@ -166,6 +166,8 @@ namespace ShrineNomad
 
         // ---- casts ---------------------------------------------------------------------------------
         /// <summary>A Dismantle slash leaving the hand (weak barrage shot or karate chop).</summary>
+        /// <summary>R46: the heavy slash sound, played where a karate or hand-sign slash strikes (not at launch).</summary>
+        internal static void StrikeSound(Vector3 at){if(Tier>=Impact)Sound("slash-heavy-low.wav",at,.8f);}
         internal static void Launch(Vector3 at,Vector3 forward,bool heavy,RagdollHand hand)
         {
             Caster(hand);
@@ -173,7 +175,6 @@ namespace ShrineNomad
             if(tier==Regular)return;
             if(heavy)Haptic(hand,tier>=High?.8f:.65f);
             else HapticThrottled(hand,tier>=High?.2f:.15f,.05f);
-            if(heavy)Sound("slash-heavy-low.wav",at,.75f);
             if(tier<High || forward.sqrMagnitude<.01f)return;
             forward.Normalize();
             ShrineVfxDriver d=D;
@@ -197,8 +198,16 @@ namespace ShrineNomad
             if(!IsHigh || axis.sqrMagnitude<.01f)return;
             axis.Normalize();
             ShrineVfxDriver d=D;
-            d.AddLine(to-axis*length*.5f,to+axis*length*.5f,heavy?.024f:.012f,heavy?.11f:.08f,
-                new Color(0f,0f,0f,.42f),true,0f);
+            // R46: the karate after-image on every flying Dismantle, and stronger (Visuals > Slash After-images).
+            if(ShrineDismantleVisibility.AfterImages)
+            {
+                d.AddLine(to-axis*length*.5f,to+axis*length*.5f,heavy?.03f:.022f,heavy?.16f:.14f,
+                    new Color(0f,0f,0f,.55f),true,0f);
+                Vector3 trail=from-to;
+                if(trail.sqrMagnitude>1e-4f)
+                    d.AddLine(from-axis*length*.47f,from+axis*length*.47f,heavy?.022f:.016f,heavy?.22f:.18f,
+                        new Color(0f,0f,0f,.3f),true,.03f);
+            }
             if((++flightTick&(heavy?1:3))!=0)return;
             Vector3 back=from-to;
             Vector3 v=(back.sqrMagnitude>1e-4f?back.normalized*2f:Vector3.zero)+UnityEngine.Random.insideUnitSphere*1.4f;
@@ -251,7 +260,6 @@ namespace ShrineNomad
             int tier=Tier;
             if(tier==Regular)return;
             BothHands(.6f);
-            Sound("slash-heavy-low.wav",at,1f);
             Sound("impact-thump.wav",at,.9f);
             if(tier<High)return;
             ShrineVfxDriver d=D;
@@ -263,7 +271,7 @@ namespace ShrineNomad
             }
             for(int i=0;i<16;i++)
             {
-                Vector3 side=axis*UnityEngine.Random.Range(-6f,6f);
+                Vector3 side=axis*UnityEngine.Random.Range(-3f,3f);   // R46: the sign is half the size
                 d.AddStreak(at+side,forward*UnityEngine.Random.Range(14f,22f)+UnityEngine.Random.insideUnitSphere*2f,
                     UnityEngine.Random.Range(.4f,.9f),.012f,UnityEngine.Random.Range(.15f,.28f),.6f,0f,Spark,0f);
             }
@@ -276,10 +284,191 @@ namespace ShrineNomad
             if(!IsHigh || Time.unscaledTime<nextSignTrail)return;
             nextSignTrail=Time.unscaledTime+.03f;
             ShrineVfxDriver d=D;
-            d.AddLine(at-axis*width*.5f,at+axis*width*.5f,.07f,.14f,new Color(0f,0f,0f,.38f),true,0f);
+            if(ShrineDismantleVisibility.AfterImages)d.AddLine(at-axis*width*.5f,at+axis*width*.5f,.09f,.2f,new Color(0f,0f,0f,.5f),true,0f);
             for(int i=0;i<3;i++)
                 d.AddStreak(at+axis*UnityEngine.Random.Range(-.5f,.5f)*width,-forward*UnityEngine.Random.Range(2f,5f)+
                     UnityEngine.Random.insideUnitSphere*1.5f,.12f,.008f,.3f,1.2f,1f,Spark,0f);
+        }
+
+        // ---- World Cutting Slash (R46) --------------------------------------------------------------------
+        /// <summary>The cut line a charged sign will take: along the flat of the hand (or level).</summary>
+        private static Vector3 AimLine(RagdollHand hand)
+        {
+            Camera cam=Camera.main;
+            Vector3 f=cam?cam.transform.forward:Vector3.forward;
+            Vector3 a=Vector3.zero;
+            if(ShrineAppearanceSettings.AimHandSign && hand)a=Vector3.ProjectOnPlane(Vector3.Cross(hand.PalmDir,f),f);
+            if(a.sqrMagnitude<.04f)a=Vector3.Cross(Vector3.up,f);
+            return a.sqrMagnitude>1e-4f?a.normalized:Vector3.right;
+        }
+        private static void Crack(ShrineVfxDriver d,Vector3 from,Vector3 dir,float length,float width,float life,float delay)
+        {
+            // A jagged three-segment crack: space itself splitting.
+            Vector3 side=Vector3.Cross(dir,ViewNormal(from,Vector3.up));
+            if(side.sqrMagnitude<1e-4f)side=Vector3.up;
+            side.Normalize();
+            Vector3 p=from;
+            for(int i=0;i<3;i++)
+            {
+                Vector3 q=p+dir*(length/3f)+side*UnityEngine.Random.Range(-.35f,.35f)*(length/3f);
+                d.AddLine(p,q,width*(1f-.25f*i),life,new Color(0f,0f,0f,.95f),true,delay+i*.015f);
+                p=q;
+            }
+        }
+        /// <summary>Every tier: the second charge (2.5s to 5s). over 0..1; ready once 5s is reached.</summary>
+        private static float nextWorldTick;
+        internal static void WorldCharge(Vector3 at,RagdollHand hand,float over,bool ready)
+        {
+            ShrineVfxDriver d=D;
+            if(ready)
+            {
+                // The cut it will make, flickering through the hand.
+                Vector3 line=AimLine(hand);
+                float len=.35f+UnityEngine.Random.value*.2f;
+                d.AddLine(at-line*len,at+line*len,.004f,.05f,new Color(1f,1f,1f,.95f),false,0f);
+            }
+            if(Time.unscaledTime<nextWorldTick)return;
+            nextWorldTick=Time.unscaledTime+Mathf.Lerp(.09f,.03f,over);
+            int n=IsHigh?1+Mathf.RoundToInt(3f*over):1;
+            for(int i=0;i<n;i++)
+            {
+                Vector3 dir=UnityEngine.Random.onUnitSphere;
+                float r=.05f+.22f*over;
+                Crack(d,at+dir*UnityEngine.Random.Range(.02f,r),UnityEngine.Random.onUnitSphere,.06f+.18f*over,.006f+.006f*over,.12f,0f);
+            }
+            if(IsHigh && UnityEngine.Random.value<.5f)
+                d.AddStreak(at+UnityEngine.Random.onUnitSphere*.1f,UnityEngine.Random.onUnitSphere*Mathf.Lerp(1f,4f,over),.08f,.004f,.18f,1f,0f,Spark,0f);
+        }
+        /// <summary>The three chant beats: Scale of the Dragon, Recoil, Twin Meteors.</summary>
+        internal static void WorldChant(Vector3 at,RagdollHand hand,int beat)
+        {
+            BothHands(Mathf.Clamp01(.5f+.15f*beat));
+            Sound("impact-thump.wav",at,Mathf.Clamp01(.35f+.2f*beat));
+            if(!IsImpact)return;
+            ShrineVfxDriver d=D;
+            Vector3 view=ViewNormal(at,Vector3.up);
+            d.AddRing(at,view,.02f,.2f+.15f*beat,.02f+.008f*beat,.35f,new Color(0f,0f,0f,.75f),0f);
+            if(IsHigh){d.Flash(at,.12f+.06f*beat,.06f,White);d.Sparks(at,view,Vector3.up,4+4*beat,1f,3f+beat,Spark);}
+            Debug.Log("[SHRINE] World Cutting Slash chant "+beat+"/3: "+(beat==1?"Scale of the Dragon":beat==2?"Recoil":"Twin Meteors"));
+        }
+        internal static void WorldReady(Vector3 at,RagdollHand hand)
+        {
+            BothHands(1f);
+            Sound("impact-thump.wav",at,1f);
+            ShrineVfxDriver d=D;
+            Vector3 view=ViewNormal(at,Vector3.up);
+            d.AddRing(at,view,.05f,.6f,.04f,.4f,new Color(1f,1f,1f,.8f),0f);
+            d.AddRing(at,view,.08f,.9f,.06f,.5f,new Color(0f,0f,0f,.7f),.05f);
+            for(int i=0;i<8;i++)Crack(d,at,UnityEngine.Random.onUnitSphere,.35f,.01f,.3f,0f);
+        }
+        /// <summary>The release: no blast, no flight - the world goes quiet for an instant.</summary>
+        internal static void WorldRelease(Vector3 at,Vector3 forward,Vector3 axis,RagdollHand hand)
+        {
+            Caster(hand);
+            Haptic(hand,.15f);
+            Sound("light-slash.wav",at,.35f);
+        }
+        /// <summary>The split (0.2s later): the sound of everything being cut at once.</summary>
+        internal static void WorldSplit(Vector3 origin,Vector3 forward,Vector3 axis,Vector3 normal,float range,float halfAngle,RagdollHand hand)
+        {
+            BothHands(1f);
+            Vector3 front=origin+forward*3f;
+            Sound("heavy-slash.wav",front,1f);
+            Sound("slash-heavy-low.wav",front,1f);
+            Sound("nuke-bomb.wav",origin+forward*20f,.5f);
+            Sound("impact-thump.wav",front,1f);
+            if(!IsImpact)return;
+            ShrineVfxDriver d=D;
+            // A pressure wave running out along the cut plane itself.
+            d.AddRing(origin+forward*2f,normal,.5f,range*.5f,.35f,.9f,new Color(1f,1f,1f,.55f),0f);
+            d.AddRing(origin+forward*2f,normal,.5f,range*.35f,.6f,1.1f,new Color(0f,0f,0f,.45f),.06f);
+            if(!IsHigh)return;
+            d.Flash(origin+forward*2.5f,3f,.07f,new Color(1f,1f,1f,.35f));
+            for(int i=0;i<40;i++)
+            {
+                float a=UnityEngine.Random.Range(-halfAngle,halfAngle)*Mathf.Deg2Rad;
+                Vector3 dir=forward*Mathf.Cos(a)+axis*Mathf.Sin(a);
+                Vector3 p=origin+dir*UnityEngine.Random.Range(3f,35f);
+                d.AddStreak(p,dir*UnityEngine.Random.Range(25f,45f)+normal*UnityEngine.Random.Range(-1.5f,1.5f),UnityEngine.Random.Range(.8f,1.6f),.01f,UnityEngine.Random.Range(.15f,.3f),.4f,0f,Spark,0f);
+            }
+        }
+        /// <summary>Where the cut crosses a surface.</summary>
+        internal static void WorldScar(Vector3 p,Vector3 n,Vector3 line,float span)
+        {
+            int tier=Tier;
+            if(tier==Regular)return;
+            ShrineVfxDriver d=D;
+            d.Dust(p,n,line,span,tier>=High?10:4);
+            d.Chips(p,n,tier>=High?6:3);
+            if(tier>=High)d.Sparks(p,n,line,5,2f,7f,new Color(1f,.9f,.72f,1f));
+        }
+        /// <summary>A creature cut by it.</summary>
+        internal static void WorldHit(Vector3 p,Vector3 outward,Vector3 line)
+        {
+            int tier=Tier;
+            if(tier==Regular)return;
+            ShrineVfxDriver d=D;
+            d.ImpactFrame(p,ViewNormal(p,outward),1.2f,10,.18f);
+            if(tier>=High)d.BloodMist(p,outward,14);
+        }
+        private static float nextWorldCrack;
+        /// <summary>Cracks running off the torn line through the air for a moment.</summary>
+        internal static void WorldCracks(List<Vector3> at,Vector3 normal,float since)
+        {
+            if(Time.unscaledTime<nextWorldCrack)return;
+            nextWorldCrack=Time.unscaledTime+.04f;
+            ShrineVfxDriver d=D;
+            int n=IsHigh?4:2;
+            for(int i=0;i<n;i++)
+            {
+                Vector3 p=at[UnityEngine.Random.Range(0,at.Count)];
+                float dist=Vector3.Distance(p,Eye);
+                float s=Mathf.Clamp(dist/12f,.4f,6f)*(1f-since/.6f);
+                Vector3 dir=(normal*(UnityEngine.Random.value<.5f?1f:-1f)+UnityEngine.Random.insideUnitSphere*.6f).normalized;
+                Crack(d,p,dir,UnityEngine.Random.Range(.4f,1.4f)*s,.02f*s,.25f,0f);
+            }
+        }
+
+        // ---- Strong Cleave (R46) ----------------------------------------------------------------------------
+        private static float nextStrongCleaveTick;
+        /// <summary>Holding someone for the Strong Cleave: grow 0..1 from 0.5s to 3s.</summary>
+        internal static void StrongCleaveCharge(Vector3 at,RagdollHand hand,float grow,bool ready)
+        {
+            if(!IsImpact || Time.unscaledTime<nextStrongCleaveTick)return;
+            nextStrongCleaveTick=Time.unscaledTime+Mathf.Lerp(.12f,.04f,grow);
+            ShrineVfxDriver d=D;
+            if(IsHigh)
+                for(int i=0;i<1+Mathf.RoundToInt(2f*grow);i++)
+                {
+                    Vector3 from=at+UnityEngine.Random.onUnitSphere*(.08f+.12f*grow);
+                    d.AddStreak(from,(at-from)*Mathf.Lerp(2f,6f,grow),.05f,.004f,.18f,0f,0f,Spark,0f);
+                }
+            if(ready)d.ImmediateRing(at,ViewNormal(at,Vector3.up),.07f+.01f*Mathf.Sin(Time.unscaledTime*40f),.008f,new Color(0f,0f,0f,.85f));
+        }
+        internal static void StrongCleaveReady(Vector3 at,RagdollHand hand)
+        {
+            Haptic(hand,1f);
+            Sound("impact-thump.wav",at,.6f);
+            if(!IsImpact)return;
+            ShrineVfxDriver d=D;
+            Vector3 view=ViewNormal(at,Vector3.up);
+            d.AddRing(at,view,.03f,.35f,.025f,.3f,new Color(0f,0f,0f,.8f),0f);
+            if(IsHigh)d.Flash(at,.15f,.06f,White);
+        }
+        internal static void StrongCleaveFire(Vector3 at,Vector3 travel,Vector3 line,RagdollHand hand)
+        {
+            Caster(hand);
+            BothHands(1f);
+            Sound("heavy-slash.wav",at,1f);
+            Sound("impact-thump.wav",at,1f);
+            if(!IsImpact)return;
+            ShrineVfxDriver d=D;
+            d.ImpactFrame(at,ViewNormal(at,travel),1.6f,12,.2f);
+            if(IsHigh && ShrineDismantleVisibility.HandShockwave)
+            {
+                d.Flash(at,.8f,.1f,new Color(1f,1f,1f,.8f));
+                d.AddRing(at,travel,.2f,3.5f,.08f,.35f,new Color(1f,1f,1f,.6f),0f);
+            }
         }
 
         // ---- Spiderweb -------------------------------------------------------------------------------

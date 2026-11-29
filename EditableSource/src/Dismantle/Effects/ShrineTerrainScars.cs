@@ -99,7 +99,8 @@ namespace ShrineNomad
                 Vector3 mid=(s.a+s.b)*.5f;
                 int i=v.Count;
                 // Lens-shaped gash: sharp ends, widest in the middle; black core, dark brown rim.
-                Color core=ShrineDismantleVisibility.Core(new Color(0f,0f,0f,.97f*alpha)),rim=new Color(.08f,.05f,.04f,.0f);
+                // R46: environmental cuts keep their dark colour whatever the Slash Colour (Pure White too).
+                Color core=new Color(0f,0f,0f,.97f*alpha),rim=new Color(.08f,.05f,.04f,.0f);
                 v.Add(s.a);v.Add(mid+side*1.6f);v.Add(mid+side*.7f);v.Add(s.b);v.Add(mid-side*.7f);v.Add(mid-side*1.6f);
                 c.Add(core);c.Add(rim);c.Add(core);c.Add(core);c.Add(core);c.Add(rim);
                 v.Add(Vector3.Lerp(s.a,mid,.5f)+side*.45f);c.Add(core);

@@ -307,6 +307,11 @@ namespace CleaveNomad
                     CleaveScissorPreview.Draw(held, at, outward.normalized, fingerAxis);
                 }
             }
+            // R46 Strong Cleave: holding someone (grabbed, or magnetically on them) builds a charge - the rumble
+            // starts at 0.5s and grows; at 3s the next Cleave is a Strong Cleave.
+            Creature holding = actualGrab && grabbedPart && grabbedPart.ragdoll ? grabbedPart.ragdoll.creature
+                : (hasContact && follower && follower.Attached ? contact.creature : null);
+            TickStrongHold(hand, holding, palm);
             float pressure = Mathf.Clamp01(hand.playerHand.controlHand.useAxis);
             bool triggerHeld = pressure >= activationThreshold;
             // Spiderweb: Cleave's palm held to the floor with the trigger down for 1s.
@@ -420,15 +425,67 @@ namespace CleaveNomad
             CleaveHitInfo strike=CleaveHitBus.Create(cut.creature,cut.part,
                 cut.collider,cut.position,cut.outward,fingerAxis,true);
             ShrineNomad.ShrineFurnaceMarks.MarkCleave(cut.creature);
-            if(!ShrineTechniqueDamage.Hit(strike,
-                ShrineTechniqueDamage.CleaveHP(cut.creature),false,true,true,ShrineAttack.Cleave))return;
+            bool strongCleave = StrongReady && strongTarget == cut.creature;
+            float nominal = strongCleave
+                ? StrongCleaveDamage + StrongCleaveShare * Mathf.Max(0f, cut.creature.maxHealth)
+                : ShrineTechniqueDamage.CleaveHP(cut.creature);
+            if (strongCleave) { strike.visualLengthMultiplier = 3f; strike.visualThicknessMultiplier = 1.8f; }
+            if(!ShrineTechniqueDamage.Hit(strike,nominal,false,true,true,ShrineAttack.Cleave))return;
             CleaveV1Cosmetics.PlayCut(cut.position);
+            if (strongCleave) FireStrongCleave(hand, cut.position, cut.outward, fingerAxis, nominal);
 
             Debug.Log("[Cleave v0.6] Mesh cut queued via " +
                 (actualGrab ? "native NPC grab: " : "magnetic hold: ") + cut.part.name);
             DropContact(); // NEVER invokes hand.UnGrab or releases a native grab
             if (!actualGrab)
                 reattachAfter = ShrineNomad.ShrineFocusTime.Now + Mathf.Max(0.10f, reattachmentLockout);
+        }
+
+        // ---- Strong Cleave (R46) -----------------------------------------------------------------------------
+        private const float StrongCleaveDamage = 10000f, StrongCleaveShare = .40f;
+        private const float StrongHoldSeconds = 3f, StrongRumbleFrom = .5f, StrongSlashWidth = 50f;
+        private Creature strongTarget;
+        private float strongSince, strongNextBuzz;
+        private bool strongCued;
+        private bool StrongReady { get { return strongTarget && ShrineNomad.ShrineFocusTime.Now - strongSince >= StrongHoldSeconds; } }
+
+        private void TickStrongHold(RagdollHand hand, Creature holding, Vector3 palm)
+        {
+            float now = ShrineNomad.ShrineFocusTime.Now;
+            if (!holding || holding.isPlayer)
+            {
+                strongTarget = null; strongCued = false;
+                return;
+            }
+            if (holding != strongTarget) { strongTarget = holding; strongSince = now; strongCued = false; }
+            float held = now - strongSince;
+            if (held < StrongRumbleFrom) return;
+            float grow = Mathf.Clamp01((held - StrongRumbleFrom) / (StrongHoldSeconds - StrongRumbleFrom));
+            if (Time.unscaledTime >= strongNextBuzz)
+            {
+                strongNextBuzz = Time.unscaledTime + Mathf.Lerp(.12f, .04f, grow);
+                ShrineNomad.ShrineVfx.Haptic(hand, Mathf.Lerp(.08f, 1f, grow));
+            }
+            ShrineNomad.ShrineVfx.StrongCleaveCharge(palm, hand, grow, held >= StrongHoldSeconds);
+            if (held >= StrongHoldSeconds && !strongCued)
+            {
+                strongCued = true;
+                ShrineNomad.ShrineVfx.StrongCleaveReady(palm, hand);
+                Debug.Log("[Cleave] Strong Cleave ready on " + holding.name + " (held " + held.ToString("F1") + "s)");
+            }
+        }
+
+        /// <summary>The Strong Cleave's 50m slash: from the cut, on into and past the body, along the cut's own line.</summary>
+        private void FireStrongCleave(RagdollHand hand, Vector3 at, Vector3 outward, Vector3 fingerAxis, float nominal)
+        {
+            Vector3 travel = -outward;
+            Camera eye = Camera.main;
+            if (travel.sqrMagnitude < .25f && eye) travel = eye.transform.forward;
+            travel.Normalize();
+            ShrineNomad.ShrineHandSignSlash.Launch(at - travel * .3f, travel, hand, StrongSlashWidth, 1.5f, fingerAxis, true);
+            ShrineNomad.ShrineVfx.StrongCleaveFire(at, travel, fingerAxis, hand);
+            strongTarget = null; strongCued = false;
+            Debug.Log("[Cleave] STRONG CLEAVE: " + nominal.ToString("F0") + " damage and a " + StrongSlashWidth + "m slash along the cut");
         }
 
         private void ResetTriggerGesture()
