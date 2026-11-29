@@ -319,47 +319,19 @@ namespace ShrineNomad
         private static float nextWorldTick;
         internal static void WorldCharge(Vector3 at,RagdollHand hand,float over,bool ready)
         {
-            ShrineVfxDriver d=D;
-            if(ready)
-            {
-                // The cut it will make, flickering through the hand.
-                Vector3 line=AimLine(hand);
-                float len=.35f+UnityEngine.Random.value*.2f;
-                d.AddLine(at-line*len,at+line*len,.004f,.05f,new Color(1f,1f,1f,.95f),false,0f);
-            }
-            if(Time.unscaledTime<nextWorldTick)return;
-            nextWorldTick=Time.unscaledTime+Mathf.Lerp(.09f,.03f,over);
-            int n=IsHigh?1+Mathf.RoundToInt(3f*over):1;
-            for(int i=0;i<n;i++)
-            {
-                Vector3 dir=UnityEngine.Random.onUnitSphere;
-                float r=.05f+.22f*over;
-                Crack(d,at+dir*UnityEngine.Random.Range(.02f,r),UnityEngine.Random.onUnitSphere,.06f+.18f*over,.006f+.006f*over,.12f,0f);
-            }
-            if(IsHigh && UnityEngine.Random.value<.5f)
-                d.AddStreak(at+UnityEngine.Random.onUnitSphere*.1f,UnityEngine.Random.onUnitSphere*Mathf.Lerp(1f,4f,over),.08f,.004f,.18f,1f,0f,Spark,0f);
+            // R47: no effects round the hand - only the big white line (ShrineWorldWarp) and the vibration.
         }
         /// <summary>The three chant beats: Scale of the Dragon, Recoil, Twin Meteors.</summary>
         internal static void WorldChant(Vector3 at,RagdollHand hand,int beat)
         {
             BothHands(Mathf.Clamp01(.5f+.15f*beat));
             Sound("impact-thump.wav",at,Mathf.Clamp01(.35f+.2f*beat));
-            if(!IsImpact)return;
-            ShrineVfxDriver d=D;
-            Vector3 view=ViewNormal(at,Vector3.up);
-            d.AddRing(at,view,.02f,.2f+.15f*beat,.02f+.008f*beat,.35f,new Color(0f,0f,0f,.75f),0f);
-            if(IsHigh){d.Flash(at,.12f+.06f*beat,.06f,White);d.Sparks(at,view,Vector3.up,4+4*beat,1f,3f+beat,Spark);}
             Debug.Log("[SHRINE] World Cutting Slash chant "+beat+"/3: "+(beat==1?"Scale of the Dragon":beat==2?"Recoil":"Twin Meteors"));
         }
         internal static void WorldReady(Vector3 at,RagdollHand hand)
         {
             BothHands(1f);
             Sound("impact-thump.wav",at,1f);
-            ShrineVfxDriver d=D;
-            Vector3 view=ViewNormal(at,Vector3.up);
-            d.AddRing(at,view,.05f,.6f,.04f,.4f,new Color(1f,1f,1f,.8f),0f);
-            d.AddRing(at,view,.08f,.9f,.06f,.5f,new Color(0f,0f,0f,.7f),.05f);
-            for(int i=0;i<8;i++)Crack(d,at,UnityEngine.Random.onUnitSphere,.35f,.01f,.3f,0f);
         }
         /// <summary>The release: no blast, no flight - the world goes quiet for an instant.</summary>
         internal static void WorldRelease(Vector3 at,Vector3 forward,Vector3 axis,RagdollHand hand)
@@ -377,20 +349,6 @@ namespace ShrineNomad
             Sound("slash-heavy-low.wav",front,1f);
             Sound("nuke-bomb.wav",origin+forward*20f,.5f);
             Sound("impact-thump.wav",front,1f);
-            if(!IsImpact)return;
-            ShrineVfxDriver d=D;
-            // A pressure wave running out along the cut plane itself.
-            d.AddRing(origin+forward*2f,normal,.5f,range*.5f,.35f,.9f,new Color(1f,1f,1f,.55f),0f);
-            d.AddRing(origin+forward*2f,normal,.5f,range*.35f,.6f,1.1f,new Color(0f,0f,0f,.45f),.06f);
-            if(!IsHigh)return;
-            d.Flash(origin+forward*2.5f,3f,.07f,new Color(1f,1f,1f,.35f));
-            for(int i=0;i<40;i++)
-            {
-                float a=UnityEngine.Random.Range(-halfAngle,halfAngle)*Mathf.Deg2Rad;
-                Vector3 dir=forward*Mathf.Cos(a)+axis*Mathf.Sin(a);
-                Vector3 p=origin+dir*UnityEngine.Random.Range(3f,35f);
-                d.AddStreak(p,dir*UnityEngine.Random.Range(25f,45f)+normal*UnityEngine.Random.Range(-1.5f,1.5f),UnityEngine.Random.Range(.8f,1.6f),.01f,UnityEngine.Random.Range(.15f,.3f),.4f,0f,Spark,0f);
-            }
         }
         /// <summary>Where the cut crosses a surface.</summary>
         internal static void WorldScar(Vector3 p,Vector3 n,Vector3 line,float span)

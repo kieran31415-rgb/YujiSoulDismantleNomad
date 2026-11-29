@@ -20,7 +20,7 @@ namespace ShrineNomad
         private const float SignBlendSeconds=.22f;
         private float signBlend;          // 0 = lower arms copy the upper arms, 1 = the domain hand sign
         private float mouthBlend;         // 0 = closed (thin line), 1 = open
-        private bool mouthOpenShown;
+        private bool mouthOpenShown,signLatched;
 
         private sealed class SignSide
         {
@@ -93,11 +93,14 @@ namespace ShrineNomad
         /// <summary>Per frame from Tick: eases the sign and the mouth in and out.</summary>
         private void TickSign(bool show)
         {
-            bool want=show && ShrineHandSignState.Aiming;
+            // R47: the sign is latched - it starts once a hand sign has FORMED with the hand held out in front and
+            // holds until that charge ends (per-frame aiming flickered it in and out: the "glitching" arms).
+            if(!ShrineHandSignState.Formed)signLatched=false;
+            else if(ShrineHandSignState.Aiming)signLatched=true;
+            bool want=show && signLatched;
             float step=Time.unscaledDeltaTime/SignBlendSeconds;
             signBlend=Mathf.MoveTowards(signBlend,want?1f:0f,step);
-            mouthBlend=Mathf.MoveTowards(mouthBlend,want?1f:0f,step*1.4f);
-            bool open=show && mouthBlend>.35f;
+            bool open=show;   // R47: the stomach mouth is always open again
             SetHoles(open);
             foreach(Piece p in pieces)
             {
@@ -106,7 +109,7 @@ namespace ShrineNomad
                           (p.kind==PieceKind.Mouth?open:!open);
                 if(p.renderer.enabled!=live)p.renderer.enabled=live;
             }
-            if(open!=mouthOpenShown){mouthOpenShown=open;if(open)Debug.Log("[SHRINE TrueForm] stomach mouth opens (hand sign charging)");}
+            if(want!=mouthOpenShown){mouthOpenShown=want;Debug.Log("[SHRINE TrueForm] lower arms "+(want?"form":"release")+" the domain hand sign");}
         }
 
         /// <summary>After the lower arm bones copy the upper arms (SyncBones): blends them into the hand sign.</summary>

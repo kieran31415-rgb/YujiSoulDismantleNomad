@@ -11,12 +11,14 @@ namespace ShrineNomad
     internal static class ShrineHandSignState
     {
         private static float lastAt=-10f,held;
-        private static bool aiming;
+        private static bool aiming,formed;
         private static RagdollHand hand;
 
-        internal static void Charging(RagdollHand h,float heldSeconds,bool aimingForward)
-        {lastAt=Time.unscaledTime;held=heldSeconds;aiming=aimingForward;hand=h;}
-        internal static void Stop(){lastAt=-10f;held=0f;aiming=false;}
+        internal static void Charging(RagdollHand h,float heldSeconds,bool aimingForward,bool signFormed=false)
+        {lastAt=Time.unscaledTime;held=heldSeconds;aiming=aimingForward;hand=h;formed=signFormed;}
+        internal static void Stop(){lastAt=-10f;held=0f;aiming=false;formed=false;}
+        /// <summary>The sign has formed (0.5s of stillness) and is still charging.</summary>
+        internal static bool Formed{get{return Active && formed;}}
 
         internal static bool Active{get{return Time.unscaledTime-lastAt<.15f;}}
         internal static bool Aiming{get{return Active && aiming;}}

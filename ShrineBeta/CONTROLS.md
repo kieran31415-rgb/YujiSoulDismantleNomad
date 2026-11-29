@@ -45,13 +45,12 @@ selecting on the spell wheel never casts.
 **World Cutting Slash : keep holding the hand sign past 2.5s, to 5s, then let go**
 - BOOK > Shrine's Appearance > World Cutting Slash (on by default).
 - From 2.5s a second charge begins: three chant beats (Scale of the Dragon, Recoil, Twin Meteors), the controller
-  shaking harder and harder, cracks splitting the air round your hand, and the space itself warping in a line
-  across your view at exactly the angle of your hand: the line the cut will take. It spreads from a short ripple to
-  your whole view by 5s, when a white hairline runs down its middle (ready).
-- Let go after 5s: nothing flies. A silent hairline splits your view from edge to edge, then 0.2s later it tears open
-  into a black void: everything on that plane in front of you (a 160 degree fan, 120m out) is cut at once - every wall
-  and floor it crosses gets one continuous cut, and every creature it crosses is killed and cut in two. Nothing
-  blocks it.
+  shaking harder and harder, and a thin white line across your view at exactly the angle of your hand - the line the
+  cut will take. It lies on the nearest enemy in your sights (just in front of them), otherwise a few metres out, and
+  spreads from a short line to your whole view by 5s, when it turns bright (ready).
+- Let go after 5s: one huge blade appears at once across your whole view along that line and rushes out, and
+  everything on that plane in front of you (a 160 degree fan, 120m out) is cut at the same instant - every wall and
+  floor it crosses gets one continuous cut, and every creature it crosses is killed and cut in two. Nothing blocks it.
 - Let go between 2.5s and 5s: the ordinary 50m charged slash.
 
 **Held-up barrage sign : Dismantle selected + palm facing UP + press Trigger, then press the spell-wheel button**
@@ -186,9 +185,9 @@ selecting on the spell wheel never casts.
   face growth with its two eyes covers the right of your face; both are fitted to your body's own shape.
 - Arm and wrist markings become single, thicker bands; the forehead and stomach marks go.
   The shoulder marking becomes one solid circle (the centre dot, 50% bigger; the outer ring goes).
-- The stomach mouth is closed to a thin line; it opens while you charge a Karate hand sign with the hand held out in
-  front, and the lower arms leave your arms' pose to form Sukuna's domain hand sign in front of the stomach.
-- Your head is replaced by Sukuna's own, from the uploaded model (BOOK > Incarnation > Sukuna's Head, on by default): his face with a neutral expression (mouth closed), the growth with its eyes, his brows, ear ring and hair, joined to your neck and matched to your skin tone. Off: your own head with the growth and his hair added.
+- Once a Karate hand sign has formed with the hand held out in front, the lower arms leave your arms' pose and form
+  Sukuna's domain hand sign in front of the stomach until you let go.
+- Sukuna's own hair from the uploaded model grows on your head (your own hair is hidden meanwhile).
 - You stand seven feet tall (BOOK > Incarnation > True Form Height, on by default); your own height comes back after.
 - Holding a weapon or object in an upper hand with a spell equipped: that side's LOWER hand casts it - trigger fires
   from the lower palm. The spell wheel button still belongs to the held item, so spells can't be changed from there.
@@ -231,7 +230,7 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
 
 - **The Fallen** — Stat Increase, Mark Visibility, Shrine Without The Fallen (Dismantle, Cleave and Furnace usable
   without The Fallen), Binding Vow: Furnace Trade Off.
-- **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form, True Form Height, Sukuna's Head.
+- **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form, True Form Height.
 - **Shrine Appearance** — Yuji's Shrine, Combined Shrine, Aim Charged Karate Dismantle, World Cutting Slash.
 - **Visuals** — Visual Style (Simple / Impact / High VFX), Visible Dismantles, Dismantle Surface Cuts, Big Cleave
   Effect, Slash Colour, Hand Shockwave, Slash After-images (High VFX: every flying Dismantle leaves after-images).

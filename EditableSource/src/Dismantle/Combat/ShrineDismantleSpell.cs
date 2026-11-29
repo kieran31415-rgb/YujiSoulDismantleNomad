@@ -644,7 +644,7 @@ namespace ShrineNomad
             float held=now-karateBegan;
             if(signFormed)
             {
-                ShrineHandSignState.Charging(hand,held,AimingForward(hand));
+                ShrineHandSignState.Charging(hand,held,AimingForward(hand),true);
                 if(held>=SignMaxSeconds && ShrineAppearanceSettings.WorldCuttingSlash)
                 {
                     // The second charge: three chant beats (Scale of the Dragon, Recoil, Twin Meteors), the hand

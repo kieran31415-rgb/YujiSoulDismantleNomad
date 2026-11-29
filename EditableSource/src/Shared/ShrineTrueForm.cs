@@ -359,7 +359,7 @@ namespace ShrineNomad
             AddPiece(dir,"stomach_lips",torsoSkin,torsoFrame,belly,Color.white,.3f);
             AddPiece(dir,"stomach_teeth",torsoSkin,torsoFrame,belly,Color.white,.55f);
             AddPiece(dir,"stomach_tongue",torsoSkin,torsoFrame,belly,Color.white,.6f);
-            try{AddMouthSeam(torsoSkin,torsoFrame,belly);}catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] closed mouth line skipped: "+e.Message);}
+
             foreach(SkinnedMeshRenderer r in all)PrepareHole(r,torsoSkin,torso,torsoFrame,belly);
 
             // Face growth and extra eyes.

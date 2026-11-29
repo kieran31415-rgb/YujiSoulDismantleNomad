@@ -33,6 +33,25 @@ namespace ShrineNomad
         // raise the tracking offset by the same amount. Undone the same way when True Form ends.
         private const float SevenFeet=2.1336f;
         private Creature heightOwner;private float heightBefore,calibrationBefore;
+        private float nextStuckCheck;
+        private string RealHeightFile{get{return string.IsNullOrEmpty(modRoot)?null:System.IO.Path.Combine(modRoot,"trueform_real_height.txt");}}
+        private bool ReadRealHeight(out float h)
+        {
+            h=0f;
+            try
+            {
+                string f=RealHeightFile;
+                if(f==null || !System.IO.File.Exists(f))return false;
+                return float.TryParse(System.IO.File.ReadAllText(f).Trim(),System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out h) && h>1f && h<2.05f;
+            }
+            catch(Exception){return false;}
+        }
+        private void WriteRealHeight(float h)
+        {
+            try{string f=RealHeightFile;if(f!=null)System.IO.File.WriteAllText(f,h.ToString("F4",System.Globalization.CultureInfo.InvariantCulture));}
+            catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] height file: "+e.Message);}
+        }
+        private void ClearRealHeight(){try{string f=RealHeightFile;if(f!=null && System.IO.File.Exists(f))System.IO.File.Delete(f);}catch(Exception){}}
         private static void PlayerHeight(Creature creature,float height)
         {
             Player player=Player.local;
@@ -55,14 +74,36 @@ namespace ShrineNomad
                         if(Player.characterData!=null)Player.characterData.calibration.height=calibrationBefore;
                     }
                     Debug.Log("[SHRINE TrueForm] height restored to "+heightBefore.ToString("F2")+"m");
+                    ClearRealHeight();
                     ShrineFallenStats.SpeedRefreshRequested=true;
                     heightOwner=null;
                 }
-                else if(!heightOwner && !tall)return;
+                else if(!heightOwner && !tall)
+                {
+                    // R47: left at 7ft by an earlier session (saved while tall): put the real height back once.
+                    float saved;
+                    if(Time.unscaledTime>=nextStuckCheck && who && Player.local && Player.local.creature==who)
+                    {
+                        nextStuckCheck=Time.unscaledTime+2f;
+                        if(ReadRealHeight(out saved) && Mathf.Abs(who.GetHeight()-SevenFeet)<.05f)
+                        {
+                            PlayerHeight(who,saved);
+                            if(Player.characterData!=null)Player.characterData.calibration.height=saved;
+                            ClearRealHeight();
+                            Debug.Log("[SHRINE TrueForm] height was left at 7ft by an earlier session: restored to "+saved.ToString("F2")+"m");
+                        }
+                    }
+                    return;
+                }
                 if(tall && who && !heightOwner && Player.local && Player.local.creature==who)
                 {
                     heightBefore=who.GetHeight();
                     calibrationBefore=Player.characterData!=null?Player.characterData.calibration.height:heightBefore;
+                    // R47: the game saves the calibration while you are tall; a later session then "restored" you to
+                    // 7ft. Your real height is kept in a file the first time and used from then on.
+                    float saved;
+                    if(ReadRealHeight(out saved) && Mathf.Abs(heightBefore-SevenFeet)<.05f){heightBefore=saved;calibrationBefore=saved;}
+                    else if(Mathf.Abs(heightBefore-SevenFeet)>=.05f)WriteRealHeight(heightBefore);
                     PlayerHeight(who,SevenFeet);
                     heightOwner=who;
                     ShrineFallenStats.SpeedRefreshRequested=true;

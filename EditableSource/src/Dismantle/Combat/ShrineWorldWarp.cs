@@ -65,42 +65,38 @@ namespace ShrineNomad
             if(ShrineAppearanceSettings.AimHandSign && hand)axis=Vector3.ProjectOnPlane(Vector3.Cross(hand.PalmDir,forward),forward);
             if(axis.sqrMagnitude<.04f)axis=Vector3.Cross(Vector3.up,forward);
             axis.Normalize();
-            Vector3 normal=Vector3.Cross(forward,axis).normalized;
+            // R47: just the white line - on the nearest enemy in your sights (slightly in front of them), else 6m out.
+            float distance=EnemyDistance(eye,forward,axis);
             float reach=Mathf.Lerp(MinReach,MaxReach,Mathf.SmoothStep(0f,1f,over))*Mathf.Deg2Rad;
-            float time=Time.unscaledTime;
-            float amp=Mathf.Lerp(.0025f,.011f,over);        // ripple height, radians
-            float shake=Mathf.Lerp(.0004f,.0022f,over);      // violent jitter on top
             v.Clear();c.Clear();t.Clear();
-            for(int s=0;s<Strands;s++)
+            for(int i=0;i<Samples;i++)
             {
-                float lane=(s-(Strands-1)*.5f)/(Strands*.5f);   // -1..1 across the band
-                float phase=s*1.7f,freq=7f+s*1.3f,speed=9f+over*14f+s;
-                for(int i=0;i<Samples;i++)
-                {
-                    float u=i/(float)(Samples-1);
-                    float th=Mathf.Lerp(-reach,reach,u);
-                    float edge=1f-Mathf.Pow(Mathf.Abs(u*2f-1f),2.5f);   // fades to nothing at the ends
-                    float wave=Mathf.Sin(th*freq*6f+time*speed+phase)*.6f+Mathf.Sin(th*freq*13f-time*speed*1.6f+phase*2f)*.4f;
-                    float off=(lane*amp*1.6f+wave*amp*edge+Random.Range(-1f,1f)*shake*edge);
-                    Vector3 dir=forward*Mathf.Cos(th)+axis*Mathf.Sin(th);
-                    line[i]=eye+(dir+normal*off)*Distance;
-                }
-                bool dark=(s&1)==0;
-                float a=Mathf.Lerp(.12f,.42f,over)*(1f-.35f*Mathf.Abs(lane));
-                Color col=dark?new Color(0f,0f,0f,a):new Color(1f,1f,1f,a*.8f);
-                float width=Mathf.Lerp(.0006f,.0016f,over)*(1f-.3f*Mathf.Abs(lane));
-                Strip(eye,width,col);
+                float th=Mathf.Lerp(-reach,reach,i/(float)(Samples-1));
+                line[i]=eye+(forward*Mathf.Cos(th)+axis*Mathf.Sin(th))*distance;
             }
-            if(ready)
-            {
-                for(int i=0;i<Samples;i++)
-                {
-                    float th=Mathf.Lerp(-reach,reach,i/(float)(Samples-1));
-                    line[i]=eye+(forward*Mathf.Cos(th)+axis*Mathf.Sin(th)+normal*Random.Range(-1f,1f)*.0004f)*Distance;
-                }
-                Strip(eye,.0007f,new Color(1f,1f,1f,.9f));
-            }
+            Strip(eye,ready?.0009f:.0006f,new Color(1f,1f,1f,ready?.95f:Mathf.Lerp(.35f,.8f,over)));
             mesh.Clear();mesh.SetVertices(v);mesh.SetColors(c);mesh.SetTriangles(t,0,true);
+        }
+
+        /// <summary>Distance to draw the line: just in front of the nearest living enemy the cut plane crosses
+        /// within 12 degrees of the gaze, else the regular distance.</summary>
+        private static float EnemyDistance(Vector3 eye,Vector3 forward,Vector3 axis)
+        {
+            float best=float.MaxValue;
+            List<Creature> all=Creature.allActive;
+            if(all!=null)
+                foreach(Creature cr in all)
+                {
+                    if(!cr || cr.isPlayer || cr.isKilled || !cr.gameObject.activeInHierarchy)continue;
+                    Vector3 at=cr.ragdoll!=null && cr.ragdoll.targetPart?cr.ragdoll.targetPart.transform.position:cr.transform.position+Vector3.up*1.2f;
+                    Vector3 rel=at-eye;
+                    float along=Vector3.Dot(rel,forward);
+                    if(along<1f || along>120f)continue;
+                    if(Vector3.Angle(forward,rel)>12f)continue;
+                    float d=rel.magnitude;
+                    if(d<best)best=d;
+                }
+            return best<float.MaxValue?Mathf.Max(.8f,best-.45f):Distance;
         }
 
         /// <summary>The current polyline as a camera-facing strip of constant on-screen width.</summary>

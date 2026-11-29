@@ -22,20 +22,13 @@ namespace ShrineNomad
     internal sealed class ShrineWorldSlash : MonoBehaviour
     {
         private const float Range=120f,HalfAngle=80f,StartAt=1.4f;
-        private const float SplitAt=.2f,Life=2.6f;
+        private const float SplitAt=.04f,Life=.65f,Rush=.35f;
         private const int Rays=56;
         private Vector3 origin,forward,axis,normal;
         private float born;
         private bool split;
         private RagdollHand hand;
-        private Mesh mesh;
-        private MeshRenderer view;
-        private static Material material;
-        private readonly List<Vector3> v=new List<Vector3>(Rays*8);
-        private readonly List<Color> c=new List<Color>(Rays*8);
-        private readonly List<int> t=new List<int>(Rays*12);
         private static readonly RaycastHit[] Hits=new RaycastHit[8];
-        private readonly List<Vector3> cracks=new List<Vector3>();
 
         internal static void Launch(Vector3 eye,Vector3 travel,Vector3 aim,RagdollHand hand)
         {
@@ -55,21 +48,7 @@ namespace ShrineNomad
             Debug.Log("[SHRINE] World Cutting Slash released: plane through the eye, cut line "+a.ToString("F2")+", forward "+travel.ToString("F2"));
         }
 
-        private void Prepare()
-        {
-            if(!material)
-            {
-                Shader shader=Shader.Find("Sprites/Default");
-                if(!shader)shader=Shader.Find("Unlit/Transparent");
-                if(shader){material=new Material(shader){name="SHRINE World Cutting Slash",renderQueue=4010};material.mainTexture=Texture2D.whiteTexture;}
-            }
-            mesh=new Mesh{name="SHRINE World Cutting Slash"};mesh.MarkDynamic();
-            gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
-            view=gameObject.AddComponent<MeshRenderer>();
-            view.sharedMaterial=material;
-            view.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;view.receiveShadows=false;
-            transform.position=Vector3.zero;transform.rotation=Quaternion.identity;
-        }
+        private void Prepare(){}
 
         /// <summary>A direction in the cut plane, angle degrees off straight ahead.</summary>
         private Vector3 Ray(float degrees)
@@ -122,7 +101,6 @@ namespace ShrineNomad
                     float span=Mathf.Clamp((hit.distance+StartAt)*step*Mathf.Deg2Rad*1.25f,.4f,7f);
                     if(marks && ShrineTerrainScars.Scarrable(hit.collider)){ShrineTerrainScars.Line(hit.point,hit.normal,line,span,.085f);scars++;}
                     if((k+h)%5==0)ShrineVfx.WorldScar(hit.point,hit.normal,line,span);
-                    if(h==0 && k%3==0)cracks.Add(hit.point);
                 }
             }
             ShrineVfx.WorldSplit(origin,forward,axis,normal,Range,HalfAngle,hand);
@@ -183,63 +161,29 @@ namespace ShrineNomad
             return true;
         }
 
-        // ---- the look ----------------------------------------------------------------------------------------
+        // ---- the look (R47) -----------------------------------------------------------------------------------
+        // One solid blade (black core, white edge - the Dismantle art, scaled up) that appears instantly across the
+        // whole field of view along the cut and rushes out to the end of its reach while it fades.
+        private ShrineHandSignVisual blade;
+        private float startDistance=4f;
         private void Draw(float age)
         {
-            if(!mesh || !material)return;
-            Camera cam=Camera.main;
-            if(!cam){view.enabled=false;return;}
-            view.enabled=true;
-            Vector3 eye=cam.transform.position;
-            v.Clear();c.Clear();t.Clear();
-            // Angular half-widths (radians, so the line keeps its width on screen at every distance).
-            float core,rim,alpha;
-            if(age<SplitAt)
+            if(!blade)
             {
-                // The hairline: white, a single pixel or two, the world holding its breath.
-                core=0f;rim=.0011f;alpha=Mathf.Clamp01(age/.04f);
+                var g=new GameObject("SHRINE World Cutting Slash blade");
+                g.transform.SetParent(transform,false);
+                blade=g.AddComponent<ShrineHandSignVisual>();
+                blade.Configure(axis,forward);
             }
-            else
-            {
-                float s=age-SplitAt;
-                float open=Mathf.Clamp01(s/.09f);                       // tears open fast
-                float close=Mathf.Clamp01((s-.35f)/(Life-SplitAt-.35f)); // then seals slowly
-                float shape=open*(1f-close*close);
-                core=Mathf.Lerp(.0006f,.0075f,shape);
-                rim=core+Mathf.Lerp(.0012f,.0028f,shape);
-                alpha=1f-Mathf.Pow(close,3f);
-            }
-            float jitter=age>=SplitAt && age<SplitAt+.25f?UnityEngine.Random.Range(-1f,1f)*.0009f:0f;
-            for(int k=0;k<Rays;k++)
-            {
-                Vector3 d=Ray(-HalfAngle+k*(2f*HalfAngle/(Rays-1)));
-                Vector3 a=origin+d*StartAt,b=origin+d*Range;
-                Quad(a,b,rim,new Color(1f,1f,1f,.85f*alpha),eye,jitter);
-                if(core>0f)Quad(a,b,core,new Color(0f,0f,0f,.97f*alpha),eye,jitter);
-            }
-            mesh.Clear();
-            mesh.SetVertices(v);mesh.SetColors(c);mesh.SetTriangles(t,0,true);
-            // Cracks branching off the cut through the air for a moment after it tears open.
-            if(age>=SplitAt && age<SplitAt+.6f && cracks.Count>0 && ShrineVfx.IsImpact)ShrineVfx.WorldCracks(cracks,normal,age-SplitAt);
+            float k=Mathf.Clamp01(age/Rush);
+            float ease=1f-(1f-k)*(1f-k)*(1f-k);
+            float d=Mathf.Lerp(startDistance,Range,ease);
+            float width=Mathf.Min(320f,2f*d*Mathf.Tan(72f*Mathf.Deg2Rad));
+            float fade=1f-Mathf.InverseLerp(.18f,Life,age);
+            blade.transform.position=origin+forward*d;
+            blade.Tick(origin+forward*d,width,fade,.3f*d);
         }
 
-        /// <summary>A camera-facing strip from a to b whose width is an angle (so it stays the same width on screen).</summary>
-        private void Quad(Vector3 a,Vector3 b,float angle,Color col,Vector3 eye,float jitter)
-        {
-            Vector3 dir=b-a;
-            Vector3 mid=(a+b)*.5f;
-            Vector3 side=Vector3.Cross(dir,mid-eye);
-            if(side.sqrMagnitude<1e-8f)side=normal;
-            side.Normalize();
-            float wa=Mathf.Max(.0004f,Vector3.Distance(a,eye)*angle),wb=Mathf.Max(.0004f,Vector3.Distance(b,eye)*angle);
-            Vector3 ja=side*(Vector3.Distance(a,eye)*jitter),jb=side*(Vector3.Distance(b,eye)*jitter);
-            int i=v.Count;
-            v.Add(a-side*wa+ja);v.Add(a+side*wa+ja);v.Add(b+side*wb+jb);v.Add(b-side*wb+jb);
-            c.Add(col);c.Add(col);c.Add(col);c.Add(col);
-            t.Add(i);t.Add(i+1);t.Add(i+2);t.Add(i);t.Add(i+2);t.Add(i+3);
-            t.Add(i);t.Add(i+2);t.Add(i+1);t.Add(i);t.Add(i+3);t.Add(i+2);
-        }
-
-        private void OnDestroy(){if(mesh)Destroy(mesh);}
+        private void OnDestroy(){}
     }
 }
