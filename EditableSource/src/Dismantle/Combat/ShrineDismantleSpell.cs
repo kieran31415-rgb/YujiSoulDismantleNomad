@@ -36,7 +36,9 @@ namespace ShrineNomad
         // (0.5s = 7.5m wide, 1s = 25m, 2.5s = 100m and 50% thicker; it releases itself at 2.5s).
         private const float SignFormSeconds = .5f, SignMaxSeconds = 2.5f;
         // R46: past 2.5s a second charge (the chant) runs to 5s; letting go after that is the World Cutting Slash.
-        private const float WorldSlashSeconds = 5f;
+        // R51: after the 2.5s sign, the line shows 3.5s later (6s) and the slash is fully charged 5s later (7.5s).
+        private const float WorldLineSeconds = 6f;
+        private const float WorldSlashSeconds = 7.5f;
         private int chantBeat;
         private bool worldReady;
         private const float SignStillTolerance = .07f;   // metres the hand may drift (body-relative) while forming
@@ -652,13 +654,15 @@ namespace ShrineNomad
                     float over=Mathf.InverseLerp(SignMaxSeconds,WorldSlashSeconds,held);
                     int beat=Mathf.Min(3,Mathf.FloorToInt(over*3f+.0001f));
                     if(beat>chantBeat){chantBeat=beat;ShrineVfx.WorldChant(sign,hand,beat);}
-                    if(now>=nextSignBuzz)
+                    // Shakes while charging; silent once fully charged (it shakes again when shot).
+                    if(!worldReady && now>=nextSignBuzz)
                     {
                         nextSignBuzz=now+Mathf.Lerp(.06f,.025f,over);
                         ShrineVfx.Haptic(hand,1f);
                     }
                     ShrineVfx.WorldCharge(sign,hand,over,worldReady);
-                    ShrineWorldWarp.Hold(hand,over,worldReady);   // the space warping along the line the cut will take
+                    if(held>=WorldLineSeconds)   // the white line the cut will take
+                        ShrineWorldWarp.Hold(hand,Mathf.InverseLerp(WorldLineSeconds,WorldSlashSeconds,held),worldReady);
                     if(held>=WorldSlashSeconds && !worldReady)
                     {
                         worldReady=true;ShrineVfx.WorldReady(sign,hand);

@@ -58,7 +58,10 @@ namespace ShrineNomad
         }
 
         /// <summary>Kept for the gate's per-frame call; the animation runs from a driver on the page itself.</summary>
-        internal static void Tick(){}
+        /// <summary>R51: the domain animation plays once per activation of The Fallen; switching The Fallen off
+        /// re-arms it. Without The Fallen the page is not restyled (the Controls explanations still show).</summary>
+        internal static void Tick(){if(!ShrineRuntime.IsActive)played=false;}
+        private static bool played,styled,skip;
 
         private static bool Mine(UIModsMenu.ModMenu menu)
         {
@@ -75,6 +78,10 @@ namespace ShrineNomad
             {
                 if(open!=null)Restore();
                 open=menu;openedAt=Time.unscaledTime;
+                styled=ShrineRuntime.IsActive;
+                skip=styled && played;
+                if(skip)openedAt=Time.unscaledTime-ArtEnd-1f;   // already seen: straight to the finished page
+                if(styled)played=true;
                 if(!Setup(menu)){open=null;return;}
                 nextScan=0f;
                 var area=menu.contentArea.gameObject;
@@ -149,7 +156,15 @@ namespace ShrineNomad
         internal static void Frame(ShrineMenuDriver driver)
         {
             if(open==null || !open.contentArea || driver.gameObject!=open.contentArea.gameObject){driver.enabled=false;return;}
-            try{Animate(Time.unscaledTime-openedAt);}
+            try
+            {
+                if(!styled)
+                {
+                    if(Time.unscaledTime>=nextScan){nextScan=Time.unscaledTime+.5f;Scan();}
+                    return;
+                }
+                Animate(Time.unscaledTime-openedAt);
+            }
             catch(Exception e){if(!warned){warned=true;Debug.LogWarning("[SHRINE Menu] animation stopped: "+e.Message);}driver.enabled=false;}
         }
 
@@ -190,7 +205,7 @@ namespace ShrineNomad
                     if(jjkFont!=null)pFont.SetValue(l.text,jjkFont,null);
                 }
                 else if(jjkFont!=null && !ReferenceEquals(pFont.GetValue(l.text,null),jjkFont))pFont.SetValue(l.text,jjkFont,null);
-                float k=Mathf.Clamp01((t-l.changedAt)/.25f);
+                float k=skip?1f:Mathf.Clamp01((t-l.changedAt)/.25f);
                 Color target=l.header?Header:Blood;
                 pColor.SetValue(l.text,Color.Lerp(l.color,target,k),null);
             }

@@ -147,18 +147,26 @@ namespace ShrineNomad
                 {
                     info.visualLengthMultiplier=6f;info.visualThicknessMultiplier=2f;
                     ShrineFurnaceMarks.MarkDismantle(cr);
-                    done=ShrineTechniqueDamage.Hit(info,1000000f,false,true,true,ShrineAttack.None);
+                    done=Quiet(info);
                 }
             }
             else
             {
                 CleaveHitInfo info=CleaveHitBus.Create(cr,best,bestCol,point,-dirIn,line,true);
-                if(info.Valid)done=ShrineTechniqueDamage.Hit(info,1000000f,false,true,true,ShrineAttack.None);
+                if(info.Valid)done=Quiet(info);
             }
             // Nothing survives it: if the cut could not be queued, the creature dies anyway.
             if(!cr.isKilled && !done){try{cr.Kill();}catch(Exception e){Debug.LogWarning("[SHRINE] World Cutting Slash kill: "+e.Message);}}
             ShrineVfx.WorldHit(point,-dirIn,line);
             return true;
+        }
+
+        /// <summary>R51: the kill without the on-body slash line a landed Dismantle draws.</summary>
+        private static bool Quiet(CleaveHitInfo info)
+        {
+            bool was=CleaveHitBus.Muted;CleaveHitBus.Muted=true;
+            try{return ShrineTechniqueDamage.Hit(info,1000000f,false,true,true,ShrineAttack.None);}
+            finally{CleaveHitBus.Muted=was;}
         }
 
         // R48: no art of its own - the preview line becomes the cut (ShrineWorldWarp.Release).

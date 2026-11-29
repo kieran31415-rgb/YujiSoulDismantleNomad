@@ -13,8 +13,13 @@ namespace CleaveNomad
         public static event Action<CleaveHitInfo> MinorLanded;
         public static event Action<CleaveHitInfo> StrongQueued;
 
+        /// <summary>While true, hits announce nothing (no slash line, no burst): SHRINE uses it for a Dismantle
+        /// with "Connected Dismantle Visual" off, and for the World Cutting Slash.</summary>
+        public static bool Muted;
+
         public static void Minor(CleaveHitInfo hit)
         {
+            if (Muted) return;
             // The cosmetic renderer now constructs one straight line from
             // the ORIGINAL touch point and wrist axis. No expensive
             // per-hit skin baking or collider-ribbon tracing is necessary.
@@ -23,6 +28,7 @@ namespace CleaveNomad
 
         public static void Strong(CleaveHitInfo hit)
         {
+            if (Muted) return;
             Dispatch(StrongQueued, hit);
         }
 

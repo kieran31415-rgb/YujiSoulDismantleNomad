@@ -130,9 +130,10 @@ namespace ShrineNomad
                     Vector3 at=cr.ragdoll!=null && cr.ragdoll.targetPart?cr.ragdoll.targetPart.transform.position:cr.transform.position+Vector3.up*1.2f;
                     Vector3 rel=at-eye;
                     float along=Vector3.Dot(rel,forward);
-                    if(along<1f || along>120f)continue;
+                    if(along<1f)continue;
                     if(Vector3.Angle(forward,rel)>12f)continue;
                     float d=rel.magnitude;
+                    if(d-.45f>=Distance)continue;   // R51: only an enemy nearer than the usual 6m pulls the line in
                     if(d<best)best=d;
                 }
             return best<float.MaxValue?Mathf.Max(.8f,best-.45f):Distance;

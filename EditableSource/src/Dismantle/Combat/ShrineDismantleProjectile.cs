@@ -108,7 +108,7 @@ namespace ShrineNomad
             if(!resolved.Valid)return false;
             resolved.visualLengthMultiplier=2.25f;
             resolved.visualThicknessMultiplier=1.5f;
-            CleaveHitBus.Strong(resolved);
+            if(ShrineDismantleVisibility.ConnectedVisual)CleaveHitBus.Strong(resolved);
             ShrineFurnaceMarks.MarkDismantle(resolved.creature);
             ShrineTechniqueDamage.Hit(resolved,ShrineTechniqueDamage.KarateHP,false,true,false,ShrineAttack.KarateDismantle);
             CleaveV1Cosmetics.PlayCut(resolved.position);
@@ -317,7 +317,7 @@ namespace ShrineNomad
             // Visual distinction is restrained; HP and Zandatsu are unchanged.
             info.visualLengthMultiplier=movement?4.5f:3f;   // strong +50%
             info.visualThicknessMultiplier=movement?1.0f:.9f;   // preview cut thinner (was 1.605/1.44)
-            CleaveHitBus.Strong(info);
+            if(ShrineDismantleVisibility.ConnectedVisual)CleaveHitBus.Strong(info);
             CleaveV1Cosmetics.PlayCut(info.position);
             ShrineFurnaceMarks.MarkDismantle(info.creature);
             return ShrineTechniqueDamage.Hit(info,movement ? ShrineTechniqueDamage.StrongHP : ShrineTechniqueDamage.GripHP,
@@ -347,7 +347,8 @@ namespace ShrineNomad
             if(kind==ShrineDismantleFlightKind.KarateMesh ||
                kind==ShrineDismantleFlightKind.InvisibleKarateMesh)
             {
-                if(kind==ShrineDismantleFlightKind.InvisibleKarateMesh)
+                if(!ShrineDismantleVisibility.ConnectedVisual){}
+                else if(kind==ShrineDismantleFlightKind.InvisibleKarateMesh)
                     CleaveHitBus.Strong(info);
                 else ShrineVfx.OnStrong(info);   // visible flight art draws no hit ribbon; the impact effects still play
                 ShrineFurnaceMarks.MarkDismantle(info.creature);
@@ -357,12 +358,12 @@ namespace ShrineNomad
             }
             // One projectile, one actual HP hit. Only the original invisible
             // mode sends an on-target ribbon; visible mode has its flight art.
-            if(kind==ShrineDismantleFlightKind.InvisibleWeak)
+            if(kind==ShrineDismantleFlightKind.InvisibleWeak && ShrineDismantleVisibility.ConnectedVisual)
                 CleaveHitBus.Minor(info);
             // Detached corpses can still request Zandatsu, but do not layer
             // the 'strong' slash cosmetics on already-dead meshes.
             if(!target.isKilled)CleaveV1Cosmetics.PlayMinorCut(point);
-            ShrineVfx.WeakHit(info.position,info.outward,info.surfaceLine,!target.isKilled);
+            if(ShrineDismantleVisibility.ConnectedVisual)ShrineVfx.WeakHit(info.position,info.outward,info.surfaceLine,!target.isKilled);
             ShrineFurnaceMarks.MarkDismantle(info.creature);
             ShrineTechniqueDamage.Hit(info,attackDamage,true,false,false,attack);
         }

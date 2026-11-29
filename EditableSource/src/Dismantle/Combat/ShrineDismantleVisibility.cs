@@ -13,12 +13,12 @@ namespace ShrineNomad
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Visual Style",
-            "How hard every technique hits on screen. Simple: the original look. Impact: heavier hits you can feel - impact frames, shockwaves, dust, a low thump and stronger controller rumble. High VFX (default): everything in Impact plus sparks, blood mist, extra cut lines, after-images on flying slashes, glowing scissors, a brighter web, fiercer Furnace fire and a denser domain. Costs more performance.",
+            "How hard every technique hits on screen. Simple: the original look. High VFX (default): impact frames, dust, sparks, blood mist, extra cut lines, after-images on flying slashes, glowing scissors, a brighter web, fiercer Furnace fire, a denser domain and stronger controller rumble. Costs more performance.",
             nameof(IntensityValues))]
         [ModOptionOrder(1)]
         public static int VisualIntensity = 2;
         public static ModOptionInt[] IntensityValues()
-        { return new[]{ new ModOptionInt("Simple",0), new ModOptionInt("Impact",1), new ModOptionInt("High VFX",2) }; }
+        { return new[]{ new ModOptionInt("Simple",0), new ModOptionInt("High VFX",2) }; }
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Big Cleave Effect",
@@ -28,9 +28,15 @@ namespace ShrineNomad
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Hand Shockwave",
-            "On (default): with High VFX, a shockwave ring and flash burst from your hand when a Dismantle, the hand sign or Furnace leaves it. Off: no shockwave on your hand (everything else in High VFX stays).")]
+            "Off (default): no shockwave on your hand. On: with High VFX, a shockwave ring and flash burst from your hand when a Dismantle, the hand sign or Furnace leaves it.")]
         [ModOptionOrder(6)]
-        public static bool HandShockwave = true;
+        public static bool HandShockwave = false;
+
+        [ModOptionCategory(Category, CategoryOrder)]
+        [ModOption("Connected Dismantle Visual",
+            "On (default): a Dismantle that lands draws its slash on the enemy, with its hit burst. Off: no slash or burst where a Dismantle lands (the wound and the damage are unchanged).")]
+        [ModOptionOrder(8)]
+        public static bool ConnectedVisual = true;
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Slash After-images",

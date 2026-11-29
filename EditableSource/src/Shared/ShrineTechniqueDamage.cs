@@ -98,6 +98,15 @@ namespace ShrineNomad
         internal static bool Hit(CleaveHitInfo hit,float nominal,bool weak,bool deep,bool showSlash=false,
             ShrineAttack attack=ShrineAttack.None)
         {
+            bool was=CleaveHitBus.Muted;
+            if(attack!=ShrineAttack.None && attack!=ShrineAttack.Cleave && !ShrineDismantleVisibility.ConnectedVisual)
+                CleaveHitBus.Muted=true;
+            try{return HitInner(hit,nominal,weak,deep,showSlash,attack);}
+            finally{CleaveHitBus.Muted=was;}
+        }
+        private static bool HitInner(CleaveHitInfo hit,float nominal,bool weak,bool deep,bool showSlash,
+            ShrineAttack attack)
+        {
             if(!hit.Valid || !hit.creature || hit.creature.isPlayer ||
                nominal<=0f || !hit.creature.gameObject.activeInHierarchy)return false;
             Creature target=hit.creature;

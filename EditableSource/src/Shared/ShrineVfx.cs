@@ -21,7 +21,7 @@ namespace ShrineNomad
     {
         internal const int Regular=0,Impact=1,High=2;
         internal static int Tier
-        {get{return Mathf.Clamp(ShrineDismantleVisibility.VisualIntensity,Regular,High);}}
+        {get{return ShrineDismantleVisibility.VisualIntensity<=Regular?Regular:High;}}   // R51: no Impact tier (an old saved Impact means High VFX)
         internal static bool IsImpact{get{return Tier>=Impact;}}
         internal static bool IsHigh{get{return Tier>=High;}}
         /// <summary>A size factor for the current tier (Regular is always 1).</summary>
@@ -77,6 +77,13 @@ namespace ShrineNomad
             ShrineSoundBank.Play(file,ShrineFurnaceSpell.ModRoot,at,volume);
         }
 
+        /// <summary>A sound with no position: never louder or quieter as you move.</summary>
+        private static void Flat(string file,float volume)
+        {
+            Camera c=Camera.main;
+            ShrineSoundBank.PlayAttached(file,ShrineFurnaceSpell.ModRoot,c?c.transform:null,volume);
+        }
+
         private static Vector3 Eye{get{Camera c=Camera.main;return c?c.transform.position:Vector3.zero;}}
         private static Vector3 ViewNormal(Vector3 at,Vector3 fallback)
         {
@@ -94,7 +101,7 @@ namespace ShrineNomad
         internal static void OnStrong(CleaveHitInfo hit)
         {
             int tier=Tier;
-            if(tier==Regular || !hit.Valid)return;
+            if(tier==Regular || !hit.Valid || CleaveHitBus.Muted)return;
             // One hit, one burst: a lethal hit can announce itself twice in the same instant.
             int id=hit.creature?hit.creature.GetInstanceID():(hit.collider?hit.collider.GetInstanceID():0);
             float now=Time.unscaledTime;
@@ -320,23 +327,23 @@ namespace ShrineNomad
         }
         internal static void WorldReady(Vector3 at,RagdollHand hand)
         {
-            BothHands(1f);
+            // R51: fully charged - the shaking stops (no pulse).
         }
         /// <summary>The release: no blast, no flight - the world goes quiet for an instant.</summary>
         internal static void WorldRelease(Vector3 at,Vector3 forward,Vector3 axis,RagdollHand hand)
         {
             Caster(hand);
-            Haptic(hand,.15f);
-            Sound("light-slash.wav",at,.35f);
+            BothHands(1f);
+            Flat("light-slash.wav",.35f);
         }
         /// <summary>The split (0.2s later): the sound of everything being cut at once.</summary>
         internal static void WorldSplit(Vector3 origin,Vector3 forward,Vector3 axis,Vector3 normal,float range,float halfAngle,RagdollHand hand)
         {
             BothHands(1f);
-            Vector3 front=origin+forward*3f;
-            Sound("heavy-slash.wav",front,1f);
-            Sound("slash-heavy-low.wav",front,1f);
-            Sound("nuke-bomb.wav",origin+forward*20f,.5f);
+            // R51: flat (2D) - the same loudness wherever you stand.
+            Flat("heavy-slash.wav",1f);
+            Flat("slash-heavy-low.wav",1f);
+            Flat("nuke-bomb.wav",.5f);
         }
         /// <summary>Where the cut crosses a surface.</summary>
         internal static void WorldScar(Vector3 p,Vector3 n,Vector3 line,float span)

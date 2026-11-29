@@ -42,18 +42,20 @@ selecting on the spell wheel never casts.
 - Moving the hand during the first half second gives an ordinary Karate chop instead.
 - The slice sound plays where it strikes something, never on a miss (the same for ordinary Karate chops).
 
-**World Cutting Slash : keep holding the hand sign past 2.5s, to 5s, then let go**
+**World Cutting Slash : keep holding the hand sign past 2.5s, to 7.5s, then let go**
 - BOOK > Shrine's Appearance > World Cutting Slash (on by default). Needs Sukuna's True Form unless
   BOOK > Sandbox > WCS Without True Form is on (on by default).
-- From 2.5s a second charge begins: three chant beats (Scale of the Dragon, Recoil, Twin Meteors), the controller
-  shaking harder and harder, and a thin white line across your view at exactly the angle of your hand - the line the
-  cut will take. It lies on the nearest enemy in your sights (just in front of them), otherwise a few metres out, and
-  spreads from a short line to your whole view by 5s, when it turns bright (ready).
-- Let go after 5s: the line itself becomes the cut - it freezes where it is, flashes, and opens into a thin black cut
-  with white edges, and everything on that plane in front of you (a 160 degree fan, 120m out) is cut at the same
-  instant: every wall and floor it crosses gets one continuous cut, and every creature it crosses is killed and cut
-  in two. Nothing blocks it.
-- Let go between 2.5s and 5s: the ordinary 50m charged slash.
+- From 2.5s a second charge begins: three chant beats (Scale of the Dragon, Recoil, Twin Meteors) and the controller
+  shaking harder and harder. At 6s (3.5s into the second charge) a thin white line appears across your view at exactly
+  the angle of your hand - the line the cut will take. It lies 6m out, or just in front of an enemy in your sights
+  if they are nearer than that, and spreads to your whole view by 7.5s: fully charged, it turns bright and the
+  shaking stops.
+- Let go after 7.5s: both controllers shake, the line itself becomes the cut - it freezes, flashes, and opens into a
+  thin black cut with white edges, and everything on that plane in front of you (a 160 degree fan, 120m out) is cut
+  at the same instant: every wall and floor it crosses gets one continuous cut, and every creature it crosses is
+  killed and cut in two (no hit slash is drawn on them). Nothing blocks it. Its sound is flat: the same loudness
+  wherever you are.
+- Let go between 2.5s and 7.5s: the ordinary 50m charged slash.
 
 **Held-up barrage sign : Dismantle selected + palm facing UP + press Trigger, then press the spell-wheel button**
 - With the palm up, a trigger press opens the hand into the sign instead of a barrage. Let go of the trigger: it stays.
@@ -234,8 +236,9 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
   without The Fallen), Binding Vow: Furnace Trade Off.
 - **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form, True Form Height.
 - **Shrine Appearance** — Yuji's Shrine, Combined Shrine, Aim Charged Karate Dismantle, World Cutting Slash.
-- **Visuals** — Visual Style (Simple / Impact / High VFX), Visible Dismantles, Dismantle Surface Cuts, Big Cleave
-  Effect, Slash Colour, Hand Shockwave, Slash After-images (High VFX: every flying Dismantle leaves after-images).
+- **Visuals** — Visual Style (Simple / High VFX), Visible Dismantles, Dismantle Surface Cuts, Big Cleave
+  Effect, Slash Colour, Hand Shockwave (off by default), Slash After-images (High VFX: every flying Dismantle leaves
+  after-images), Connected Dismantle Visual (on by default; off = no slash or burst drawn where a Dismantle lands).
   Surface cuts stay dark whatever the Slash Colour (Pure White included).
 - **CE Reinforcement & Output** — CE Reinforcement (every body boost and Hyperfocus perception), Double Jumps,
   CT Output, Amplified Spell Output, Amplified Strength (lift, punches, knockback, kicks), Amplified Movement
