@@ -66,6 +66,11 @@ namespace ShrineNomad {
   [ModOptionOrder(4)]
   public static bool TrueFormHeight=true;
 
+  [ModOptionCategory(ShrineFingerSettings.IncarnationCategory,ShrineFingerSettings.IncarnationOrder)]
+  [ModOption("Sukuna's Head","On (default): in Sukuna's True Form your head is replaced by Sukuna's own (from the model: his face, the growth with its eyes, his hair, neutral expression), joined to your neck. Off: your own head with the growth and hair added.")]
+  [ModOptionOrder(5)]
+  public static bool TrueFormHead=true;
+
 
 
  }

@@ -13,7 +13,7 @@ uv=np.c_[shade,np.full(len(v),0.5)]
 pickle.dump((v,f,uv),open('hair/final.pkl','wb'))
 # 1-D colour ramp (crevice -> base -> lit tip), Sukuna's salmon pink
 W=256;t=np.linspace(0,1,W)[:,None]
-k=np.array([[0.0,0.28,0.10,0.12],[0.35,0.62,0.28,0.31],[0.65,0.90,0.52,0.54],[1.0,1.00,0.76,0.74]])
+k=np.array([[0.0,0.52,0.26,0.28],[0.35,0.70,0.36,0.38],[0.65,0.90,0.52,0.54],[1.0,1.00,0.76,0.74]])
 col=np.stack([np.interp(t[:,0],k[:,0],k[:,i]) for i in (1,2,3)],1)
 img=np.repeat((col*255).astype(np.uint8)[None],8,0);Image.fromarray(img).save('hair/hair_ramp.png')
 print(len(v),len(f),'shade',np.percentile(shade,[5,50,95]).round(2))

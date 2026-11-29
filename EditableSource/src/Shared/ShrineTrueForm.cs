@@ -17,7 +17,7 @@ namespace ShrineNomad
     ///  - a hole cut in the belly under the mouth so its cavity is visible.
     /// Positions are worked out in the skin mesh's bind-pose space, so the pose at build time does not matter.
     /// </summary>
-    internal sealed class ShrineTrueForm
+    internal sealed partial class ShrineTrueForm
     {
         // ---- model constants (Assets/TrueForm was exported in model metres, relative to the model's eye centre) ----
         private const float ModelEyeHeight=1.753f;          // model feet to eye centre
@@ -249,6 +249,7 @@ namespace ShrineNomad
             }
             bool show=emerge>.35f;
             SetHoles(show);
+            ShowHead(show);
             foreach(Piece p in pieces)
             {
                 if(!p.renderer)continue;
@@ -307,6 +308,7 @@ namespace ShrineNomad
         {
             var clock=System.Diagnostics.Stopwatch.StartNew();
             Teardown();
+            builtWithHead=ShrineFallenSettings.TrueFormHead;
             if(!player.ragdoll || !player.centerEyes)throw new InvalidOperationException("player has no ragdoll/eyes yet");
             Transform head=PartBone(player,RagdollPart.Type.Head),torso=PartBone(player,RagdollPart.Type.Torso);
             Transform leftArm=PartBone(player,RagdollPart.Type.LeftArm),rightArm=PartBone(player,RagdollPart.Type.RightArm);
@@ -361,8 +363,19 @@ namespace ShrineNomad
                 SurfaceGrid face=Surface(headSkin,faceFrame,-.14f,.14f,-.17f,.15f,.004f);
                 if(face.Filled>40)
                 {
-                    AddPiece(dir,"face_growth",headSkin,faceFrame,face,Color.white,.35f);
-                    AddPiece(dir,"face_eyes",headSkin,faceFrame,face,Color.white,.85f);
+                    // Sukuna's own head replaces the player's (it carries the face growth and eyes itself); if it
+                    // can't be fitted to this body, the growth and eyes are added onto the player's face instead.
+                    bool replaced=false;
+                    if(builtWithHead)
+                    {
+                        try{replaced=AddHead(dir,all,headSkin,head,faceFrame);}
+                        catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] head replacement skipped: "+e.Message);RestoreHead();}
+                    }
+                    if(!replaced)
+                    {
+                        AddPiece(dir,"face_growth",headSkin,faceFrame,face,Color.white,.35f);
+                        AddPiece(dir,"face_eyes",headSkin,faceFrame,face,Color.white,.85f);
+                    }
                     try{AddHair(dir,headSkin,head,faceFrame);}
                     catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] hair skipped: "+e.Message);}
                 }
@@ -608,6 +621,7 @@ namespace ShrineNomad
             float top,back,half,bridge;
             if(!HeadSize(head,f,out top,out back,out half,out bridge)){Debug.LogWarning("[SHRINE TrueForm] head size unreadable; hair skipped");return;}
             float sx=Mathf.Clamp(half/ModelHalf,.75f,1.2f),sy=Mathf.Clamp(top/ModelTop,.75f,1.2f),sz=Mathf.Clamp(back/ModelBack,.75f,1.2f);
+            if(headScale>0f)sx=sy=sz=headScale;   // sits on Sukuna's head, which is scaled uniformly
             int count;float[] data;int[] tris;
             using(var reader=new BinaryReader(File.OpenRead(meshPath)))
             {
@@ -712,14 +726,23 @@ namespace ShrineNomad
         /// <summary>Colour ratio that turns the model's skin into this body's skin (for the lip and eyelid patches).</summary>
         private static Color SkinTone(SkinnedMeshRenderer r)
         {
+            Color game;
+            if(!GameSkin(r,out game))return Color.white;
+            return new Color(Mathf.Clamp(game.r/PatchNeutral,.35f,1.9f),Mathf.Clamp(game.g/PatchNeutral,.35f,1.9f),Mathf.Clamp(game.b/PatchNeutral,.35f,1.9f),1f);
+        }
+
+        /// <summary>Median skin colour of this renderer's skin texture times its tint (false if unreadable).</summary>
+        private static bool GameSkin(SkinnedMeshRenderer r,out Color game)
+        {
+            game=Color.white;
             try
             {
                 Material skin=null;
                 foreach(Material s in r.sharedMaterials)if(s && !ShrineFallenMarkings.IsClothingMaterial(s.name)){skin=s;break;}
-                if(!skin)return Color.white;
+                if(!skin)return false;
                 Texture basis=skin.HasProperty("_BaseMap")?skin.GetTexture("_BaseMap"):skin.HasProperty("_MainTex")?skin.GetTexture("_MainTex"):null;
                 Color tint=skin.HasProperty("_BaseColor")?skin.GetColor("_BaseColor"):skin.HasProperty("_Color")?skin.GetColor("_Color"):Color.white;
-                if(!basis)return Color.white;
+                if(!basis)return false;
                 var rt=RenderTexture.GetTemporary(32,32,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
                 RenderTexture previous=RenderTexture.active;
                 var read=new Texture2D(32,32,TextureFormat.RGBA32,false);
@@ -737,12 +760,12 @@ namespace ShrineNomad
                     if(mx<.12f || mx>.97f || rr<bb)continue;   // skip padding, highlights and non-skin blues
                     rs.Add(rr);gs.Add(gg);bs.Add(bb);
                 }
-                if(rs.Count<20)return Color.white;
+                if(rs.Count<20)return false;
                 rs.Sort();gs.Sort();bs.Sort();int m=rs.Count/2;
-                Color game=new Color(rs[m]*tint.r,gs[m]*tint.g,bs[m]*tint.b);
-                return new Color(Mathf.Clamp(game.r/PatchNeutral,.35f,1.9f),Mathf.Clamp(game.g/PatchNeutral,.35f,1.9f),Mathf.Clamp(game.b/PatchNeutral,.35f,1.9f),1f);
+                game=new Color(rs[m]*tint.r,gs[m]*tint.g,bs[m]*tint.b);
+                return true;
             }
-            catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] skin tone read failed: "+e.Message);return Color.white;}
+            catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] skin tone read failed: "+e.Message);return false;}
         }
 
         // ------------------------------------------------------------------ belly opening
@@ -1093,6 +1116,7 @@ namespace ShrineNomad
             foreach(Hole h in holes)
                 if(!h.renderer || (h.renderer.sharedMesh!=h.original && h.renderer.sharedMesh!=h.holed))return true;
             foreach(Piece p in pieces)if(!p.reference)return true;
+            if(builtWithHead!=ShrineFallenSettings.TrueFormHead)return true;   // head replacement switched in the menu
             foreach(SkinnedMeshRenderer r in player.GetComponentsInChildren<SkinnedMeshRenderer>(false))
             {
                 if(!Usable(r))continue;
@@ -1105,6 +1129,7 @@ namespace ShrineNomad
         {
             foreach(Renderer r in hiddenHair)if(r)r.enabled=true;
             hiddenHair.Clear();
+            RestoreHead();
             ReleaseCasting();
             SetHoles(false);
             foreach(ArmClone a in arms)
