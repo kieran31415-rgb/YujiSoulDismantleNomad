@@ -92,6 +92,41 @@ namespace ShrineNomad
             Debug.Log("[SHRINE Fuga] arrow loosed: lands "+Vector3.Distance(viewer,epi).ToString("F1")+"m away in "+flight.ToString("F2")+"s (scale "+U.ToString("F0")+"m)");
         }
 
+        /// <summary>R59: the arrow is a real arrow now (it flies and hits like the regular Furnace arrow): the blast begins
+        /// straight away where it struck (brought down to the ground under that point).</summary>
+        internal void BeginAt(Vector3 centreOfDomain,Vector3 from,Vector3 impact,Creature user,float reachOverride=-1f)
+        {
+            Stop();
+            reach=reachOverride>0f?reachOverride:ShrineDomainConfig.BlastRadius;
+            domainCentre=centreOfDomain;start=from;
+            Camera cam=Camera.main;
+            Vector3 viewer=cam?cam.transform.position:from;
+            epi=GroundBelow(impact);
+            Vector3 flat=epi-viewer;flat.y=0f;
+            U=Mathf.Clamp(flat.magnitude,22f,100f);
+            fwd=flat.sqrMagnitude>1e-6f?flat.normalized:Vector3.forward;
+            right=Vector3.Cross(Vector3.up,fwd).normalized;
+            flight=0f;
+            startTime=ShrineFocusTime.Now;
+            impacted=roarPlayed=foldPlayed=false;
+            BuildVeins();
+            Running=true;
+            Debug.Log("[SHRINE Fuga] impact "+Vector3.Distance(viewer,epi).ToString("F1")+"m away (scale "+U.ToString("F0")+"m)");
+        }
+        /// <summary>The ground under a point (the world, never a creature); the point itself when nothing is found.</summary>
+        private static Vector3 GroundBelow(Vector3 p)
+        {
+            try
+            {
+                float best=float.MaxValue;Vector3 g=p;
+                foreach(RaycastHit h in Physics.RaycastAll(p+Vector3.up*1.5f,Vector3.down,120f,~0,QueryTriggerInteraction.Ignore))
+                    if(h.collider && h.distance<best && !h.collider.GetComponentInParent<Creature>() && ShrineCollisionResolver.IsWorld(h.collider))
+                    {best=h.distance;g=h.point;}
+                return g;
+            }
+            catch(Exception){return p;}
+        }
+
         /// <summary>Where the arrow lands: the first enemy or world surface along the aim (20m - or 60% of a small
         /// domain - to 80% of the domain),
         /// else a point straight ahead; always brought down to the ground.</summary>

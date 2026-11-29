@@ -31,18 +31,19 @@ namespace ShrineNomad
         { return new[]{ new ModOptionInt("Regular",Regular), new ModOptionInt("Skin Deep Only",SkinDeep), new ModOptionInt("One Shot",OneShot) }; }
 
         // R58: how long the Karate hand sign must be held for the World Cutting Slash (tenths of a second).
-        internal const int WcsTimeDefault=75;
+        internal const int WcsTimeDefault=60;
         public static ModOptionInt[] WcsTimeValues()
         {
-            var v=new ModOptionInt[16];
-            for(int i=0;i<16;i++)v[i]=new ModOptionInt((i*.5f).ToString("0.0")+"s"+(i==15?" (default)":i==0?" (any Karate)":""),i*5);
+            // R59: 0.5s to 7.5s in half seconds, 6s by default.
+            var v=new ModOptionInt[15];
+            for(int i=0;i<15;i++){int t=(i+1)*5;v[i]=new ModOptionInt((t/10f).ToString("0.0")+"s"+(t==WcsTimeDefault?" (default)":""),t);}
             return v;
         }
         [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Time Needed For WCS","How long the Karate hand sign (grip held, hand still) must be held before letting go releases the World Cutting Slash. 7.5s by default. Lower it to make it faster; at 0s any Karate Dismantle - a chop or a tap of the grip - is a World Cutting Slash.",nameof(WcsTimeValues))]
+        [ModOption("Time Needed For WCS","How long the Karate hand sign (grip held, hand still) must be held before letting go releases the World Cutting Slash: 0.5s to 7.5s, 6s by default. The chant and the white line keep their places in the charge, sped up or slowed to fit.",nameof(WcsTimeValues))]
         [ModOptionOrder(4)] public static int WcsTime=WcsTimeDefault;
         /// <summary>Seconds of hand-sign hold for the World Cutting Slash.</summary>
-        internal static float WcsSeconds{get{return Mathf.Clamp(WcsTime,0,75)/10f;}}
+        internal static float WcsSeconds{get{return Mathf.Clamp(WcsTime,5,75)/10f;}}
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Weak Dismantle (Barrage)","Palm-forward trigger stream. Regular: normal. Skin Deep Only: cuts the skin, never kills or dismembers. One Shot: every slash kills and slices.",nameof(ModeValues))]

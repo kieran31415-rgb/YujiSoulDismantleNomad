@@ -42,22 +42,22 @@ selecting on the spell wheel never casts.
 - Moving the hand during the first half second gives an ordinary Karate chop instead.
 - The slice sound plays where it strikes something, never on a miss (the same for ordinary Karate chops).
 
-**World Cutting Slash : keep holding the hand sign past 2.5s, to 7.5s, then let go**
+**World Cutting Slash : keep holding the hand sign past 2s, to 6s, then let go**
 - BOOK > Shrine's Appearance > World Cutting Slash (on by default). Needs Sukuna's True Form unless
   BOOK > Sandbox > WCS Without True Form is on (on by default).
-- The times below are the defaults: BOOK > Sandbox > Time Needed For WCS (7.5s) shortens the whole charge in
-  proportion; at 0s every Karate Dismantle (a chop or a tap of the grip) is a World Cutting Slash.
-- From 2.5s a second charge begins: three chant beats (Scale of the Dragon, Recoil, Twin Meteors) and the controller
-  shaking harder and harder. At 6s (3.5s into the second charge) a thin white line appears across your view at exactly
+- The times below are the defaults: BOOK > Sandbox > Time Needed For WCS (0.5s to 7.5s, 6s by default) sets the
+  whole charge; the chant starts at a third of it (at most 2.5s) and the line shows at 80% of it.
+- From 2s a second charge begins: three chant beats (Scale of the Dragon, Recoil, Twin Meteors) and the controller
+  shaking harder and harder. At 4.8s a thin white line appears across your view at exactly
   the angle of your hand - the line the cut will take. It lies 6m out, or just in front of an enemy in your sights
-  if they are nearer than that, and spreads to your whole view by 7.5s: fully charged, it turns bright and the
+  if they are nearer than that, and spreads to your whole view by 6s: fully charged, it turns bright and the
   shaking stops.
-- Let go after 7.5s: both controllers shake, the line itself becomes the cut - it freezes, flashes, and opens into a
+- Let go after 6s: both controllers shake, the line itself becomes the cut - it freezes, flashes, and opens into a
   thin black cut with white edges, and everything on that plane in front of you (a 160 degree fan, 120m out) is cut
   at the same instant: every wall and floor it crosses gets one continuous cut, and every creature it crosses is
   killed and cut in two (no hit slash is drawn on them). Nothing blocks it. Its sound is flat: the same loudness
   wherever you are.
-- Let go between 2.5s and 7.5s: the ordinary 50m charged slash.
+- Let go between 2.5s and 6s: the ordinary 50m charged slash.
 
 **Held-up barrage sign : Dismantle selected + palm facing UP + press Trigger, then press the spell-wheel button**
 - With the palm up, a trigger press opens the hand into the sign instead of a barrage. Let go of the trigger: it stays.
@@ -96,8 +96,9 @@ selecting on the spell wheel never casts.
 - Anywhere - in any of your domains or with no domain at all - select Furnace on both hands and hold both
   Triggers: you are at once fully ignited (palms burning; in a debris domain the debris is heated too).
 - Bring the hands together (closer than 30cm): the arrow forms.
-- Press Grip, draw one hand back like a bow, and let go of the Grip to fire (letting go of the Triggers also
-  fires). It aims along the draw, otherwise where you look.
+- Then it works exactly like the regular Furnace arrow: press Grip with one hand and pull it back at least 30cm
+  like a bowstring, then let go of the Grip to fire along the draw line (letting go earlier keeps the arrow).
+  It flies as a real arrow and the blast starts wherever it hits - an enemy, a wall or the ground.
 - Without a domain the blast reaches 200m from you; in a domain it reaches the domain's edge and ends the domain.
 - While this is on, Furnace on both hands is always this - the regular one-hand Furnace is unchanged.
   Turn the setting off for the full version below (domain only).
@@ -107,9 +108,9 @@ selecting on the spell wheel never casts.
 2. Hold both Triggers (62%) with the palms facing you until the palms catch fire.
 3. Spread the arms out to the sides, palms over 1.05m apart near shoulder height, and hold it: the debris heats up.
 4. When it is fully heated, bring the hands back together (closer than 30cm): the arrow forms.
-5. Push one hand forward and pull the other back at least 30cm, like a bow.
-6. Release the drawn hand's Trigger to fire. Your arrow flies where you aim it (it lands on the first enemy or
-   surface it meets, 20m to 80% of the domain away, else straight ahead) and everything ignites where it lands:
+5. Press Grip with one hand and pull it back at least 30cm, like a bowstring (as with the regular Furnace).
+6. Let go of the Grip to fire along the draw line. Your arrow flies like the regular Furnace arrow and everything
+   ignites wherever it hits - an enemy, a wall or the ground:
    a white flash, a fireball erupting with a ring of fire racing over the ground, then one solid column of fire -
    a white-hot core inside orange and red layers that roll upward, widest at the ground, narrowing gently and
    swaying back and forth - with bright threads spiralling up it, heat rings climbing it, red ribbons peeling
@@ -267,8 +268,8 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
 - **Controls** — every move written out, in order: Dismantle (Weak Barrage, Preview, Grip, Karate, Charged Karate,
   World Cutting Slash, Barrage Sign, Palm Guard), Cleave (Cleave, Swipe, Strong Cleave, Spiderweb, Combined Shrine),
   Furnace, Domain Amped Furnace, Domain Expansion, The Fallen, Incarnation, Cursed Technique Burnout.
-- **Sandbox** — Finger Count (1–20), Simplistic Furnace, Without Conditions, Time Needed For WCS (0–7.5s,
-  7.5s by default), Domain Furnace Without Conditions (on by default), Weak Dismantle, WCS Without True Form
+- **Sandbox** — Finger Count (1–20), Simplistic Furnace, Without Conditions, Time Needed For WCS (0.5–7.5s,
+  6s by default), Domain Furnace Without Conditions (on by default), Weak Dismantle, WCS Without True Form
   (on by default; off = the World Cutting Slash needs Sukuna's True Form), then the damage modes of Strong
   Dismantle, Grip Cut, Karate, Hand Sign and Cleave (Weak Dismantle's is sixth): Regular / Skin Deep Only / One Shot.
 - **Voice Lines** — Fuga, Domain Expansion.

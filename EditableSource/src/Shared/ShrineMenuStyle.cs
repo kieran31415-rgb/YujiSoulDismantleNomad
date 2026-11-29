@@ -12,7 +12,9 @@ namespace ShrineNomad
     ///  0.0-1.0s  the page opens exactly as normal;
     ///  1.0-2.4s  a black circle (behind the words, clipped to this page) grows from the middle to its corners;
     ///            each label turns blood red, in the Jujutsu Kaisen font, as the circle's edge passes it;
-    ///  2.4-3.5s  with the page black, the Malevolent Shrine artwork rises out of it.
+    ///  2.4-4.0s  with the page black, the Malevolent Shrine forms like the domain's own: the skulls first, rising
+    ///            up from the bottom of the page, then the shrine itself rising up behind them (R59: both stay inside
+    ///            the page - they move through their own texture coordinates, never outside the book).
     /// After that the colour and font are held every frame (the game's UI kept turning labels white).
     /// Other mods' pages are never touched. UnityEngine.UI and TextMeshPro are not compile references, so their
     /// components are reached by reflection (RawImage, TMP_Text and TMP_FontAsset).
@@ -21,9 +23,9 @@ namespace ShrineNomad
     {
         private static readonly Color Blood=new Color(.72f,.02f,.02f,1f);
         private static readonly Color Header=new Color(.95f,.06f,.04f,1f);
-        private const string BackgroundName="SHRINE_MenuBackground",CircleName="SHRINE_MenuDomain",ClipName="SHRINE_MenuDomainClip";
+        private const string ShrineName="SHRINE_MenuShrine",SkullsName="SHRINE_MenuSkulls",CircleName="SHRINE_MenuDomain",ClipName="SHRINE_MenuDomainClip";
         private static RectTransform clipFrame,host;
-        private const float Wait=1f,CircleEnd=2.4f,ArtEnd=3.5f;
+        private const float Wait=1f,CircleEnd=2.4f,SkullsEnd=3.2f,ShrineStart=2.9f,ArtEnd=4.0f;
 
         private sealed class Label { internal Component text; internal object font; internal Color color; internal Vector4 margin; internal bool header; internal int order; internal float changedAt=-1f; }
 
@@ -31,7 +33,7 @@ namespace ShrineNomad
         private static string root;
         private static UIModsMenu.ModMenu open;
         private static float openedAt;
-        private static Texture2D background,circle;
+        private static Texture2D background,circle,shrineTex,skullsTex;
         private static object jjkFont;private static bool fontTried;
         private static Type rawImageType,tmpType;
         private static PropertyInfo pColor,pFont,pMargin,pRawTexture,pRawColor,pRawUv,pRaycast;
@@ -39,8 +41,8 @@ namespace ShrineNomad
         private static readonly List<Label> ordered=new List<Label>();
         private static float nextScan;
         private static bool warned;
-        private static RectTransform bgRect,circleRect;
-        private static Component bgRaw,circleRaw;
+        private static RectTransform shrineRect,skullsRect,circleRect;
+        private static Component shrineRaw,skullsRaw,circleRaw;
 
         internal static void Hook(string modRoot)
         {
@@ -106,16 +108,18 @@ namespace ShrineNomad
             }
             if(!LoadArt())return false;
             Transform area=menu.contentArea.transform;
-            bgRect=Layer(area,BackgroundName,background,true);
+            Transform oldBg=area.Find("SHRINE_MenuBackground");if(oldBg)UnityEngine.Object.Destroy(oldBg.gameObject);
             // R49: the circle lives in the page's viewport (the content's parent), behind the whole option list and
             // stretched over the visible page; it is clipped by drawing it through its own texture coordinates (no
             // mask: the R38 RectMask2D frame, then the layout, hid it). Pure black.
             Transform old=area.Find(ClipName);if(old)UnityEngine.Object.Destroy(old.gameObject);
             host=area.parent?(RectTransform)area.parent:(RectTransform)area;
             circleRect=Layer(host,CircleName,circle,true);
-            IgnoreLayout(circleRect.gameObject);IgnoreLayout(bgRect.gameObject);
+            shrineRect=Layer(host,ShrineName,shrineTex,true);
+            skullsRect=Layer(host,SkullsName,skullsTex,true);
+            IgnoreLayout(circleRect.gameObject);IgnoreLayout(shrineRect.gameObject);IgnoreLayout(skullsRect.gameObject);
             LogHierarchy(host);
-            bgRaw=bgRect.GetComponent(rawImageType);circleRaw=circleRect.GetComponent(rawImageType);
+            shrineRaw=shrineRect.GetComponent(rawImageType);skullsRaw=skullsRect.GetComponent(rawImageType);circleRaw=circleRect.GetComponent(rawImageType);
             LoadFont(area);
             return true;
         }
@@ -183,7 +187,12 @@ namespace ShrineNomad
             if(circleRect.parent!=page)circleRect.SetParent(page,false);
             circleRect.SetAsFirstSibling();
             circleRect.anchorMin=Vector2.zero;circleRect.anchorMax=Vector2.one;circleRect.offsetMin=Vector2.zero;circleRect.offsetMax=Vector2.zero;
-            if(bgRect && bgRect.parent==area)bgRect.SetAsFirstSibling();
+            foreach(RectTransform art in new[]{shrineRect,skullsRect})
+            {
+                if(art.parent!=page)art.SetParent(page,false);
+                art.anchorMin=Vector2.zero;art.anchorMax=Vector2.one;art.offsetMin=Vector2.zero;art.offsetMax=Vector2.zero;
+            }
+            shrineRect.SetSiblingIndex(1);skullsRect.SetSiblingIndex(2);
 
             // 1. The domain expands from the middle of the page to its corners.
             float full=Mathf.Sqrt(pr.width*pr.width+pr.height*pr.height)*.5f+4f;
@@ -212,22 +221,28 @@ namespace ShrineNomad
                 pColor.SetValue(l.text,Color.Lerp(l.color,target,k),null);
             }
 
-            // 3. Once the domain fills the page, the shrine rises out of it.
-            bool artOn=t>=CircleEnd;
-            if(bgRect.gameObject.activeSelf!=artOn)bgRect.gameObject.SetActive(artOn);
-            if(artOn)
-            {
-                float a=Mathf.Clamp01((t-CircleEnd)/(ArtEnd-CircleEnd));float ease=1f-(1f-a)*(1f-a)*(1f-a);
-                float drop=(1f-ease)*r.height*.16f;
-                bgRect.offsetMin=new Vector2(0f,-drop);bgRect.offsetMax=new Vector2(0f,-drop);
-                float bright=Mathf.Lerp(.2f,1f,ease);
-                pRawColor.SetValue(bgRaw,new Color(bright,bright,bright,ease),null);
-                if(r.width>1f && r.height>1f)
-                {
-                    float aspect=r.width/r.height;
-                    pRawUv.SetValue(bgRaw,aspect>=1f?new Rect(0f,(1f-1f/aspect)*.5f,1f,1f/aspect):new Rect((1f-aspect)*.5f,0f,aspect,1f),null);
-                }
-            }
+            // 3. Once the domain fills the page it forms like the domain does: the skulls rise first, then the shrine
+            // rises up behind them. Both fill the page (cropped to its shape) and move only through their texture
+            // coordinates, so nothing ever shows outside the page.
+            Rect cover;
+            float aspect=pr.width>1f && pr.height>1f?pr.width/pr.height:1f;
+            cover=aspect>=1f?new Rect(0f,(1f-1f/aspect)*.5f,1f,1f/aspect):new Rect((1f-aspect)*.5f,0f,aspect,1f);
+            RiseIn(skullsRect,skullsRaw,cover,(t-CircleEnd)/(SkullsEnd-CircleEnd),.16f);
+            RiseIn(shrineRect,shrineRaw,cover,(t-ShrineStart)/(ArtEnd-ShrineStart),.42f);
+        }
+
+        /// <summary>One art layer rising into place (a: 0..1 progress; drop: how far below it starts, in page heights).</summary>
+        private static void RiseIn(RectTransform rt,Component raw,Rect cover,float a,float drop)
+        {
+            bool on=a>0f;
+            if(rt.gameObject.activeSelf!=on)rt.gameObject.SetActive(on);
+            if(!on)return;
+            a=Mathf.Clamp01(a);
+            float ease=1f-(1f-a)*(1f-a)*(1f-a);
+            Rect uv=cover;uv.y+=(1f-ease)*drop*cover.height;   // the window higher up the picture = the picture lower down
+            pRawUv.SetValue(raw,uv,null);
+            float bright=Mathf.Lerp(.25f,1f,ease);
+            pRawColor.SetValue(raw,new Color(bright,bright,bright,Mathf.Clamp01(a*2.5f)),null);
         }
 
         /// <summary>Finds every label on the page (and our name in the mod list) and remembers its own look.</summary>
@@ -275,6 +290,7 @@ namespace ShrineNomad
                     Transform row=c.transform;
                     while(row.parent && !row.parent.GetComponent(layoutGroup))row=row.parent;
                     if(!row.parent)break;
+                    HideToggleWords(row,c);
                     string name="SHRINE_Explain_"+entry[0];
                     if(row.parent.Find(name))break;
                     float height=Mathf.Clamp(entry[1].Length*.42f,60f,200f);
@@ -302,6 +318,25 @@ namespace ShrineNomad
                     }
                     break;
                 }
+            }
+        }
+
+        /// <summary>R59: a Controls entry is a button only for its explanation - hide the Enable/Disable (On/Off) words and
+        /// the switch they sit on, in that entry's row.</summary>
+        private static void HideToggleWords(Transform row,Component label)
+        {
+            Type selectable=Type.GetType("UnityEngine.UI.Selectable, UnityEngine.UI");
+            foreach(Component t in row.GetComponentsInChildren(tmpType,true))
+            {
+                if(!t || t==label)continue;
+                string w=((pText.GetValue(t,null) as string)??"").Trim().ToLowerInvariant();
+                if(w!="enable" && w!="disable" && w!="enabled" && w!="disabled" && w!="on" && w!="off")continue;
+                Transform hide=t.transform;
+                // The switch itself (the nearest button above the words, short of the row and of the entry's label).
+                if(selectable!=null)
+                    for(Transform p=t.transform;p && p!=row;p=p.parent)
+                        if(p.GetComponent(selectable) && !label.transform.IsChildOf(p)){hide=p;break;}
+                if(hide.gameObject.activeSelf)hide.gameObject.SetActive(false);
             }
         }
 
@@ -338,7 +373,8 @@ namespace ShrineNomad
                 try{pFont.SetValue(l.text,l.font,null);pColor.SetValue(l.text,l.color,null);pMargin.SetValue(l.text,l.margin,null);}catch(Exception){}
             }
             labels.Clear();ordered.Clear();
-            if(bgRect)bgRect.gameObject.SetActive(false);
+            if(shrineRect)shrineRect.gameObject.SetActive(false);
+            if(skullsRect)skullsRect.gameObject.SetActive(false);
             if(circleRect)circleRect.gameObject.SetActive(false);
             if(clipFrame)clipFrame.gameObject.SetActive(false);
         }
@@ -356,13 +392,34 @@ namespace ShrineNomad
                 }
                 circle.SetPixels32(px);circle.Apply();
             }
-            if(background)return true;
+            if(background && shrineTex && skullsTex)return true;
             if(String.IsNullOrEmpty(root))return false;
             string path=Path.Combine(root,"Assets","UI","menu_background.jpg");
             if(!File.Exists(path)){Debug.LogWarning("[SHRINE Menu] missing "+path);return false;}
             background=new Texture2D(2,2,TextureFormat.RGB24,true);
             if(!ImageConversion.LoadImage(background,File.ReadAllBytes(path),false)){UnityEngine.Object.Destroy(background);background=null;return false;}
             background.name="SHRINE Malevolent Shrine menu";background.wrapMode=TextureWrapMode.Clamp;background.filterMode=FilterMode.Trilinear;background.anisoLevel=4;
+            // R59: the picture split in two at the skull line (about a third up), with a soft seam: the skulls in front,
+            // the shrine behind them, so each can rise on its own.
+            Color32[] src=background.GetPixels32();
+            int W=background.width,H=background.height;
+            var below=new Color32[src.Length];var above=new Color32[src.Length];
+            for(int y=0;y<H;y++)
+            {
+                float v=(y+.5f)/H;
+                float k=Mathf.Clamp01((v-.30f)/.08f);k=k*k*(3f-2f*k);   // 0 = skulls, 1 = shrine
+                byte aSk=(byte)(255*(1f-k)),aSh=(byte)(255*k);
+                for(int x=0;x<W;x++)
+                {
+                    Color32 c=src[y*W+x];
+                    below[y*W+x]=new Color32(c.r,c.g,c.b,aSk);
+                    above[y*W+x]=new Color32(c.r,c.g,c.b,aSh);
+                }
+            }
+            skullsTex=new Texture2D(W,H,TextureFormat.RGBA32,true){name="SHRINE menu skulls",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear,anisoLevel=4};
+            skullsTex.SetPixels32(below);skullsTex.Apply(true);
+            shrineTex=new Texture2D(W,H,TextureFormat.RGBA32,true){name="SHRINE menu shrine",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Trilinear,anisoLevel=4};
+            shrineTex.SetPixels32(above);shrineTex.Apply(true);
             return true;
         }
 

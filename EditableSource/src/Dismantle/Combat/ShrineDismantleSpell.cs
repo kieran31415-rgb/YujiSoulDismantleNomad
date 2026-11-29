@@ -37,7 +37,7 @@ namespace ShrineNomad
         private const float SignFormSeconds = .5f, SignMaxSeconds = 2.5f;
         // R46: past 2.5s a second charge (the chant) runs to 5s; letting go after that is the World Cutting Slash.
         // R51: after the 2.5s sign, the line shows 3.5s later (6s) and the slash is fully charged 5s later (7.5s).
-        // R58: Sandbox > Time Needed For WCS sets the total (7.5s by default); the chant starts at a third of it
+        // R58/R59: Sandbox > Time Needed For WCS sets the total (0.5-7.5s, 6s by default); the chant starts at a third of it
         // (at most at the sign's 2.5s maximum) and the line shows at 80% of it.
         private static float WorldSlashSeconds{get{return ShrineAttackSettings.WcsSeconds;}}
         private static float WorldChantSeconds{get{return Mathf.Min(SignMaxSeconds,WorldSlashSeconds/3f);}}
@@ -256,15 +256,7 @@ namespace ShrineNomad
                 if(hand.grabbedHandle || !gripHeld)
                 {
                     // A formed hand sign fires when the grip is let go.
-                    if(mode==CastMode.Karate && !hand.grabbedHandle)
-                    {
-                        if(signFormed)FireHandSign(hand,now);
-                        // R58: Time Needed For WCS under the sign's half second: letting go once it has passed is the
-                        // World Cutting Slash (at 0s any tap of the grip).
-                        else if(ShrineAttackSettings.WorldSlashAllowed && WorldSlashSeconds<SignFormSeconds &&
-                                now-karateBegan>=WorldSlashSeconds && now>=nextKarateAt-.1f)
-                        {InstantWorldSlash(hand,now);ResetCasting();return;}
-                    }
+                    if(mode==CastMode.Karate && signFormed && !hand.grabbedHandle)FireHandSign(hand,now);
                     ResetCasting();return;
                 }
 
@@ -408,8 +400,6 @@ namespace ShrineNomad
                 }
                 // A formed hand sign only releases when the grip is let go: chops are ignored while it is held.
                 if(signFormed){nextKarateAt=now+.12f;return;}
-                // R58: Time Needed For WCS at 0s: every Karate chop is a World Cutting Slash.
-                if(ShrineAttackSettings.WorldSlashAllowed && WorldSlashSeconds<=.001f){InstantWorldSlash(hand,now);return;}
                 // Preserve gaze targeting but orient the SLASH by the true
                 // hand swing, not by yaw or an arbitrary screen-horizontal axis.
                 Camera eye=Camera.main;
@@ -742,25 +732,6 @@ namespace ShrineNomad
             }
             catch(Exception){}
             return ShrineDomainShared.Palm(hand);
-        }
-
-        /// <summary>R58: a World Cutting Slash straight away (Time Needed For WCS set below the sign's half second).</summary>
-        private void InstantWorldSlash(RagdollHand hand,float now)
-        {
-            signFormed=false;signFailed=true;worldReady=false;chantBeat=0;
-            ShrineHandSignState.Stop();
-            Creature user=Player.local==null?null:Player.local.creature;
-            Camera eye=Camera.main;
-            Vector3 travel=eye?eye.transform.forward:(user?user.transform.forward:hand.PointDir);
-            if(travel.sqrMagnitude<.2f)return;
-            travel.Normalize();
-            Vector3 origin=eye?eye.transform.position:hand.playerHand.transform.position;
-            // The line is the slash: show it fully charged and let it go at once.
-            ShrineWorldWarp.Hold(hand,1f,true);ShrineWorldWarp.Release();
-            nextKarateAt=now+.6f;
-            mode=CastMode.Spent;
-            if(pose)pose.Release();
-            ShrineWorldSlash.Launch(origin,travel,SignAxis(hand,travel),hand);
         }
 
         /// <summary>Releases the hand sign: a level 25m Dismantle along the gaze (never tilted by the hand).</summary>
