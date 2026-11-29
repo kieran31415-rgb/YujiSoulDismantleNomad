@@ -70,10 +70,21 @@ namespace ShrineNomad
         public static int FurnaceSize = 100;
         internal static float FurnaceSizeScale { get { return UnityEngine.Mathf.Clamp(FurnaceSize, 40, 200) / 100f; } }
 
-        // Fixed at 150% since R38 (no longer a BOOK option).
-        public static int DismantleSpeed = 150;
+        // R65: a BOOK option again - 250% by default (was fixed at 150% since R38), up to 400%.
+        public static ModOptionInt[] SpeedValues()
+        {
+            var v = new ModOptionInt[15];
+            for (int i = 0; i < 15; i++) { int pc = 50 + i * 25; v[i] = new ModOptionInt(pc + "%" + (pc == 250 ? " (default)" : ""), pc); }
+            return v;
+        }
+        [ModOptionCategory(Category, CategoryOrder)]
+        [ModOption("Dismantle Speed",
+            "How fast flying Dismantles travel: 50% to 400% of their base speed (250% by default).",
+            nameof(SpeedValues))]
+        [ModOptionOrder(12)]
+        public static int DismantleSpeed = 250;
         /// <summary>Multiplier for every flying Dismantle's speed.</summary>
-        internal static float SpeedScale { get { return UnityEngine.Mathf.Clamp(DismantleSpeed, 50, 300) / 100f; } }
+        internal static float SpeedScale { get { return UnityEngine.Mathf.Clamp(DismantleSpeed, 50, 400) / 100f; } }
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Visible Dismantles",

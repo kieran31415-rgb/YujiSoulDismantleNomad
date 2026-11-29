@@ -264,24 +264,22 @@ namespace ShrineNomad
             {
                 if(added>=5)break;
                 if(!part || chosen.Contains(part) || part.isSliced || !part.colliderGroup || part.colliderGroup.colliders==null)continue;
-                Collider best=null;float bestGap=float.MaxValue;Vector3 bestPoint=Vector3.zero;
+                // R65: never a second cut on the same limb chain (a limb above or below one already being cut): the
+                // first cut takes the rest of that chain with it, and a second cut there only chops it into bits.
+                bool sameChain=false;
+                foreach(RagdollPart c in chosen)if(Related(c,part)){sameChain=true;break;}
+                if(sameChain)continue;
+                Collider best=null;float bestScore=float.MaxValue;Vector3 bestPoint=Vector3.zero;
                 foreach(Collider col in part.colliderGroup.colliders)
                 {
                     if(!col || !col.enabled || col.isTrigger)continue;
-                    Bounds b=col.bounds;Vector3 r=b.center-o,e=b.extents;
-                    float dn=Vector3.Dot(r,n);
-                    float gap=Mathf.Abs(dn)-Reach(n,e);
-                    if(gap>.02f)continue;                                             // the plane must pass through it
-                    if(Mathf.Abs(Vector3.Dot(r,line))-Reach(line,e)>halfLength)continue;   // within the slash's length
-                    if(Mathf.Abs(dn)<bestGap){bestGap=Mathf.Abs(dn);best=col;bestPoint=b.center-n*dn;}
+                    Vector3 cross;
+                    if(!CleanCrossing(col,o,n,line,halfLength,out cross))continue;
+                    float score=Mathf.Abs(Vector3.Dot(col.bounds.center-o,n));
+                    if(score<bestScore){bestScore=score;best=col;bestPoint=cross;}
                 }
                 if(!best)continue;
                 Vector3 point=bestPoint;
-                try{MeshCollider mc=best as MeshCollider;if(!mc || mc.convex){Vector3 c=best.ClosestPoint(bestPoint);point=c-n*Vector3.Dot(c-o,n);}}catch(Exception){}
-                bool joint=false;
-                for(int k=0;k<chosen.Count;k++)
-                    if((chosen[k].parentPart==part || part.parentPart==chosen[k]) && (at[k]-point).magnitude<.18f){joint=true;break;}
-                if(joint)continue;
                 CleaveHitInfo extra=CleaveHitBus.Create(first.creature,part,best,point,first.outward,first.surfaceLine,first.strong);
                 if(!extra.Valid)continue;
                 chosen.Add(part);at.Add(point);
@@ -292,8 +290,53 @@ namespace ShrineNomad
             if(added>0)Debug.Log("[SHRINE COMBAT] Cut line also crosses "+added+" more limb(s) of "+first.creature.name);
             return added;
         }
+        /// <summary>True if a is an ancestor or descendant of b (the same limb chain).</summary>
+        private static bool Related(RagdollPart a,RagdollPart b)
+        {
+            for(RagdollPart p=a.parentPart;p;p=p.parentPart)if(p==b)return true;
+            for(RagdollPart p=b.parentPart;p;p=p.parentPart)if(p==a)return true;
+            return false;
+        }
+        /// <summary>R65: the plane cuts straight across this collider, through its middle stretch - not along its
+        /// length (that would split a limb lengthwise into slivers) and not just grazing a joint at its end.</summary>
+        private static bool CleanCrossing(Collider col,Vector3 o,Vector3 n,Vector3 line,float halfLength,out Vector3 cross)
+        {
+            cross=Vector3.zero;
+            CapsuleCollider cap=col as CapsuleCollider;
+            if(cap)
+            {
+                Transform t=cap.transform;
+                Vector3 axis=cap.direction==0?t.right:cap.direction==1?t.up:t.forward;
+                Vector3 scale=t.lossyScale;
+                float axisScale=Mathf.Abs(cap.direction==0?scale.x:cap.direction==1?scale.y:scale.z);
+                float radius=cap.radius*Mathf.Max(Mathf.Abs(scale.x),Mathf.Abs(scale.y),Mathf.Abs(scale.z));
+                float half=Mathf.Max(cap.height*axisScale*.5f-radius,.01f);
+                Vector3 c=t.TransformPoint(cap.center);
+                Vector3 a=c-axis*half,b=c+axis*half;
+                float da=Vector3.Dot(a-o,n),db=Vector3.Dot(b-o,n);
+                if(Mathf.Abs(Vector3.Dot(axis.normalized,n))<.35f)return false;   // running along the limb
+                if(da*db>0f)return false;                                          // both ends on one side
+                float k=da/(da-db);
+                if(k<.12f || k>.88f)return false;                                  // only grazes a joint
+                cross=Vector3.Lerp(a,b,k);
+            }
+            else
+            {
+                Bounds bb=col.bounds;Vector3 r=bb.center-o,e=bb.extents;
+                float dn=Vector3.Dot(r,n);
+                if(Mathf.Abs(dn)>Reach(n,e)*.75f)return false;   // must pass well inside it, not clip its edge
+                cross=bb.center-n*dn;
+            }
+            if(Mathf.Abs(Vector3.Dot(cross-o,line))>halfLength)return false;   // within the slash's length
+            return true;
+        }
         private static float Reach(Vector3 axis,Vector3 e)
         {return Mathf.Abs(axis.x)*e.x+Mathf.Abs(axis.y)*e.y+Mathf.Abs(axis.z)*e.z;}
+        private static bool HangsLoose(RagdollPart part)
+        {
+            for(RagdollPart p=part.parentPart;p;p=p.parentPart)if(p.isSliced)return true;
+            return false;
+        }
         internal static bool Request(CleaveHitInfo hit,bool lethal)
         {
             if(!hit.Valid)return false;
@@ -395,6 +438,8 @@ namespace ShrineNomad
                     nextCorpseCut=ShrineNomad.ShrineFocusTime.Now+CorpseCutSpacing;
                 }
                 bool queued=false;
+                if(j.afterDeath && (!j.hit.part || j.hit.part.isSliced || HangsLoose(j.hit.part)))
+                {jobs.RemoveAt(i);continue;}   // R65: already taken off by an earlier cut - leave it whole
                 if(j.hit.part && j.hit.part.ragdoll &&
                    j.hit.part.ragdoll.creature==npc)
                     try {queued=ShrineZandatsuBridge.TryCleave(npc,j.hit.part,

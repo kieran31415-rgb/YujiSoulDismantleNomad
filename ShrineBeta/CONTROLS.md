@@ -65,8 +65,8 @@ selecting on the spell wheel never casts.
   shakes harder as it grows and the grid turns bright when it is ready.
 - Let go of both the trigger and the grip to launch it: a World Cutting Slash every 1.5m in both directions (along
   the line of your hand and square to it), each a 60m-wide flat band running 120m out from your eyes. It works the
-  same as the World Cutting Slash: nothing blocks it, every wall and floor it crosses is cut, and every creature
-  it crosses is killed and cut along every line that passes through them.
+  same as the World Cutting Slash: nothing blocks it and every creature it crosses is killed and cut along every
+  line that passes through them. It leaves no marks on walls or floors (a grid of them would be a mess).
 - Let go of the trigger before the 4s are up (grip still held): back to the charged World Cutting Slash. Let go of
   both before the 4s are up: the ordinary World Cutting Slash.
 
@@ -273,7 +273,7 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
   Effect, Slash Colour, Hand Shockwave (off by default), Slash After-images (High VFX: every flying Dismantle leaves
   after-images), Connected Dismantle Visual (on by default; off = no slash or burst drawn where a Dismantle lands),
   Slash Glow (off by default), Fallen Menu (on by default; off = the mod menu always looks normal), Domain Furnace
-  Size (40%-200%, only the look).
+  Size (40%-200%, only the look), Dismantle Speed (50%-400%, 250% by default).
   Surface cuts stay dark whatever the Slash Colour (Pure White included).
 - **CE Reinforcement & Output** — CE Reinforcement (every body boost and Hyperfocus perception), Double Jumps,
   CT Output, Amplified Spell Output, Amplified Strength (lift, punches, knockback, kicks), Amplified Movement
@@ -288,5 +288,5 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
   Dismantle, Grip Cut, Karate, Hand Sign and Cleave (Weak Dismantle's is sixth): Regular / Skin Deep Only / One Shot.
 - **Voice Lines** — Fuga, Domain Expansion.
 
-Fixed now (no longer options): Karate Hand Sign on, Scissor Spiderweb only with Yuji's Shrine, Dismantle Speed 150%,
+Fixed now (no longer options): Karate Hand Sign on, Scissor Spiderweb only with Yuji's Shrine,
 Cursed Technique Restoration always on.

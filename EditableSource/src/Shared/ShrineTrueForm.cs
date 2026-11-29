@@ -654,6 +654,7 @@ namespace ShrineNomad
             if(!ImageConversion.LoadImage(image,File.ReadAllBytes(texPath),false))throw new InvalidDataException("bad hair texture");
             image.wrapMode=TextureWrapMode.Clamp;image.name="SHRINE Sukuna hair";owned.Add(image);
             Material material=MakeMaterial(image,head,Color.white,.3f);owned.Add(material);
+            Matte(material);
             var go=new GameObject("SHRINE_TrueForm_hair");owned.Add(go);
             go.transform.SetParent(head.transform.parent,false);
             go.transform.localPosition=head.transform.localPosition;go.transform.localRotation=head.transform.localRotation;go.transform.localScale=head.transform.localScale;
@@ -728,6 +729,33 @@ namespace ShrineNomad
             if(m.HasProperty("_BaseColor"))m.SetColor("_BaseColor",tint);
             if(m.HasProperty("_Color"))m.SetColor("_Color",tint);
             return m;
+        }
+
+        /// <summary>R65: the hair cloned the skin's shine, so under most light its pale pink read as white. Strips
+        /// every gloss, metal and specular setting (and their maps) so it shows its own colour.</summary>
+        private static void Matte(Material m)
+        {
+            Shader sh=m.shader;
+            int changed=0;
+            for(int p=0;p<sh.GetPropertyCount();p++)
+            {
+                string n=sh.GetPropertyName(p).ToLowerInvariant();
+                int id=sh.GetPropertyNameId(p);
+                ShaderPropertyType type=sh.GetPropertyType(p);
+                bool shine=n.Contains("smooth") || n.Contains("gloss") || n.Contains("metal") || n.Contains("spec") ||
+                           n.Contains("reflect") || n.Contains("fresnel") || n.Contains("rim");
+                if(!shine)continue;
+                if(type==ShaderPropertyType.Texture){m.SetTexture(id,null);changed++;}
+                else if(type==ShaderPropertyType.Float || type==ShaderPropertyType.Range)
+                {
+                    // Toggles such as _SpecularHighlights/_EnvironmentReflections: 0 = off. Amounts: none.
+                    m.SetFloat(id,0f);changed++;
+                }
+                else if(type==ShaderPropertyType.Color){m.SetColor(id,Color.black);changed++;}
+            }
+            m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            m.DisableKeyword("_METALLICSPECGLOSSMAP");m.DisableKeyword("_SPECGLOSSMAP");
+            Debug.Log("[SHRINE TrueForm] hair made matte: "+changed+" shine settings cleared on "+sh.name);
         }
 
         /// <summary>Colour ratio that turns the model's skin into this body's skin (for the lip and eyelid patches).</summary>

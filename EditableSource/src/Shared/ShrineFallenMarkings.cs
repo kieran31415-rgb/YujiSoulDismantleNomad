@@ -660,7 +660,9 @@ namespace ShrineNomad
             for (int v = 0; v < vertices.Length; v++) canon[v] = Canon(vertices[v], zUp, mesh.bounds);
             if (part != Part.Head && IsFemale(source))
             {
-                try { ShrineFemaleMarkWarp.Apply(source, mesh, canon, warpPoint => Canon(warpPoint, zUp, mesh.bounds)); }
+                // R65: her vertices carried onto the male skeleton through her own bind poses; that path needs no
+                // mirroring, so R61b's front-to-back flip of her hands is turned off when it succeeds.
+                try { if (ShrineFemaleMarkWarp.Apply(source, mesh, vertices, canon)) flipDepth = false; }
                 catch (Exception e) { Debug.LogWarning("[SHRINE MARKINGS] Female warp skipped: " + e.Message); }
             }
             var outVertices = new List<Vector3>(1024);

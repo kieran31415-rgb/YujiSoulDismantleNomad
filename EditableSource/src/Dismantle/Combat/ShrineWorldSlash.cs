@@ -134,7 +134,7 @@ namespace ShrineNomad
             // the line never breaks into dashes or trails off.
             bool marks=ShrineDismantleVisibility.WallCuts;
             float step=2f*HalfAngle/(150-1);
-            int rays=band?BandRays:150;
+            int rays=band?0:150;   // R65: the Waffle leaves no marks on walls or floors (it would be a mess)
             float bandStep=2f*halfWidth/(BandRays-1);
             var open=new List<Chain>();var done=new List<Chain>();
             var sorted=new List<RaycastHit>(8);
