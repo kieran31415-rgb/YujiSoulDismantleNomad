@@ -251,7 +251,7 @@ namespace ShrineNomad
         private static bool Quiet(CleaveHitInfo info)
         {
             bool was=CleaveHitBus.Muted;CleaveHitBus.Muted=true;
-            try{return ShrineTechniqueDamage.Hit(info,1000000f,false,true,true,ShrineAttack.None);}
+            try{return ShrineTechniqueDamage.HitAlong(info,3f,1000000f,false,true,true,ShrineAttack.None);}
             finally{CleaveHitBus.Muted=was;}
         }
 

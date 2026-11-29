@@ -37,11 +37,7 @@ namespace ShrineNomad
                 for(int i=0;i<surface.originals.Length;i++)
                 {
                     Material original=surface.originals[i];if(!original)continue;
-                    string name=original.name.ToLowerInvariant();
-                    if(name.Contains("cloth") || name.Contains("armor") || name.Contains("armour") || name.Contains("fabric") ||
-                       name.Contains("civilian") || name.Contains("robe") || name.Contains("tunic") ||
-                       name.Contains("dress") || name.Contains("leather") || name.Contains("vest") ||
-                       name.Contains("trouser") || name.Contains("pant") || name.Contains("boot") || name.Contains("shoe"))continue;
+                    if(!ShrineFallenMarkings.IsSkinMaterial(original))continue;   // R63: armour and clothing never take ink
                     string property=original.HasProperty("_BaseMap")?"_BaseMap":"_MainTex";
                     if(!original.HasProperty(property))continue;
                     Texture basis=original.GetTexture(property);if(!basis)continue;
@@ -238,12 +234,7 @@ namespace ShrineNomad
                     string property=surface.properties[i];
                     // Manikin can reuse a renderer and replace only its material.
                     // Do not reapply a skin atlas to a newly equipped garment.
-                    string materialName=current[i].name.ToLowerInvariant();
-                    if(materialName.Contains("cloth") || materialName.Contains("trouser") || materialName.Contains("civilian") ||
-                       materialName.Contains("shirt") || materialName.Contains("tunic") || materialName.Contains("robe") ||
-                       materialName.Contains("pant") || materialName.Contains("boot") ||
-                       materialName.Contains("shoe") || materialName.Contains("armor") ||
-                       materialName.Contains("armour") || materialName.Contains("leather"))
+                    if(!ShrineFallenMarkings.IsSkinMaterial(current[i]))
                     {
                         surface.renderer.GetPropertyBlock(surface.block,i);
                         if(current[i].HasProperty(property))surface.block.SetTexture(property,current[i].GetTexture(property));

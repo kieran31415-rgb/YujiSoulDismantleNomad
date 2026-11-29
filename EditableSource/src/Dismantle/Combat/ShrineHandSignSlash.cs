@@ -157,7 +157,7 @@ namespace ShrineNomad
             info.visualThicknessMultiplier=1.75f;
             ShrineFurnaceMarks.MarkDismantle(creature);
             Sounded(point);
-            ShrineTechniqueDamage.Hit(info,damage,false,true,true,ShrineAttack.HandSignDismantle);
+            ShrineTechniqueDamage.HitAlong(info,3f,damage,false,true,true,ShrineAttack.HandSignDismantle);
             CleaveV1Cosmetics.PlayCut(point);
             Debug.Log("[SHRINE] Hand sign Dismantle crossed "+creature.name+" at "+part.name+
                 " ("+Vector3.Distance(origin,point).ToString("F1")+"m)");

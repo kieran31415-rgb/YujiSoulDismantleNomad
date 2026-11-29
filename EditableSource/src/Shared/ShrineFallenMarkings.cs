@@ -426,6 +426,39 @@ namespace ShrineNomad
             return false;
         }
 
+        /// <summary>R63: positive skin test. The game's own skin materials are named Human(Male|Female)_ followed
+        /// directly by the body part (LOD1_HumanMale_Body, LOD1_HumanFemale_Hands, LOD1_HumanMale_Head). Outfit and
+        /// armour materials put the outfit's name in between (LOD0_HumanMale_BattleMage_Hands_Reveal,
+        /// HumanMale_Officer_...), so they never take ink, whatever their mesh or renderer is called.</summary>
+        internal static bool IsSkinMaterial(Material material)
+        {
+            if (!material) return false;
+            string name = material.name.ToLowerInvariant().Replace(" (instance)", "").Trim();
+            if (IsClothingMaterial(name)) return false;
+            string rest = name;
+            if (rest.StartsWith("lod"))
+            {
+                int us = rest.IndexOf('_');
+                if (us > 3 && us < 6) rest = rest.Substring(us + 1);
+            }
+            string tail = null;
+            if (rest.StartsWith("humanmale_")) tail = rest.Substring(10);
+            else if (rest.StartsWith("humanfemale_")) tail = rest.Substring(12);
+            if (tail != null)
+            {
+                int end = tail.IndexOfAny(new[] { '_', ' ', '(' });
+                string first = end < 0 ? tail : tail.Substring(0, end);
+                switch (first)
+                {
+                    case "body": case "hand": case "hands": case "head": case "leg": case "legs": case "feet": case "foot":
+                    case "torso": case "chest": case "arm": case "arms": case "skin":
+                        return true;
+                }
+                return false;
+            }
+            return name.Contains("skin") || name.Contains("flesh");
+        }
+
         internal static bool IsSkinLegs(SkinnedMeshRenderer renderer)
         {
             string name=(renderer.name+" "+renderer.sharedMesh.name).ToLowerInvariant();
@@ -441,6 +474,13 @@ namespace ShrineNomad
             Vector3 p = CanonicalPosition(v, zUp, b);
             if (flipDepth) p.y = -p.y;
             return p;
+        }
+
+        private static bool IsFemale(SkinnedMeshRenderer renderer)
+        {
+            Creature owner = renderer.GetComponentInParent<Creature>();
+            string id = owner && owner.data != null ? owner.data.id : "";
+            return id.IndexOf("Female", System.StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static bool IsFemaleHand(SkinnedMeshRenderer renderer)
@@ -469,28 +509,12 @@ namespace ShrineNomad
                 "tunic", "dress", "vest", "coat", "apron", "bracer", "pauldron"
             };
             foreach (string bad in reject) if (name.Contains(bad)) return false;
+            // R63: a renderer takes ink only if it is showing real skin (see IsSkinMaterial). Renderer and mesh
+            // names are not enough: armour meshes can be called "..._Torso_..." or "..._Legs_LOD1".
             Material[] candidateMaterials = renderer.sharedMaterials;
-            if (candidateMaterials != null && candidateMaterials.Length > 0)
-            {
-                bool allClothing = true;
+            if (candidateMaterials != null)
                 foreach (Material candidate in candidateMaterials)
-                    if (!candidate || !IsClothingMaterial(candidate.name)) { allClothing = false; break; }
-                if (allClothing) return false;
-            }
-            if (name.Contains("head") || name.Contains("face") || name.Contains("body") ||
-                name.Contains("skin") || name.Contains("chest") || name.Contains("torso") ||
-                name.Contains("arm") || name.Contains("unifiedmesh") || name.Contains("manikin"))
-                return true;
-            // Some Quest Manikin skins have opaque renderer names. Accept only
-            // materials explicitly named as skin; never indiscriminately tattoo gear.
-            foreach (Material material in renderer.sharedMaterials)
-            {
-                if (!material) continue;
-                string matName = material.name.ToLowerInvariant();
-                if (matName.Contains("skin") || matName.Contains("body") ||
-                    matName.Contains("flesh") || matName.Contains("humanmale") || matName.Contains("humanfemale"))
-                    return true;
-            }
+                    if (IsSkinMaterial(candidate)) return true;
             return false;
         }
 
@@ -630,6 +654,15 @@ namespace ShrineNomad
             BoneWeight[] weights = mesh.boneWeights;
             if (vertices.Length == 0 || mesh.bindposes.Length == 0) return;
             if (part == Part.Head && (originalUv == null || originalUv.Length != vertices.Length)) return;
+            // R63: positions in the art's coordinates, computed once; on a female body each is first carried onto
+            // the male skeleton the art was drawn for (ShrineFemaleMarkWarp), so the marks land where his do.
+            var canon = new Vector3[vertices.Length];
+            for (int v = 0; v < vertices.Length; v++) canon[v] = Canon(vertices[v], zUp, mesh.bounds);
+            if (part != Part.Head && IsFemale(source))
+            {
+                try { ShrineFemaleMarkWarp.Apply(source, mesh, canon, warpPoint => Canon(warpPoint, zUp, mesh.bounds)); }
+                catch (Exception e) { Debug.LogWarning("[SHRINE MARKINGS] Female warp skipped: " + e.Message); }
+            }
             var outVertices = new List<Vector3>(1024);
             var outNormals = new List<Vector3>(1024);
             var outUv = new List<Vector2>(1024);
@@ -649,14 +682,14 @@ namespace ShrineNomad
             {
                 Material subMaterial = source.sharedMaterials != null && sub < source.sharedMaterials.Length
                     ? source.sharedMaterials[sub] : null;
-                if (subMaterial && IsClothingMaterial(subMaterial.name)) continue;
+                if (!IsSkinMaterial(subMaterial)) continue;   // R63: only skin, never the armour on the same mesh
                 int[] indices = mesh.GetTriangles(sub);
                 for (int i = 0; i + 2 < indices.Length; i += 3)
                 {
                     int a = indices[i], b = indices[i + 1], c = indices[i + 2];
-                    Vector3 pa = Canon(vertices[a], zUp, mesh.bounds);
-                    Vector3 pb = Canon(vertices[b], zUp, mesh.bounds);
-                    Vector3 pc = Canon(vertices[c], zUp, mesh.bounds);
+                    Vector3 pa = canon[a];
+                    Vector3 pb = canon[b];
+                    Vector3 pc = canon[c];
                     Vector3 normal = Vector3.Cross(pb - pa, pc - pa).normalized;
                     if (flipDepth) normal = -normal;   // mirroring flips the winding
                     Vector3 centre = (pa + pb + pc) / 3f;
@@ -700,7 +733,7 @@ namespace ShrineNomad
                                 Mathf.Clamp01((pos.z-start.z)/Mathf.Max(.01f,height))));
                         }
                         else
-                            outUv.Add(Project(part, Canon(vertices[vi], zUp, mesh.bounds),
+                            outUv.Add(Project(part, canon[vi],
                                 part == Part.Head ? originalUv[vi]+headShift : Vector2.zero));
                         outWeights.Add(weights[vi]);
                         triangles.Add(triangles.Count);

@@ -95,6 +95,16 @@ namespace ShrineNomad
         // Nominal damage is never handed to a fabricated fatal sword collision.
         // Native wound painting and exact HP damage are separate authorities.
         // `attack` selects the BOOK damage mode (Shrine > Regular / Skin Deep Only / One Shot).
+        /// <summary>R63: half the length of the slash's line. When it is set, a cut that kills also cuts every other
+        /// limb that line passes through (both legs, not just the one it touched first).</summary>
+        private static float slashReach;
+        internal static bool HitAlong(CleaveHitInfo hit,float reach,float nominal,bool weak,bool deep,bool showSlash=false,
+            ShrineAttack attack=ShrineAttack.None)
+        {
+            float was=slashReach;slashReach=reach;
+            try{return Hit(hit,nominal,weak,deep,showSlash,attack);}
+            finally{slashReach=was;}
+        }
         internal static bool Hit(CleaveHitInfo hit,float nominal,bool weak,bool deep,bool showSlash=false,
             ShrineAttack attack=ShrineAttack.None)
         {
@@ -119,7 +129,9 @@ namespace ShrineNomad
                 catch(Exception e){Debug.LogWarning("[SHRINE COMBAT] Corpse wound: "+e.Message);}
                 // Skin Deep: the corpse is marked, never cut apart.
                 if(mode==ShrineAttackSettings.SkinDeep){if(showSlash)CleaveHitBus.Strong(hit);return true;}
-                return ShrineTechniqueCutQueue.Request(hit,false);
+                bool cut=ShrineTechniqueCutQueue.Request(hit,false);
+                if(slashReach>0f)ShrineTechniqueCutQueue.AlsoCut(hit,slashReach);
+                return cut;
             }
             float before=target.currentHealth;
             if(before<=0f || float.IsNaN(before))return false;
@@ -178,6 +190,7 @@ namespace ShrineNomad
             // ribbon is sufficient even when this individual hit is lethal.
             if(!weak)CleaveHitBus.Strong(hit);
             bool accepted=ShrineTechniqueCutQueue.Request(hit,true);
+            if(slashReach>0f)ShrineTechniqueCutQueue.AlsoCut(hit,slashReach);
             Debug.Log("[SHRINE COMBAT] Lethal "+nominal.ToString("F2")+
                 "HP on "+target.name+"; meshRequest="+accepted+
                 " (completion is asynchronous)");
@@ -203,6 +216,7 @@ namespace ShrineNomad
         {
             internal CleaveHitInfo hit;
             internal bool finish;
+            internal bool afterDeath;   // R63: an extra limb on the same cut line; waits for the first cut's kill
             internal float expires,next;
             internal int retries;
         }
@@ -228,6 +242,58 @@ namespace ShrineNomad
             current=root.AddComponent<ShrineTechniqueCutQueue>();
             return current;
         }
+        /// <summary>R63: the other limbs the same cut line passes through, each cut on the same plane once the
+        /// creature is dead (aiming at the legs takes both legs off). A limb whose cut would land on the joint the
+        /// first cut already goes through is skipped, so one cut is never made twice.</summary>
+        internal static int AlsoCut(CleaveHitInfo first,float halfLength)
+        {
+            if(!first.Valid || !first.creature || first.creature.ragdoll==null || first.creature.ragdoll.parts==null)return 0;
+            Vector3 n=Vector3.Cross(first.surfaceLine.normalized,first.outward.normalized);
+            if(n.sqrMagnitude<1e-4f)return 0;
+            n.Normalize();
+            Vector3 line=Vector3.ProjectOnPlane(first.surfaceLine,n);
+            if(line.sqrMagnitude<1e-4f)return 0;
+            line.Normalize();
+            Vector3 o=first.position;
+            var chosen=new List<RagdollPart>{first.part};
+            var at=new List<Vector3>{o};
+            ShrineTechniqueCutQueue queue=Ensure();
+            float now=ShrineNomad.ShrineFocusTime.Now;
+            int added=0;
+            foreach(RagdollPart part in first.creature.ragdoll.parts)
+            {
+                if(added>=5)break;
+                if(!part || chosen.Contains(part) || part.isSliced || !part.colliderGroup || part.colliderGroup.colliders==null)continue;
+                Collider best=null;float bestGap=float.MaxValue;Vector3 bestPoint=Vector3.zero;
+                foreach(Collider col in part.colliderGroup.colliders)
+                {
+                    if(!col || !col.enabled || col.isTrigger)continue;
+                    Bounds b=col.bounds;Vector3 r=b.center-o,e=b.extents;
+                    float dn=Vector3.Dot(r,n);
+                    float gap=Mathf.Abs(dn)-Reach(n,e);
+                    if(gap>.02f)continue;                                             // the plane must pass through it
+                    if(Mathf.Abs(Vector3.Dot(r,line))-Reach(line,e)>halfLength)continue;   // within the slash's length
+                    if(Mathf.Abs(dn)<bestGap){bestGap=Mathf.Abs(dn);best=col;bestPoint=b.center-n*dn;}
+                }
+                if(!best)continue;
+                Vector3 point=bestPoint;
+                try{MeshCollider mc=best as MeshCollider;if(!mc || mc.convex){Vector3 c=best.ClosestPoint(bestPoint);point=c-n*Vector3.Dot(c-o,n);}}catch(Exception){}
+                bool joint=false;
+                for(int k=0;k<chosen.Count;k++)
+                    if((chosen[k].parentPart==part || part.parentPart==chosen[k]) && (at[k]-point).magnitude<.18f){joint=true;break;}
+                if(joint)continue;
+                CleaveHitInfo extra=CleaveHitBus.Create(first.creature,part,best,point,first.outward,first.surfaceLine,first.strong);
+                if(!extra.Valid)continue;
+                chosen.Add(part);at.Add(point);
+                if(queue.jobs.Count>=MaxJobs)queue.jobs.RemoveAt(0);
+                queue.jobs.Add(new Job{hit=extra,finish=false,afterDeath=true,expires=now+5f,next=now+.3f+.12f*added,retries=0});
+                added++;
+            }
+            if(added>0)Debug.Log("[SHRINE COMBAT] Cut line also crosses "+added+" more limb(s) of "+first.creature.name);
+            return added;
+        }
+        private static float Reach(Vector3 axis,Vector3 e)
+        {return Mathf.Abs(axis.x)*e.x+Mathf.Abs(axis.y)*e.y+Mathf.Abs(axis.z)*e.z;}
         internal static bool Request(CleaveHitInfo hit,bool lethal)
         {
             if(!hit.Valid)return false;
@@ -322,6 +388,7 @@ namespace ShrineNomad
                     jobs.RemoveAt(i);continue;
                 }
                 if(ShrineNomad.ShrineFocusTime.Now<j.next)continue;
+                if(j.afterDeath && !npc.isKilled){j.next=ShrineNomad.ShrineFocusTime.Now+.1f;jobs[i]=j;continue;}
                 if(npc.isKilled)
                 {
                     if(ShrineNomad.ShrineFocusTime.Now<nextCorpseCut)continue;

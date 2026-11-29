@@ -110,7 +110,7 @@ namespace ShrineNomad
             resolved.visualThicknessMultiplier=1.5f;
             if(ShrineDismantleVisibility.ConnectedVisual)CleaveHitBus.Strong(resolved);
             ShrineFurnaceMarks.MarkDismantle(resolved.creature);
-            ShrineTechniqueDamage.Hit(resolved,ShrineTechniqueDamage.KarateHP,false,true,false,ShrineAttack.KarateDismantle);
+            ShrineTechniqueDamage.HitAlong(resolved,.6f,ShrineTechniqueDamage.KarateHP,false,true,false,ShrineAttack.KarateDismantle);
             CleaveV1Cosmetics.PlayCut(resolved.position);
             ShrineVfx.StrikeSound(resolved.position);
             Debug.Log("[SHRINE] Karate DISTANT native ragdoll hit "+npc.name+
@@ -320,7 +320,7 @@ namespace ShrineNomad
             if(ShrineDismantleVisibility.ConnectedVisual)CleaveHitBus.Strong(info);
             CleaveV1Cosmetics.PlayCut(info.position);
             ShrineFurnaceMarks.MarkDismantle(info.creature);
-            return ShrineTechniqueDamage.Hit(info,movement ? ShrineTechniqueDamage.StrongHP : ShrineTechniqueDamage.GripHP,
+            return ShrineTechniqueDamage.HitAlong(info,.6f,movement ? ShrineTechniqueDamage.StrongHP : ShrineTechniqueDamage.GripHP,
                 false,true,false,movement ? ShrineAttack.StrongDismantle : ShrineAttack.GripCut);
         }
 
@@ -352,7 +352,7 @@ namespace ShrineNomad
                     CleaveHitBus.Strong(info);
                 else ShrineVfx.OnStrong(info,true);   // visible flight art draws no hit ribbon; the impact effects still play
                 ShrineFurnaceMarks.MarkDismantle(info.creature);
-                ShrineTechniqueDamage.Hit(info,attackDamage,false,true,false,attack);
+                ShrineTechniqueDamage.HitAlong(info,.6f,attackDamage,false,true,false,attack);   // R63: every limb on the line
                 CleaveV1Cosmetics.PlayCut(info.position);
                 return;
             }

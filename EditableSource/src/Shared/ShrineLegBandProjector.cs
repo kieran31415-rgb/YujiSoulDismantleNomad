@@ -65,7 +65,7 @@ namespace ShrineNomad
             {
                 Material surface=skin.sharedMaterials!=null && sub<skin.sharedMaterials.Length
                     ? skin.sharedMaterials[sub] : null;
-                if(surface && Clothing(surface.name))
+                if(!ShrineFallenMarkings.IsSkinMaterial(surface))   // R63: only real skin, never armour on top
                 {skippedClothing++;continue;}
                 int[] indices=original.GetTriangles(sub);
                 for(int i=0;i+2<indices.Length;i+=3)
