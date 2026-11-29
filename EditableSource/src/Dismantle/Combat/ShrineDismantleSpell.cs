@@ -44,6 +44,11 @@ namespace ShrineNomad
         private static float WorldLineSeconds{get{return WorldSlashSeconds*.8f;}}
         private int chantBeat;
         private bool worldReady;
+        // R64: the Waffle - with the World Cutting Slash charged, holding the trigger too grows it into a 60x60m grid
+        // of World Cutting Slashes 1.5m apart over 4s; letting go of both trigger and grip launches it.
+        private const float WaffleSeconds=4f;
+        private bool waffleCharging,waffleReady;
+        private float waffleBegan;
         private const float SignStillTolerance = .07f;   // metres the hand may drift (body-relative) while forming
         private float nextSignBuzz;
         private bool signFull;   // reached 2.5s: the completion effect has played
@@ -158,8 +163,9 @@ namespace ShrineNomad
 
         private void ResetCasting()
         {
-            if(mode==CastMode.Karate){ShrineHandSignState.Stop();ShrineWorldWarp.End();}
+            if(mode==CastMode.Karate){ShrineHandSignState.Stop();ShrineWorldWarp.End();ShrineWorldWaffle.End();}
             worldReady=false;chantBeat=0;
+            waffleCharging=false;waffleReady=false;
             mode=CastMode.Idle;
             target=null;
             barrageColliders=null;
@@ -217,6 +223,7 @@ namespace ShrineNomad
             // Karate is ALWAYS available from an empty-hand swing when
             // Dismantle is selected. Never selected via a visual option.
             bool triggerPressed=hand.playerHand.controlHand.useAxis>=TriggerGate;
+            if(TickWaffle(hand,triggerPressed,now))return;
             if(clawArmed)
             {
                 // R34 fix: the claw used to need the trigger held, so it ended the moment the trigger was let go
@@ -698,6 +705,48 @@ namespace ShrineNomad
             Debug.Log("[SHRINE] Karate hand sign formed: keep holding to grow it (max 2.5s), let go of the grip to release");
         }
 
+        /// <summary>R64: the Waffle. Returns true while it owns the hand (charging or charged), so the ordinary
+        /// trigger and grip handling (which would cancel the sign on a trigger press) is skipped.</summary>
+        private bool TickWaffle(RagdollHand hand,bool triggerPressed,float now)
+        {
+            if(mode!=CastMode.Karate || !signFormed || !worldReady || !ShrineAttackSettings.WorldSlashAllowed)
+            {waffleCharging=false;waffleReady=false;return false;}
+            bool gripOn=!hand.grabbedHandle && GripStrength(hand.playerHand.controlHand)>=.45f;
+            if(!waffleCharging && !waffleReady)
+            {
+                if(!(triggerPressed && gripOn))return false;
+                waffleCharging=true;waffleBegan=now;nextSignBuzz=0f;
+                Debug.Log("[SHRINE] Waffle charging: keep holding the trigger for "+WaffleSeconds+"s");
+            }
+            // Both let go: it launches (the plain World Cutting Slash if the grid had not finished growing).
+            if(!triggerPressed && !gripOn){FireHandSign(hand,now);ResetCasting();return true;}
+            if(waffleCharging)
+            {
+                float progress=Mathf.Clamp01((now-waffleBegan)/WaffleSeconds);
+                if(!triggerPressed && progress<1f)
+                {
+                    // Trigger let go early with the grip still held: back to the charged World Cutting Slash.
+                    waffleCharging=false;ShrineWorldWaffle.End();
+                    Debug.Log("[SHRINE] Waffle cancelled (trigger let go before it finished)");
+                    return false;
+                }
+                if(now>=nextSignBuzz){nextSignBuzz=now+Mathf.Lerp(.07f,.03f,progress);ShrineVfx.Haptic(hand,Mathf.Lerp(.4f,1f,progress));}
+                ShrineWorldWaffle.Hold(hand,progress,false);
+                if(progress>=1f)
+                {
+                    waffleCharging=false;waffleReady=true;
+                    ShrineVfx.WorldReady(SignPoint(hand),hand);
+                    Debug.Log("[SHRINE] Waffle ready: let go of trigger and grip to launch it");
+                }
+            }
+            if(waffleReady)ShrineWorldWaffle.Hold(hand,1f,true);
+            // Keep the sign and the World Cutting Slash's line up while the grid grows.
+            ShrineHandSignState.Charging(hand,now-karateBegan,AimingForward(hand),true);
+            ShrineWorldWarp.Hold(hand,1f,true);
+            if(pose)pose.Request(hand,true,true,false,false,1f,false);
+            return true;
+        }
+
         /// <summary>The hand held out in front, pointing roughly where you look (clearly aiming).</summary>
         private static bool AimingForward(RagdollHand hand)
         {
@@ -740,9 +789,12 @@ namespace ShrineNomad
             float rawHeld=now-karateBegan;
             float held=Mathf.Clamp(rawHeld,SignFormSeconds,SignMaxSeconds);
             bool world=worldReady && ShrineAttackSettings.WorldSlashAllowed && rawHeld>=WorldSlashSeconds;
+            bool waffle=world && waffleReady;
             signFormed=false;signFailed=true;worldReady=false;chantBeat=0;
+            waffleCharging=false;waffleReady=false;
             ShrineHandSignState.Stop();
             if(world)ShrineWorldWarp.Release();else ShrineWorldWarp.End();
+            if(waffle)ShrineWorldWaffle.Release();else ShrineWorldWaffle.End();
             Creature user=Player.local==null?null:Player.local.creature;
             Camera eye=Camera.main;
             Vector3 travel=eye?eye.transform.forward:(user?user.transform.forward:hand.PointDir);
@@ -755,7 +807,8 @@ namespace ShrineNomad
                 nextKarateAt=now+1.5f;
                 mode=CastMode.Spent;
                 if(pose)pose.Release();
-                ShrineWorldSlash.Launch(origin,travel,aim,hand);
+                if(waffle)ShrineWorldSlash.LaunchWaffle(origin,travel,aim,hand);
+                else ShrineWorldSlash.Launch(origin,travel,aim,hand);
                 return;
             }
             ShrineHandSignSlash.Launch(origin+travel*1.1f,travel,hand,

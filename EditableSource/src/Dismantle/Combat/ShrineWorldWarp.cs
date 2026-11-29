@@ -119,7 +119,7 @@ namespace ShrineNomad
 
         /// <summary>Distance to draw the line: just in front of the nearest living enemy the cut plane crosses
         /// within 12 degrees of the gaze, else the regular distance.</summary>
-        private static float EnemyDistance(Vector3 eye,Vector3 forward,Vector3 axis)
+        internal static float EnemyDistance(Vector3 eye,Vector3 forward,Vector3 axis)
         {
             float best=float.MaxValue;
             List<Creature> all=Creature.allActive;

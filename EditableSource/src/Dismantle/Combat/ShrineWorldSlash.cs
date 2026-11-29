@@ -27,6 +27,11 @@ namespace ShrineNomad
         private Vector3 origin,forward,axis,normal;
         private float born;
         private bool split;
+        // R64: a band is one plane of the Waffle (parallel rays across halfWidth either side, not a fan); quiet ones
+        // make no sound of their own (the Waffle plays it once).
+        private bool band,quiet;
+        private float halfWidth;
+        private const int BandRays=61;
         private RagdollHand hand;
         private static readonly RaycastHit[] Hits=new RaycastHit[8];
 
@@ -49,6 +54,47 @@ namespace ShrineNomad
         }
 
         private void Prepare(){}
+
+        // ---- R64: the Waffle -------------------------------------------------------------------------------
+        /// <summary>Spacing of the Waffle's cuts (the size of each hole) and half its 60m width and height.</summary>
+        internal const float WaffleSpacing=1.5f,WaffleHalf=30f;
+        /// <summary>The World Cutting Slash expanded into a 60x60m grid: World Cutting Slashes 1.5m apart in both
+        /// directions (along the line of your hand and square to it), each a 60m-wide flat band of the same cut,
+        /// running 120m out from your eyes. They open over about a quarter of a second, centre first, so a Quest
+        /// is never asked to do all eighty in one frame.</summary>
+        internal static void LaunchWaffle(Vector3 eye,Vector3 travel,Vector3 aim,RagdollHand hand)
+        {
+            if(!ShrineRuntime.DismantleOn || travel.sqrMagnitude<.25f)return;
+            travel.Normalize();
+            Vector3 a=Vector3.ProjectOnPlane(aim,travel);
+            if(a.sqrMagnitude<.04f)a=Vector3.Cross(Vector3.up,travel);
+            if(a.sqrMagnitude<.01f)a=Vector3.Cross(travel,Vector3.forward);
+            a.Normalize();
+            Vector3 n=Vector3.Cross(travel,a).normalized;
+            ShrineVfx.WorldRelease(eye+travel*.6f,travel,a,hand);
+            int steps=Mathf.RoundToInt(WaffleHalf/WaffleSpacing);
+            var offsets=new List<float>();
+            for(int i=0;i<=steps;i++){offsets.Add(i*WaffleSpacing);if(i>0)offsets.Add(-i*WaffleSpacing);}
+            int index=0;
+            foreach(float o in offsets)
+                for(int family=0;family<2;family++)
+                {
+                    // Family 0: cuts along the hand's line, stacked square to it. Family 1: the cross cuts.
+                    Vector3 lineAxis=family==0?a:n,stack=family==0?n:a;
+                    Band(eye+stack*o,travel,lineAxis,(index/4)*.014f,hand,index!=0);
+                    index++;
+                }
+            Debug.Log("[SHRINE] Waffle released: "+index+" World Cutting Slashes, "+WaffleSpacing+"m apart over "+
+                (WaffleHalf*2f)+"x"+(WaffleHalf*2f)+"m, forward "+travel.ToString("F2"));
+        }
+        private static void Band(Vector3 origin,Vector3 travel,Vector3 lineAxis,float delay,RagdollHand hand,bool quiet)
+        {
+            var go=new GameObject("SHRINE Waffle cut");
+            go.transform.position=origin;
+            var w=go.AddComponent<ShrineWorldSlash>();
+            w.origin=origin;w.forward=travel;w.axis=lineAxis;w.normal=Vector3.Cross(travel,lineAxis).normalized;
+            w.born=Time.unscaledTime+delay;w.hand=hand;w.band=true;w.quiet=quiet;w.halfWidth=WaffleHalf;
+        }
 
         /// <summary>A direction in the cut plane, angle degrees off straight ahead.</summary>
         private Vector3 Ray(float degrees)
@@ -88,12 +134,14 @@ namespace ShrineNomad
             // the line never breaks into dashes or trails off.
             bool marks=ShrineDismantleVisibility.WallCuts;
             float step=2f*HalfAngle/(150-1);
+            int rays=band?BandRays:150;
+            float bandStep=2f*halfWidth/(BandRays-1);
             var open=new List<Chain>();var done=new List<Chain>();
             var sorted=new List<RaycastHit>(8);
-            for(int k=0;k<150;k++)
+            for(int k=0;k<rays;k++)
             {
-                Vector3 d=Ray(-HalfAngle+k*step);
-                Vector3 from=origin+d*StartAt;
+                Vector3 d=band?forward:Ray(-HalfAngle+k*step);
+                Vector3 from=band?origin+axis*(-halfWidth+k*bandStep)+forward*StartAt:origin+d*StartAt;
                 int n=Physics.RaycastNonAlloc(from,d,Hits,Range,~0,QueryTriggerInteraction.Ignore);
                 sorted.Clear();
                 for(int h=0;h<n;h++)
@@ -110,8 +158,8 @@ namespace ShrineNomad
                     Vector3 line=Vector3.Cross(normal,hit.normal);
                     if(line.sqrMagnitude<.01f)line=axis;
                     line.Normalize();
-                    float span=Mathf.Clamp((hit.distance+StartAt)*step*Mathf.Deg2Rad*1.25f,.4f,7f);
-                    if((k+next.Count)%5==0)ShrineVfx.WorldScar(hit.point,hit.normal,line,span);
+                    float span=band?Mathf.Clamp(bandStep*1.25f,.4f,7f):Mathf.Clamp((hit.distance+StartAt)*step*Mathf.Deg2Rad*1.25f,.4f,7f);
+                    if((k+next.Count)%(band?15:5)==0)ShrineVfx.WorldScar(hit.point,hit.normal,line,span);
                     if(!marks || !ShrineTerrainScars.Scarrable(hit.collider))continue;
                     Chain join=null;
                     foreach(Chain ch in open)
@@ -129,8 +177,8 @@ namespace ShrineNomad
             }
             done.AddRange(open);
             foreach(Chain ch in done)scars+=Draw(ch);
-            ShrineVfx.WorldSplit(origin,forward,axis,normal,Range,HalfAngle,hand);
-            Debug.Log("[SHRINE] World Cutting Slash: "+killed+" cut down, "+scars+" surface cuts");
+            if(!quiet)ShrineVfx.WorldSplit(origin,forward,axis,normal,Range,HalfAngle,hand);
+            if(!band || killed>0)Debug.Log("[SHRINE] "+(band?"Waffle cut":"World Cutting Slash")+": "+killed+" cut down, "+scars+" surface cuts");
         }
 
         private sealed class Chain
@@ -198,8 +246,14 @@ namespace ShrineNomad
         {
             Vector3 rel=cr.transform.position-origin;
             Vector3 inPlane=Vector3.ProjectOnPlane(rel,normal);
-            if(inPlane.magnitude>Range+3f)return false;
-            if(inPlane.sqrMagnitude>.25f && Vector3.Angle(forward,inPlane)>HalfAngle+8f)return false;
+            if(inPlane.magnitude>Range+3f && !band)return false;
+            if(band)
+            {
+                if(Mathf.Abs(Vector3.Dot(rel,axis))>halfWidth+3f)return false;
+                float ahead=Vector3.Dot(rel,forward);
+                if(ahead<-2f || ahead>Range+3f)return false;
+            }
+            else if(inPlane.sqrMagnitude>.25f && Vector3.Angle(forward,inPlane)>HalfAngle+8f)return false;
             if(Mathf.Abs(Vector3.Dot(rel,normal))>4f)return false;
             RagdollPart best=null;Collider bestCol=null;float bestGap=float.MaxValue;Vector3 bestPoint=Vector3.zero;
             foreach(RagdollPart part in cr.ragdoll.parts)
@@ -220,7 +274,7 @@ namespace ShrineNomad
             }
             if(!bestCol)return false;
             Vector3 dirIn=Vector3.ProjectOnPlane(bestPoint-origin,normal);
-            if(dirIn.sqrMagnitude<.01f)dirIn=forward;
+            if(band || dirIn.sqrMagnitude<.01f)dirIn=forward;   // a Waffle band comes straight at them
             dirIn.Normalize();
             Vector3 line=Vector3.Cross(normal,dirIn).normalized;
             Vector3 point=bestPoint;

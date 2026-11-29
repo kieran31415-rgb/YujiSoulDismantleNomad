@@ -59,6 +59,17 @@ selecting on the spell wheel never casts.
   wherever you are.
 - Let go between 2.5s and 6s: the ordinary 50m charged slash.
 
+**Waffle : with the World Cutting Slash charged, hold the trigger too for 4s, then let go of both**
+- Once the World Cutting Slash is fully charged (grip held), press and hold the trigger as well. Over 4s the white
+  line spreads into a grid: rows and columns 1.5m apart grow out from it until the grid is 60x60m. The controller
+  shakes harder as it grows and the grid turns bright when it is ready.
+- Let go of both the trigger and the grip to launch it: a World Cutting Slash every 1.5m in both directions (along
+  the line of your hand and square to it), each a 60m-wide flat band running 120m out from your eyes. It works the
+  same as the World Cutting Slash: nothing blocks it, every wall and floor it crosses is cut, and every creature
+  it crosses is killed and cut along every line that passes through them.
+- Let go of the trigger before the 4s are up (grip still held): back to the charged World Cutting Slash. Let go of
+  both before the 4s are up: the ordinary World Cutting Slash.
+
 **Held-up barrage sign : Dismantle selected + palm facing UP + press Trigger, then press the spell-wheel button**
 - With the palm up, a trigger press opens the hand into the sign instead of a barrage. Let go of the trigger: it stays.
 - While it is held, each press of the spell-wheel button (the "alternate use" button) fires 3 Weak Dismantles where
