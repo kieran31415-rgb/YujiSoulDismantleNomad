@@ -80,7 +80,7 @@ namespace ShrineNomad
             {
                 if(open!=null)Restore();
                 open=menu;openedAt=Time.unscaledTime;
-                styled=ShrineRuntime.IsActive;
+                styled=ShrineRuntime.IsActive && ShrineDismantleVisibility.FallenMenu;
                 skip=styled && played;
                 if(skip)openedAt=Time.unscaledTime-ArtEnd-1f;   // already seen: straight to the finished page
                 if(styled)played=true;
@@ -163,7 +163,9 @@ namespace ShrineNomad
             try
             {
                 // R52: The Fallen switched on with the page open starts the animation there and then.
-                if(!styled && ShrineRuntime.IsActive){styled=true;skip=false;played=true;openedAt=Time.unscaledTime;}
+                if(!styled && ShrineRuntime.IsActive && ShrineDismantleVisibility.FallenMenu){styled=true;skip=false;played=true;openedAt=Time.unscaledTime;}
+                // R61: Visuals > Fallen Menu switched off with the page open: back to the normal page.
+                if(styled && !ShrineDismantleVisibility.FallenMenu){Restore();styled=false;}
                 if(!styled)
                 {
                     if(Time.unscaledTime>=nextScan){nextScan=Time.unscaledTime+.5f;Scan();}
@@ -179,7 +181,9 @@ namespace ShrineNomad
             if(t<Wait)return;   // the first second is the ordinary page
             var area=(RectTransform)open.contentArea.transform;
             Rect r=area.rect;
-            if(Time.unscaledTime>=nextScan){nextScan=Time.unscaledTime+.5f;Scan();}
+            // R61: new words (another page, a changed value) are picked up fast and, once the domain fills the
+            // page, turn red at once - they no longer show white first.
+            if(Time.unscaledTime>=nextScan){nextScan=Time.unscaledTime+.12f;Scan();}
 
             // Behind everything: the domain (black circle over the visible page), then the shrine art, then the words.
             RectTransform page=host?host:area;
@@ -208,7 +212,7 @@ namespace ShrineNomad
                 {
                     Vector2 at=(Vector2)page.InverseTransformPoint(l.text.transform.position)-centre;
                     if(at.magnitude>radius)continue;
-                    l.changedAt=t;
+                    l.changedAt=t>=CircleEnd?t-1f:t;
                     if(jjkFont!=null)pFont.SetValue(l.text,jjkFont,null);
                 }
                 else if(jjkFont!=null && !ReferenceEquals(pFont.GetValue(l.text,null),jjkFont))pFont.SetValue(l.text,jjkFont,null);

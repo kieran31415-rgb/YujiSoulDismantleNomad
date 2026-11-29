@@ -11,9 +11,9 @@ namespace ShrineNomad
         internal const int CategoryOrder=2;
 
         [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("Combined Shrine","Off (default): Cleave and Dismantle are separate spells. On: they become ONE spell on the wheel (\"Shrine\"); double-tap GRIP quickly on that hand to switch between Dismantle and Cleave. Furnace stays separate.")]
+        [ModOption("Combined Shrine","On (default): Cleave and Dismantle are ONE spell on the wheel (\"Shrine\"); double-tap GRIP quickly on that hand to switch between Dismantle and Cleave. Off: they are separate spells. Furnace stays separate.")]
         [ModOptionOrder(2)]
-        public static bool CombinedTechnique=false;
+        public static bool CombinedTechnique=true;
 
         [ModOptionCategory(Category,CategoryOrder)]
         [ModOption("Yuji's Shrine","Off (default). On: Yuji's look - Cleave is drawn with scissor symbols (the dashed cut line and scissors while touching, and scissors snipping the cut when it lands), and Spiderweb keeps its web shape but is laid out in scissors on the floor.")]

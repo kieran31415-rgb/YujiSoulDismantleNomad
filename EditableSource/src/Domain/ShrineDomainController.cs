@@ -697,9 +697,45 @@ namespace ShrineNomad
                 {arrowHeld=true;arrowDrawnPulse=false;arrowSince=now;Haptic(L,1f);Haptic(R,1f);}
                 return false;
             }
-            if(!ArrowTick(user,L,R,pl,pr,both,solo))return false;
+            if(!GriplessArrow(user,L,R,pl,pr,both,solo))return false;
             if(!solo)Loosed(user);
             return true;
+        }
+
+        /// <summary>R61 (Without Conditions): no Grip - keep both Triggers held, pull one hand back like a bow (the hand
+        /// further back is the drawing hand) and let go of a Trigger: once drawn 30cm it fires along the draw line,
+        /// from the drawing hand through the front hand; let go before that and the arrow goes out. The arrow flies
+        /// and lands as before. Returns true once loosed.</summary>
+        private bool GriplessArrow(Creature user,RagdollHand L,RagdollHand R,Vector3 pl,Vector3 pr,bool both,bool solo)
+        {
+            float now=ShrineNomad.ShrineFocusTime.Now;
+            float sep=Vector3.Distance(pl,pr);
+            Camera cam=Camera.main;
+            Vector3 look=cam?cam.transform.forward:user.transform.forward;
+            Vector3 head=cam?cam.transform.position:user.transform.position;
+            bool leftFront=Vector3.Dot(pl-head,look)>=Vector3.Dot(pr-head,look);
+            RagdollHand front=leftFront?L:R;
+            Vector3 fp=leftFront?pl:pr,np=leftFront?pr:pl;
+            bool full=sep>=ShrineDomainConfig.ArrowDrawn;
+            if(!both)
+            {
+                drawHand=null;
+                if(!full){arrowHeld=false;return false;}   // not drawn: the arrow goes out
+                Vector3 dir=fp-np;
+                if(dir.sqrMagnitude<.0004f)dir=look;
+                dir.Normalize();
+                LaunchArrow(user,fp-dir*.19f,dir,solo);
+                Haptic(L,1f);Haptic(R,1f);
+                return true;
+            }
+            Vector3 drawn=fp-np;
+            Vector3 aim=drawn.magnitude>.12f?drawn.normalized:look;
+            if(full&&!arrowDrawnPulse){arrowDrawnPulse=true;Haptic(L,.8f);Haptic(R,.8f);}
+            if(!full)arrowDrawnPulse=false;
+            lastArrowTip=fp+aim*.07f;lastArrowAim=aim;
+            if(flames)flames.FireArrow(fp,np,aim,now,now-arrowSince,sep,front);
+            Haptic(L,.12f+(full?.2f:0f));Haptic(R,.12f+(full?.2f:0f));
+            return false;
         }
         private static float Grip(RagdollHand h)
         {

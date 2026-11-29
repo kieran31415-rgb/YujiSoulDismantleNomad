@@ -1167,7 +1167,13 @@ namespace ShrineNomad
             hiddenHair.Clear();
             RestoreHead();
             ReleaseCasting();
-            SetHoles(false);
+            // R61: put every original belly mesh back whatever the flag says - after toggling The Fallen / True Form
+            // several times the chest could keep the holed (stomach-mouth) mesh, which the markings then read and
+            // which was destroyed under it a moment later.
+            foreach(Hole h in holes)
+                if(h.renderer && h.original && (h.renderer.sharedMesh==h.holed || !h.renderer.sharedMesh))
+                    h.renderer.sharedMesh=h.original;
+            holesApplied=false;
             foreach(ArmClone a in arms)
             {
                 if(!a.group)continue;

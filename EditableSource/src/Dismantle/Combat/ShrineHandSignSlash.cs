@@ -212,7 +212,7 @@ namespace ShrineNomad
             // R60 High VFX: anti-aliased edges and a faint cool glow (same shape and colours). Simple: the original look.
             Texture blade=ShrineVfx.IsHigh?ShrineVfxTextures.Blade(true):null;
             white.mainTexture=blade;black.mainTexture=blade;
-            if(ShrineVfx.IsHigh)
+            if(ShrineVfx.IsHigh && ShrineDismantleVisibility.SlashGlow)   // R61: Visuals > Slash Glow
             {
                 if(!glow){glow=new Material(white.shader){name="SHRINE Hand Sign Glow",renderQueue=3999};glow.color=Color.white;}
                 glow.mainTexture=ShrineVfxTextures.GlowAcrossV();

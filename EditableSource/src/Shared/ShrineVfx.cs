@@ -199,7 +199,8 @@ namespace ShrineNomad
                 d.Flash(at,heavy?.36f:.14f,heavy?.09f:.06f,new Color(1f,1f,1f,.8f));
                 d.AddRing(at,forward,.04f,heavy?1.3f:.3f,heavy?.05f:.016f,heavy?.24f:.13f,new Color(1f,1f,1f,.55f),0f);
             }
-            int n=heavy?8:2;
+            // R61: none from a Karate (heavy) launch - they showed as stray white bits by the hand.
+            int n=heavy?0:2;
             for(int i=0;i<n;i++)
             {
                 Vector3 v=(forward+UnityEngine.Random.insideUnitSphere*.18f).normalized*UnityEngine.Random.Range(9f,15f);
@@ -218,7 +219,8 @@ namespace ShrineNomad
             if(ShrineDismantleVisibility.AfterImages)
                 d.AddLine(to-axis*length*.5f,to+axis*length*.5f,heavy?.024f:.012f,heavy?.11f:.08f,
                     new Color(0f,0f,0f,.42f),true,0f);
-            if((++flightTick&(heavy?1:3))!=0)return;
+            if(heavy)return;   // R61: Karate sheds no sparks in flight (stray white bits)
+            if((++flightTick&3)!=0)return;
             Vector3 back=from-to;
             Vector3 v=(back.sqrMagnitude>1e-4f?back.normalized*2f:Vector3.zero)+UnityEngine.Random.insideUnitSphere*1.4f;
             d.AddStreak(to+axis*UnityEngine.Random.Range(-.5f,.5f)*length,v,.07f,.006f,.22f,1.5f,1f,Spark,0f);

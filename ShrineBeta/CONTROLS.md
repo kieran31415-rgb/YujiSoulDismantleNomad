@@ -96,8 +96,8 @@ selecting on the spell wheel never casts.
 - Anywhere - in any of your domains or with no domain at all - select Furnace on both hands and hold both
   Triggers: you are at once fully ignited (palms burning; in a debris domain the debris is heated too).
 - Bring the hands together (closer than 30cm): the arrow forms.
-- Then it works exactly like the regular Furnace arrow: press Grip with one hand and pull it back at least 30cm
-  like a bowstring, then let go of the Grip to fire along the draw line (letting go earlier keeps the arrow).
+- Keep both Triggers held and pull one hand back at least 30cm like a bow, then let go of a Trigger: it fires
+  along the draw line (from the drawn-back hand through the front hand). Let go before 30cm and the arrow goes out.
   It flies as a real arrow and the blast starts wherever it hits - an enemy, a wall or the ground.
 - Without a domain the blast reaches 200m from you; in a domain it reaches the domain's edge and ends the domain.
 - While this is on, Furnace on both hands is always this - the regular one-hand Furnace is unchanged.
@@ -256,11 +256,13 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
 - **The Fallen** — Stat Increase, Mark Visibility, Shrine Without The Fallen (Dismantle, Cleave and Furnace usable
   without The Fallen), Binding Vow: Furnace Trade Off.
 - **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form, True Form Height.
-- **Shrine Appearance** — Yuji's Shrine, Combined Shrine, Aim Charged Karate Dismantle, World Cutting Slash.
+- **Shrine Appearance** — Yuji's Shrine, Combined Shrine (on by default), Aim Charged Karate Dismantle, World Cutting Slash.
 - **Visuals** — Visual Style (Simple = the original look / High VFX = soft-edged glowing cuts that flash white-hot
   and cool to ink, sparks along the cut, blood spray), Visible Dismantles, Dismantle Surface Cuts, Big Cleave
   Effect, Slash Colour, Hand Shockwave (off by default), Slash After-images (High VFX: every flying Dismantle leaves
-  after-images), Connected Dismantle Visual (on by default; off = no slash or burst drawn where a Dismantle lands).
+  after-images), Connected Dismantle Visual (on by default; off = no slash or burst drawn where a Dismantle lands),
+  Slash Glow (off by default), Fallen Menu (on by default; off = the mod menu always looks normal), Domain Furnace
+  Size (40%-200%, only the look).
   Surface cuts stay dark whatever the Slash Colour (Pure White included).
 - **CE Reinforcement & Output** — CE Reinforcement (every body boost and Hyperfocus perception), Double Jumps,
   CT Output, Amplified Spell Output, Amplified Strength (lift, punches, knockback, kicks), Amplified Movement

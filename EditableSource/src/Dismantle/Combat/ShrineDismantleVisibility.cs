@@ -44,6 +44,32 @@ namespace ShrineNomad
         [ModOptionOrder(7)]
         public static bool AfterImages = true;
 
+        [ModOptionCategory(Category, CategoryOrder)]
+        [ModOption("Slash Glow",
+            "Off (default): flying Dismantles and the Karate hand-sign slash have no glow. On: with High VFX, a faint cool glow round them.")]
+        [ModOptionOrder(9)]
+        public static bool SlashGlow = false;
+
+        [ModOptionCategory(Category, CategoryOrder)]
+        [ModOption("Fallen Menu",
+            "On (default): with The Fallen active, the mod menu turns into the Malevolent Shrine (black page, red Jujutsu Kaisen lettering, the shrine forming). Off: the mod menu always looks normal.")]
+        [ModOptionOrder(10)]
+        public static bool FallenMenu = true;
+
+        public static ModOptionInt[] FurnaceSizeValues()
+        {
+            var v = new ModOptionInt[17];
+            for (int i = 0; i < 17; i++) { int pc = 40 + i * 10; v[i] = new ModOptionInt(pc + "%" + (pc == 100 ? " (default)" : ""), pc); }
+            return v;
+        }
+        [ModOptionCategory(Category, CategoryOrder)]
+        [ModOption("Domain Furnace Size",
+            "How big the Domain Furnace's blast looks: 40% to 200% of its normal size (100% by default). Only the look - its reach and what it kills are unchanged.",
+            nameof(FurnaceSizeValues))]
+        [ModOptionOrder(11)]
+        public static int FurnaceSize = 100;
+        internal static float FurnaceSizeScale { get { return UnityEngine.Mathf.Clamp(FurnaceSize, 40, 200) / 100f; } }
+
         // Fixed at 150% since R38 (no longer a BOOK option).
         public static int DismantleSpeed = 150;
         /// <summary>Multiplier for every flying Dismantle's speed.</summary>

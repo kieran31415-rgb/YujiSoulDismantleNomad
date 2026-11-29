@@ -368,6 +368,12 @@ namespace ShrineNomad
                     AddOverlay(source, Part.Ankle, zUp);
                     AddOverlay(source, Part.Front, zUp);   // the abdomen strokes reach the waist
                 }
+                else if (IsFemaleHand(source))
+                {
+                    // R61: the body art is projected for the male frame; on the female's hand meshes it landed on the
+                    // palms. Her hands are left bare (the arm and wrist marks are on the body mesh).
+                    continue;
+                }
                 else
                     for (int part = 0; part < (int)Part.Head; ++part)
                         AddOverlay(source, (Part)part, zUp);
@@ -427,6 +433,15 @@ namespace ShrineNomad
             return (name.Contains("legs_lod") || name.Contains("leg_lod")) &&
                 !name.Contains("civilian") && !name.Contains("trouser") &&
                 !name.Contains("pants") && !name.Contains("outfit");
+        }
+
+        private static bool IsFemaleHand(SkinnedMeshRenderer renderer)
+        {
+            string name = ((renderer.sharedMesh ? renderer.sharedMesh.name : "") + " " + renderer.name).ToLowerInvariant();
+            if (!name.Contains("hand")) return false;
+            Creature owner = renderer.GetComponentInParent<Creature>();
+            string id = owner && owner.data != null ? owner.data.id : "";
+            return id.IndexOf("Female", System.StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         internal static bool IsHead(SkinnedMeshRenderer renderer)

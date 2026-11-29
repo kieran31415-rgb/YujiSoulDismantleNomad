@@ -68,7 +68,8 @@ namespace ShrineNomad
             Vector3 viewer=cam?cam.transform.position:from;
             epi=GroundBelow(impact);
             Vector3 flat=epi-viewer;flat.y=0f;
-            U=Mathf.Clamp(flat.magnitude,22f,100f);
+            // R61: Visuals > Domain Furnace Size scales only the look (reach and kills are set elsewhere).
+            U=Mathf.Clamp(flat.magnitude,22f,100f)*ShrineDismantleVisibility.FurnaceSizeScale;
             fwd=flat.sqrMagnitude>1e-6f?flat.normalized:Vector3.forward;
             right=Vector3.Cross(Vector3.up,fwd).normalized;
             flight=0f;

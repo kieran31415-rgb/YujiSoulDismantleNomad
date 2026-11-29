@@ -66,7 +66,8 @@ namespace ShrineNomad
             bool high=ShrineVfx.IsHigh;
             Texture blade=high?ShrineVfxTextures.Blade(true):null;
             white.mainTexture=blade;black.mainTexture=blade;
-            if(high && !glow)
+            bool glowOn=high && ShrineDismantleVisibility.SlashGlow;   // R61: Visuals > Slash Glow (off by default)
+            if(glowOn && !glow)
             {
                 glow=new Material(white.shader){name="SHRINE Airborne Slash Glow",renderQueue=3999};
                 glow.mainTexture=ShrineVfxTextures.GlowAcrossV();
@@ -87,7 +88,7 @@ namespace ShrineNomad
             innerRenderer.transform.localScale=new Vector3(length*.992f,width*.68f,1f);
             outerRenderer.enabled=true;
             innerRenderer.enabled=true;
-            if(high)
+            if(glowOn)
             {
                 if(!glowRenderer)glowRenderer=CreateLayer("Slash Glow",outer,glow,-.001f);
                 glowRenderer.transform.localScale=new Vector3(length*1.04f,width*3.4f,1f);
