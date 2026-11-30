@@ -34,6 +34,7 @@ namespace CleaveNomad
         public override void ScriptLoaded(ModManager.ModData modData)
         {
             base.ScriptLoaded(modData);
+            ShrineNomad.ShrineLoopGuard.Register(this);
             current = this;
             CacheEffect();
         }
@@ -174,6 +175,7 @@ namespace CleaveNomad
         public override void ScriptUpdate()
         {
             base.ScriptUpdate();
+            if (!ShrineNomad.ShrineLoopGuard.Enter(this)) return;
             for (int i = emitters.Count - 1; i >= 0; i--)
             {
                 Emitter e = emitters[i];

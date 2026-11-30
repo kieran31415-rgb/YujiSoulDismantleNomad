@@ -37,6 +37,7 @@ namespace ShrineNomad
         public override void ScriptLoaded(ModManager.ModData modData)
         {
             base.ScriptLoaded(modData);
+            ShrineNomad.ShrineLoopGuard.Register(this);
             try
             {
                 string root = modData != null ? modData.fullPath : null;
@@ -99,6 +100,7 @@ namespace ShrineNomad
         public override void ScriptUpdate()
         {
             base.ScriptUpdate();
+            if (!ShrineNomad.ShrineLoopGuard.Enter(this)) return;
             if (!overlay || !texture) return;
             if (ShrineNomad.ShrineFocusTime.Now >= nextWheelScan)
             {

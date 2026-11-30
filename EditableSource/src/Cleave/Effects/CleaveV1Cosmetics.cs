@@ -57,6 +57,7 @@ namespace CleaveNomad
         public override void ScriptLoaded(ModManager.ModData modData)
         {
             base.ScriptLoaded(modData);
+            ShrineNomad.ShrineLoopGuard.Register(this);
             instance = this;
             try
             {
@@ -354,6 +355,7 @@ namespace CleaveNomad
         public override void ScriptUpdate()
         {
             base.ScriptUpdate();
+            if (!ShrineNomad.ShrineLoopGuard.Enter(this)) return;
             if (!ShrineRuntime.CleaveOn)
             {
                 if (iconObject) iconObject.SetActive(false);

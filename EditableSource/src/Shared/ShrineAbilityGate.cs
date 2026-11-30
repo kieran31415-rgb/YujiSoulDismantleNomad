@@ -154,6 +154,7 @@ namespace ShrineNomad
         public override void ScriptLoaded(ModManager.ModData modData)
         {
             base.ScriptLoaded(modData);
+            ShrineNomad.ShrineLoopGuard.Register(this);
             loadedGate=this;
             // Says in the log exactly which build is running, so a report can be matched to a release.
             try{Debug.Log("[SHRINE] SHRINE Beta "+(modData!=null?modData.ModVersion:"?")+" loaded");}
@@ -180,6 +181,7 @@ namespace ShrineNomad
         public override void ScriptUpdate()
         {
             base.ScriptUpdate();
+            if (!ShrineNomad.ShrineLoopGuard.Enter(this)) return;
             float now = Time.unscaledTime;
             ShrineMenuStyle.Tick();
             ShrineDistantPhysicsWake.ReleaseExpired();

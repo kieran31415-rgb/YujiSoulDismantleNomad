@@ -53,6 +53,7 @@ namespace CleaveNomad
         public override void ScriptLoaded(ModManager.ModData modData)
         {
             base.ScriptLoaded(modData);
+            ShrineNomad.ShrineLoopGuard.Register(this);
             CleaveHitBus.MinorLanded += OnMinor;
             CleaveHitBus.StrongQueued += OnStrong;
             PrepareMaterials();
@@ -261,6 +262,7 @@ namespace CleaveNomad
         public override void ScriptUpdate()
         {
             base.ScriptUpdate();
+            if (!ShrineNomad.ShrineLoopGuard.Enter(this)) return;
             for (int i = active.Count - 1; i >= 0; i--)
             {
                 Flash flash = active[i];
