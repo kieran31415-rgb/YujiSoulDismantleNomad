@@ -25,6 +25,7 @@ namespace ShrineNomad
             DontDestroyOnLoad(go);
             go.hideFlags = HideFlags.HideAndDontSave;
             instance = go.AddComponent<ShrineLoopGuard>();
+            Debug.Log("[SHRINE] Loop guard active (R71)");
         }
 
         // Called at the start of each guarded ScriptUpdate. False means it
@@ -44,7 +45,7 @@ namespace ShrineNomad
             for (int i = 0; i < scripts.Count; i++)
             {
                 ThunderScript s = scripts[i];
-                if (s == null || !s.IsEnabled) continue;
+                if (s == null) continue;
                 int last;
                 if (ranFrame.TryGetValue(s, out last) && last == frame) continue;
                 if (!warned)
@@ -55,6 +56,11 @@ namespace ShrineNomad
                 try { s.ScriptUpdate(); }
                 catch (Exception e) { Debug.LogException(e); }
             }
+        }
+
+        void Start()
+        {
+            Debug.Log("[SHRINE] Loop guard running");
         }
 
         void OnDestroy() { if (instance == this) instance = null; }
