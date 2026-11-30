@@ -1,0 +1,30 @@
+{
+  "$type": "ThunderRoad.ItemData, ThunderRoad",
+  "id": "SpellGojoInfinity",
+  "sensitiveContent": "None",
+  "sensitiveFilterBehaviour": "Discard",
+  "version": 4,
+  "displayName": "Infinity",
+  "description": "Gojo's Infinity: nothing that could hurt you ever reaches you.",
+  "author": "kieran31415",
+  "valueType": "Gold",
+  "value": 0,
+  "rewardValue": 0,
+  "tier": 0,
+  "flags": "Spinnable",
+  "levelRequired": 0,
+  "type": "Spell",
+  "iconEffectId": "SpellOrbInfinityVisible",
+  "pooledCount": 0,
+  "androidPooledCount": 0,
+  "mass": 1,
+  "drag": 1,
+  "angularDrag": 1,
+  "modules": [
+    {
+      "$type": "ThunderRoad.ItemModuleSpell, ThunderRoad",
+      "spellId": "GojoInfinity"
+    }
+  ],
+  "entityModules": []
+}
