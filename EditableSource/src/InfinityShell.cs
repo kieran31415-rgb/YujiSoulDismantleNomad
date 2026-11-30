@@ -35,6 +35,12 @@ namespace InfinityNomad
 
         private static readonly List<Bone> bones = new List<Bone>();
         private static readonly List<Collider> fallbackColliders = new List<Collider>();
+        // The game's own hitbox (your ragdoll colliders). Physical threats are kept off both your mesh and these, so the
+        // shell can never sit inside your hitbox anywhere.
+        private static readonly List<Collider> hitbox = new List<Collider>();
+        private static readonly HashSet<Collider> hitboxHands = new HashSet<Collider>();
+        private static Vector3[] hitboxCentre = new Vector3[0];
+        private static float[] hitboxReach = new float[0];
         private static Creature bakedFor;
         private static int bakedSignature;
         private static bool baking;
@@ -133,7 +139,8 @@ namespace InfinityNomad
             bones.Clear();
             bones.AddRange(built);
             fallbackColliders.Clear();
-            if (bones.Count == 0) CollectColliders(player);
+            CollectColliders(player, hitbox);
+            if (bones.Count == 0) fallbackColliders.AddRange(hitbox);
             baking = false;
             Debug.Log("[Infinity] Body outline baked: " + bones.Count + " bones from " + readable + " meshes" +
                 (unreadable > 0 ? " (" + unreadable + " unreadable)" : "") +
@@ -240,15 +247,22 @@ namespace InfinityNomad
             return new Bone { transform = t, centre = c, axis = a, u = u, w = w, tMin = tMin, tMax = tMax, bins = bins, radius = radius, maxRadius = maxR, worldReach = reach };
         }
 
-        private static void CollectColliders(Creature player)
+        private static void CollectColliders(Creature player, List<Collider> into)
         {
+            into.Clear();
+            hitboxHands.Clear();
             try
             {
                 foreach (RagdollPart part in player.ragdoll.parts)
                 {
                     if (!part || part.colliderGroup == null) continue;
+                    bool isHand = part is RagdollHand;
                     foreach (Collider c in part.colliderGroup.colliders)
-                        if (c && c.enabled && !c.isTrigger) fallbackColliders.Add(c);
+                        if (c && c.enabled && !c.isTrigger)
+                        {
+                            into.Add(c);
+                            if (isHand) hitboxHands.Add(c);
+                        }
                 }
             }
             catch (Exception) { }
@@ -294,6 +308,41 @@ namespace InfinityNomad
                 if (!c) { fallbackColliders.RemoveAt(i); continue; }
                 if (first) { bounds = c.bounds; first = false; } else bounds.Encapsulate(c.bounds);
             }
+            for (int i = hitbox.Count - 1; i >= 0; i--) if (!hitbox[i]) hitbox.RemoveAt(i);
+            if (hitboxCentre.Length != hitbox.Count) { hitboxCentre = new Vector3[hitbox.Count]; hitboxReach = new float[hitbox.Count]; }
+            for (int i = 0; i < hitbox.Count; i++)
+            {
+                Bounds hb = hitbox[i].bounds;
+                hitboxCentre[i] = hb.center;
+                hitboxReach[i] = hb.extents.magnitude;
+                if (first) { bounds = hb; first = false; } else bounds.Encapsulate(hb);
+            }
+        }
+
+        /// <summary>Distance to your mesh or your hitbox, whichever is nearer (used for physical threats).</summary>
+        internal static float DistanceWithHitbox(Vector3 p, float reach, out Vector3 normal, out Vector3 velocity, out bool hand)
+        {
+            float best = Distance(p, reach, out normal, out velocity, out hand);
+            float lim0 = Mathf.Min(reach, best);
+            for (int i = 0; i < hitbox.Count && i < hitboxCentre.Length; i++)
+            {
+                float lim = hitboxReach[i] + lim0;
+                if ((p - hitboxCentre[i]).sqrMagnitude > lim * lim) continue;
+                Collider c = hitbox[i];
+                if (!c || !c.enabled) continue;
+                Vector3 cp = c.ClosestPoint(p);
+                Vector3 off = p - cp;
+                float d = off.magnitude;
+                Vector3 n = d > 1e-5f ? off / d : (p - hitboxCentre[i]).normalized;
+                if (d < 1e-5f) d = -0.01f;
+                if (d < best)
+                {
+                    best = d; normal = n; hand = hitboxHands.Contains(c);
+                    Rigidbody rb = c.attachedRigidbody;
+                    velocity = rb ? rb.GetPointVelocity(cp) : Vector3.zero;
+                }
+            }
+            return best;
         }
 
         /// <summary>A rough centre of the body this frame.</summary>

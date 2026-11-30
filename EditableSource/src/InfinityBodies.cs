@@ -346,14 +346,14 @@ namespace InfinityNomad
                 Vector3 n, v;
                 bool hd;
                 Vector3 p = c.bounds.center;
-                float d = InfinityShell.Distance(p, reach + c.bounds.extents.magnitude, out n, out v, out hd);
+                float d = InfinityShell.DistanceWithHitbox(p, reach + c.bounds.extents.magnitude, out n, out v, out hd);
                 for (int k = 0; k < 2; k++)
                 {
                     Vector3 surface = p - n * d;
                     Vector3 q = ClosestOn(c, surface);
                     Vector3 n2, v2;
                     bool hd2;
-                    float d2 = InfinityShell.Distance(q, reach, out n2, out v2, out hd2);
+                    float d2 = InfinityShell.DistanceWithHitbox(q, reach, out n2, out v2, out hd2);
                     if (d2 < d || k == 0) { d = d2; n = n2; v = v2; p = q; hd = hd2; }
                 }
                 if (d < best) { best = d; normal = n; bodyVel = v; contact = p; hand = hd; }
