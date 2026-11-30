@@ -147,9 +147,19 @@ namespace InfinityNomad
                     continue;
                 }
                 Vector3 vel = tf ? tf.TransformVector(p.velocity) : p.velocity;
+                if (!known && tracked >= MaxTracked)
+                {
+                    // Too many held already: still never let it through, just move it back out.
+                    if (d < range) pos += nrm * (range - d);
+                    float inward0 = Vector3.Dot(vel, nrm);
+                    if (inward0 < 0f) vel -= nrm * inward0;
+                    p.position = tf ? tf.InverseTransformPoint(pos) : pos;
+                    p.velocity = tf ? tf.InverseTransformVector(vel) : vel;
+                    buffer[i] = p; changed = true;
+                    continue;
+                }
                 if (!known)
                 {
-                    if (tracked >= MaxTracked) continue;
                     float age = p.startLifetime - p.remainingLifetime;
                     bool born = age < dt * 2.5f;
                     tr = new Track { pos = pos, storedVel = vel, push = born, prevD = Mathf.Max(d, 0.0004f) };
