@@ -35,7 +35,7 @@ jobs:
           dotnet restore Infinity.csproj
           dotnet build Infinity.csproj -c Release --no-restore 2>&1 | tee build.log
           test ${PIPESTATUS[0]} -eq 0
-          cp bin/Release/net472/InfinityNomad.dll ../Infinity/InfinityNomad.dll
+          mkdir -p ../Infinity && cp bin/Release/net472/InfinityNomad.dll ../Infinity/InfinityNomad.dll
       - name: Commit compiled DLL back to the branch
         run: |
           git config user.name "github-actions"
