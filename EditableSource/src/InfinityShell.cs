@@ -254,6 +254,19 @@ namespace InfinityNomad
             catch (Exception) { }
         }
 
+        /// <summary>After animation and VR IK have posed the body (LateUpdate): update the matrices only.</summary>
+        internal static void LatePose()
+        {
+            for (int i = bones.Count - 1; i >= 0; i--)
+            {
+                Bone b = bones[i];
+                if (!b.transform) continue;
+                b.toWorld = b.transform.localToWorldMatrix;
+                b.toLocal = b.transform.worldToLocalMatrix;
+                b.worldCentre = b.toWorld.MultiplyPoint3x4(b.centre);
+            }
+        }
+
         private static void Refresh(bool force = false)
         {
             if (!force && frame == Time.frameCount) return;

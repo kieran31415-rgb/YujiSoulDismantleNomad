@@ -11,6 +11,8 @@ namespace InfinityNomad
         {
             get
             {
+                Creature c = Player.currentCreature;
+                if (c) return c;
                 Player p = Player.local;
                 return p ? p.creature : null;
             }

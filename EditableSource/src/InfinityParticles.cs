@@ -33,6 +33,7 @@ namespace InfinityNomad
             public ParticleSystem ps;
             public Renderer renderer;
             public bool own;
+            public float ownCheckedAt = -10f;
             public readonly Dictionary<uint, Track> tracks = new Dictionary<uint, Track>();
         }
 
@@ -86,12 +87,21 @@ namespace InfinityNomad
             {
                 if (cursor >= systems.Count) cursor = 0;
                 Sys s = systems[cursor++];
-                if (s.own || !s.ps) continue;
+                if (!s.ps) continue;
                 if (s.tracks.Count == 0)
                 {
                     if (!s.renderer || !s.renderer.enabled) continue;
                     if (!s.renderer.bounds.Intersects(box)) continue;
                 }
+                // Whose effect is it? Checked when it comes near you (effects are pooled and reused).
+                if (Time.unscaledTime - s.ownCheckedAt > 0.5f)
+                {
+                    s.ownCheckedAt = Time.unscaledTime;
+                    bool own = Owned(s.ps.transform);
+                    if (own && s.tracks.Count > 0) { tracked -= s.tracks.Count; s.tracks.Clear(); }
+                    s.own = own;
+                }
+                if (s.own) continue;
                 int n = s.ps.particleCount;
                 if (n <= 0) { if (s.tracks.Count > 0) { tracked -= s.tracks.Count; s.tracks.Clear(); } continue; }
                 budget -= n;
@@ -209,9 +219,6 @@ namespace InfinityNomad
                     map.Add(ps, s);
                     systems.Add(s);
                 }
-                bool own = Owned(ps.transform);
-                if (own && !s.own && s.tracks.Count > 0) { tracked -= s.tracks.Count; s.tracks.Clear(); }
-                s.own = own;
             }
             if (tracked < 0) tracked = 0;
             if (vfxFailed) return;

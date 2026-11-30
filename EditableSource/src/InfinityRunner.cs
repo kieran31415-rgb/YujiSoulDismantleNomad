@@ -38,14 +38,14 @@ namespace InfinityNomad
             instance = go.AddComponent<InfinityRunner>();
         }
 
-        private Action aSpell, aState, aHaptics, aShell, aGuard, aLightning, aStruggle, aWheel, aIcon, aBodies, aAfter, aParticles;
+        private Action aSpell, aState, aHaptics, aShell, aGuard, aLightning, aStruggle, aWheel, aIcon, aBodies, aAfter, aParticles, aPose;
 
         private void Awake()
         {
             aSpell = InfinitySpell.TickAll; aState = InfinityState.Tick; aHaptics = InfinityHaptics.Tick;
             aShell = () => InfinityShell.Tick(this); aGuard = InfinityDamageGuard.Tick; aLightning = InfinityLightning.Tick;
             aStruggle = InfinityStruggle.Tick; aWheel = Wheel; aIcon = icon.Tick; aBodies = InfinityBodies.FixedTick;
-            aAfter = InfinityBodies.AfterPhysics; aParticles = InfinityParticles.Tick;
+            aAfter = InfinityBodies.AfterPhysics; aParticles = InfinityParticles.Tick; aPose = InfinityShell.LatePose;
             icon.Load(InfinityLoader.Root);
             InfinityLightning.Init();
             InfinityState.Deactivated += OnDown;
@@ -88,6 +88,7 @@ namespace InfinityNomad
 
         private void LateUpdate()
         {
+            Step("pose", aPose);
             Step("particles", aParticles);
         }
 

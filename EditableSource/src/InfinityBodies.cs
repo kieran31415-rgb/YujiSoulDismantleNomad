@@ -19,7 +19,8 @@ namespace InfinityNomad
         // A weapon/item counts as a threat when it closes on your skin this fast (relative to that part of you, so
         // running onto a still blade counts). A body part counts on its own speed (so you can walk into people and
         // punch them, but their punches, kicks and falling bodies are stopped).
-        private const float ItemThreatSpeed = 1.2f;
+        private const float ItemThreatSpeed = 1.2f;      // blades and points
+        private const float BluntThreatSpeed = 3.5f;     // clubs, rocks, junk: too slow to hurt below this
         private const float PartThreatSpeed = 2.5f;
         private const float ReleaseMargin = 0.012f;
         private const float Ln2 = 0.693147f;
@@ -110,6 +111,9 @@ namespace InfinityNomad
                     Rigidbody rb = item.physicBody.rigidBody;
                     if (!rb || held.ContainsKey(rb)) continue;
                     if (item.holder) continue;                   // sheathed or worn
+                    Vector3 ip = rb.position;
+                    float far = 1.5f + rb.velocity.magnitude * dt * 2f;
+                    if ((ip - body.ClosestPoint(ip)).sqrMagnitude > far * far) continue;
                     if (InfinityPlayer.OwnsItem(item)) continue; // yours: held, thrown or worn
                     Consider(rb, item, null, null, body, range, dt);
                 }
@@ -166,7 +170,8 @@ namespace InfinityNomad
                 // Your hands reaching for something never make it a threat (you can still pick things up);
                 // only its own motion counts there. Anywhere else, running onto a still blade counts.
                 approach = hand ? -Vector3.Dot(pointVel, n) : -Vector3.Dot(pointVel - bodyVel, n);
-                threat = approach > ItemThreatSpeed || (proj && -Vector3.Dot(pointVel, n) > 0.05f);
+                float limit = Sharp(item) ? ItemThreatSpeed : BluntThreatSpeed;
+                threat = approach > limit || (proj && -Vector3.Dot(pointVel, n) > 0.05f);
                 // The floor or anything you stand on is never pushed away.
                 if (threat && n.y < -0.6f && pointVel.magnitude < 2f) threat = false;
             }
@@ -294,6 +299,31 @@ namespace InfinityNomad
             return best;
         }
 
+        private static readonly Dictionary<Item, bool> sharp = new Dictionary<Item, bool>();
+
+        /// <summary>Has an edge or a point (any slash or pierce damager).</summary>
+        private static bool Sharp(Item item)
+        {
+            bool v;
+            if (sharp.TryGetValue(item, out v)) return v;
+            v = false;
+            try
+            {
+                if (item.collisionHandlers != null)
+                    foreach (CollisionHandler ch in item.collisionHandlers)
+                    {
+                        if (!ch || ch.damagers == null) continue;
+                        foreach (Damager dm in ch.damagers)
+                            if (dm && dm.type != Damager.Type.Blunt) { v = true; break; }
+                        if (v) break;
+                    }
+            }
+            catch (Exception) { }
+            if (sharp.Count > 1024) sharp.Clear();
+            sharp[item] = v;
+            return v;
+        }
+
         private static Vector3 ClosestOn(Collider c, Vector3 p)
         {
             MeshCollider mc = c as MeshCollider;
@@ -367,12 +397,28 @@ namespace InfinityNomad
             catch (Exception) { }
         }
 
+        /// <summary>
+        /// Free things (arrows, thrown items, projectiles, falling bodies) carry on at their stored speed. A weapon or
+        /// limb still attached to its owner is left to the owner, so a retracting arm is never flung back at you.
+        /// </summary>
+        private static bool Free(Held h)
+        {
+            try
+            {
+                if (h.item) return h.item.handlers == null || h.item.handlers.Count == 0;
+                if (h.part && h.owner)
+                    return h.owner.isKilled || (h.owner.ragdoll && h.owner.ragdoll.state != Ragdoll.State.Standing);
+            }
+            catch (Exception) { }
+            return true;
+        }
+
         /// <summary>Let it go: it carries on with the speed it arrived with.</summary>
         private static void Release(Held h, bool resume)
         {
             held.Remove(h.rb);
             RestoreState(h);
-            if (resume && h.rb && !h.rb.isKinematic)
+            if (resume && h.rb && !h.rb.isKinematic && Free(h))
             {
                 h.rb.velocity = h.storedVelocity;
                 h.rb.angularVelocity = h.storedAngular;
@@ -390,7 +436,7 @@ namespace InfinityNomad
             {
                 Held h = scratch[i];
                 RestoreState(h);
-                if (resume && h.rb && !h.rb.isKinematic)
+                if (resume && h.rb && !h.rb.isKinematic && Free(h))
                 {
                     h.rb.velocity = h.storedVelocity;
                     h.rb.angularVelocity = h.storedAngular;
