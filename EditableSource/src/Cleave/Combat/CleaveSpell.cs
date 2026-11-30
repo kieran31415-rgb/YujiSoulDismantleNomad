@@ -427,7 +427,7 @@ namespace CleaveNomad
             ShrineNomad.ShrineFurnaceMarks.MarkCleave(cut.creature);
             bool strongCleave = StrongReady && strongTarget == cut.creature;
             float nominal = strongCleave
-                ? StrongCleaveDamage + StrongCleaveShare * Mathf.Max(0f, cut.creature.maxHealth)
+                ? (StrongCleaveDamage + StrongCleaveShare * Mathf.Max(0f, cut.creature.maxHealth)) * ShrineTechniqueDamage.ChargedScale   // R69: scales with fingers
                 : ShrineTechniqueDamage.CleaveHP(cut.creature);
             if (strongCleave) { strike.visualLengthMultiplier = 3f; strike.visualThicknessMultiplier = 1.8f; }
             if(!ShrineTechniqueDamage.Hit(strike,nominal,false,true,true,ShrineAttack.Cleave))return;

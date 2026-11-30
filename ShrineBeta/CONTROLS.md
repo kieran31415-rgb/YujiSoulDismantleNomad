@@ -46,7 +46,8 @@ Quick reference - what the Trigger does once the Grip is already held (the Karat
   Width by hold time: 0.5s = 3.75m, 1s = 12.5m, 2.5s = 50m (and 50% thicker).
 - Aimed by your hand (BOOK > Shrine's Appearance > Aim Charged Karate Dismantle, on by default): a flat hand cuts
   level, a hand turned on its side cuts vertically, anything in between cuts at that angle. Off: always level.
-- It widens as it flies, passes through walls and cuts every enemy it crosses once, for 2000 damage.
+- It widens as it flies, passes through walls and cuts every enemy it crosses once, for 2000 damage at 20 fingers
+  (it scales with fingers like the other Dismantles: 400 at 1 finger).
 - Like the World Cutting Slash, it leaves one continuous cut along every wall and floor its plane passes through,
   appearing as the slash reaches it (BOOK > Visuals > Dismantle Surface Cuts).
 - Moving the hand during the first half second gives an ordinary Karate chop instead.
@@ -161,7 +162,8 @@ Quick reference - what the Trigger does once the Grip is already held (the Karat
 **Strong Cleave : hold an enemy (grabbed, or Cleave's palm stuck to them) for 1.5s, then Cleave**
 - From 0.3s the controller starts to shake and the shaking grows until 1.5s (a pulse marks it ready). The same 1.5s
   for a real grab and for Cleave's magnetic palm.
-- The next Cleave on that enemy does 10,000 damage plus 40% of its maximum health, and sends a 50m slash on through
+- At 20 fingers, the next Cleave on that enemy does 10,000 damage plus 40% of its maximum health (it scales with
+  fingers: a fifth of that at 1 finger), and sends a 50m slash on through
   and past them, cut along the same line as your Cleave.
 
 **Cleave swipe : Cleave selected + Trigger held + swipe the hand across the enemy**

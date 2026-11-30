@@ -16,6 +16,9 @@ namespace ShrineNomad
     internal static class ShrineTechniqueDamage
     {
         internal static float T { get { return (Mathf.Clamp(ShrineIncarnationProgress.Fingers,1,20)-1f)/19f; } }
+        /// <summary>R69: finger scaling for the charged moves (hand-sign Dismantle, Strong Cleave): 20% at 1 finger up to
+        /// 100% at 20, the same 1:5 spread as Karate Dismantle's. At 20 fingers they are exactly as strong as before.</summary>
+        internal static float ChargedScale { get { return Mathf.Lerp(.2f,1f,T); } }
         internal static int WeakCount { get { return 10; } }
         // Per-cut barrage damage scales with fingers like every other Dismantle mode:
         // 1F ~3.6 HP/cut (36 per 10-cut barrage), 10F ~40, 20F 125.

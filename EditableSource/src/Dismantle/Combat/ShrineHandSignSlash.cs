@@ -70,7 +70,7 @@ namespace ShrineNomad
             slash.origin=from;slash.position=from;slash.cleave=fromCleave;
             slash.forward=direction;slash.cutAxis=axis;
             slash.normal=Vector3.Cross(direction,axis).normalized;
-            slash.damage=BaseDamage*ShrineIncarnationProgress.CtOutput;
+            slash.damage=BaseDamage*ShrineTechniqueDamage.ChargedScale*ShrineIncarnationProgress.CtOutput;   // R69: scales with fingers
             slash.startWidth=Mathf.Clamp(width,1f,150f);
             slash.thickness=Mathf.Clamp(thickness,.5f,3f);
             slash.speed=BaseSpeed*ShrineDismantleVisibility.SpeedScale;
