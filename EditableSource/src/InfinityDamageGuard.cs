@@ -19,6 +19,7 @@ namespace InfinityNomad
         private static float nextStatusScan, nextHookCheck;
         private static FieldInfo handlersField, damageEventField;
         private static int blocked, leaked;
+        private static readonly Dictionary<string, float> statusLogged = new Dictionary<string, float>();
 
         internal static void Tick()
         {
@@ -196,7 +197,17 @@ namespace InfinityNomad
             if (remove == null) return;
             for (int i = 0; i < remove.Count; i++)
             {
-                try { player.Clear(remove[i]); Debug.Log("[Infinity] Kept " + remove[i].id + " off you"); }
+                try
+                {
+                    player.Clear(remove[i]);
+                    float last;
+                    string id = remove[i].id ?? "status";
+                    if (!statusLogged.TryGetValue(id, out last) || Time.unscaledTime - last > 10f)
+                    {
+                        statusLogged[id] = Time.unscaledTime;
+                        Debug.Log("[Infinity] Kept " + id + " off you");
+                    }
+                }
                 catch (Exception e) { Debug.LogWarning("[Infinity] Could not clear status " + remove[i].id + ": " + e.Message); }
             }
         }

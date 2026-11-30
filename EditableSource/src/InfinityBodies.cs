@@ -48,6 +48,9 @@ namespace InfinityNomad
         private static readonly Dictionary<Rigidbody, Collider[]> colliderCache = new Dictionary<Rigidbody, Collider[]>();
         private static FieldInfo expiryStart, forcedFreeze;
         private static bool loggedThresholds;
+        private static readonly Dictionary<Creature, float> hitByYou = new Dictionary<Creature, float>();
+        private static readonly HashSet<Item> noPierce = new HashSet<Item>();
+        private static bool hitHooked;
 
         internal static int Count { get { return held.Count; } }
 
@@ -77,14 +80,103 @@ namespace InfinityNomad
             return Mathf.Clamp(v * 0.75f, 0.8f, 3f);
         }
 
+        /// <summary>Anyone you just hit is reacting to your hit, not attacking: leave them alone for a moment.</summary>
+        private static void HookHits()
+        {
+            if (hitHooked) return;
+            hitHooked = true;
+            EventManager.onCreatureHit += (c, ci, time) =>
+            {
+                try
+                {
+                    if (!c || c.isPlayer || ci == null || time != EventTime.OnEnd) return;
+                    bool yours = false;
+                    if (ci.sourceColliderGroup && ci.sourceColliderGroup.collisionHandler)
+                    {
+                        CollisionHandler ch = ci.sourceColliderGroup.collisionHandler;
+                        if (ch.item) yours = InfinityPlayer.OwnsItem(ch.item);
+                        else if (ch.ragdollPart && ch.ragdollPart.ragdoll) yours = ch.ragdollPart.ragdoll.creature && ch.ragdollPart.ragdoll.creature.isPlayer;
+                    }
+                    if (!yours && ci.casterHand && ci.casterHand.mana) yours = ci.casterHand.mana.creature && ci.casterHand.mana.creature.isPlayer;
+                    if (yours) hitByYou[c] = Time.time + 1.2f;
+                }
+                catch (Exception) { }
+            };
+        }
+
+        private static bool BeingHitOrHeldByYou(Creature c, Creature player)
+        {
+            float until;
+            if (hitByYou.TryGetValue(c, out until) && Time.time < until) return true;
+            try
+            {
+                if (player)
+                {
+                    if (GrabbedFrom(player.handLeft, c) || GrabbedFrom(player.handRight, c)) return true;
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        private static bool GrabbedFrom(RagdollHand hand, Creature c)
+        {
+            if (!hand || !hand.grabbedHandle) return false;
+            Creature owner = hand.grabbedHandle.GetComponentInParent<Creature>();
+            return owner == c;
+        }
+
+        /// <summary>Nothing may stick in you while Infinity is up: pop out anything that does, and forbid new ones.</summary>
+        private static void NoPiercing(Item item, Creature player)
+        {
+            if (!player || noPierce.Contains(item)) return;
+            try
+            {
+                foreach (RagdollPart part in player.ragdoll.parts) if (part) item.PreventPenetration(part);
+                noPierce.Add(item);
+            }
+            catch (Exception) { }
+        }
+
+        private static bool StuckInYou(Item item)
+        {
+            try
+            {
+                if (item.collisionHandlers == null) return false;
+                foreach (CollisionHandler ch in item.collisionHandlers)
+                {
+                    if (!ch || ch.penetratedObjects == null) continue;
+                    foreach (CollisionHandler other in ch.penetratedObjects)
+                        if (other && other.ragdollPart && other.ragdollPart.ragdoll && other.ragdollPart.ragdoll.creature &&
+                            other.ragdollPart.ragdoll.creature.isPlayer) return true;
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        private static void AllowPiercingAgain()
+        {
+            if (noPierce.Count == 0) return;
+            Creature player = InfinityPlayer.Creature;
+            foreach (Item item in noPierce)
+            {
+                if (!item || !player) continue;
+                try { foreach (RagdollPart part in player.ragdoll.parts) if (part) item.AllowPenetration(part); } catch (Exception) { }
+            }
+            noPierce.Clear();
+        }
+
         // ---------------------------------------------------------------------------------------------
         // Before the physics step.
         internal static void FixedTick()
         {
+            HookHits();
             if (!InfinityState.Active || !InfinityShell.Ready)
             {
                 if (held.Count > 0) ReleaseAll(true);
                 RestoreIgnores(true);
+                AllowPiercingAgain();
                 return;
             }
             if (!loggedThresholds)
@@ -107,7 +199,7 @@ namespace InfinityNomad
                 Held h = scratch[i];
                 if (!Valid(h)) { Forget(h); continue; }
                 Vector3 n, bodyVel, contact;
-                float d = Closest(h.colliders, range + 0.5f, out n, out bodyVel, out contact);
+                float d = HeldDistance(h, range + 0.5f, out n, out bodyVel, out contact);
                 if (d > range + ReleaseMargin && !h.entering) { Release(h, true); continue; }
                 if (h.entering) continue;   // still travelling to the shell this step
                 float next = h.zeno.Step(dt, d);
@@ -137,11 +229,17 @@ namespace InfinityNomad
                     Rigidbody rb = item.physicBody.rigidBody;
                     if (!rb || held.ContainsKey(rb)) continue;
                     if (item.holder) continue;                       // sheathed or worn
-                    if (item.isPenetrating) continue;                // stuck in something: it moves with that
                     Vector3 ip = rb.position;
                     float far = 1.5f + rb.velocity.magnitude * dt * 2f;
                     if ((ip - body.ClosestPoint(ip)).sqrMagnitude > far * far) continue;
                     if (InfinityPlayer.OwnsItem(item)) continue;     // yours: held, thrown or worn
+                    if (item.isPenetrating)
+                    {
+                        // Stuck in you: pop it out. Stuck in anything else: it moves with that.
+                        if (StuckInYou(item)) { try { item.FullyUnpenetrate(); Debug.Log("[Infinity] Pushed " + item.name + " out of you"); } catch (Exception) { } }
+                        continue;
+                    }
+                    NoPiercing(item, player);
                     ConsiderItem(rb, item, body, range, dt, itemSpeed);
                 }
             List<Creature> creatures = Creature.allActive;
@@ -152,6 +250,7 @@ namespace InfinityNomad
                     if (!c || c.isPlayer || c.ragdoll == null || c.ragdoll.parts == null) continue;
                     Transform root = c.ragdoll.rootPart ? c.ragdoll.rootPart.transform : c.transform;
                     if ((root.position - body.ClosestPoint(root.position)).sqrMagnitude > 9f) continue;
+                    if (BeingHitOrHeldByYou(c, player)) continue;
                     float partSpeed = PartHitSpeed(c);
                     List<RagdollPart> parts = c.ragdoll.parts;
                     for (int k = 0; k < parts.Count; k++)
@@ -177,13 +276,35 @@ namespace InfinityNomad
         private static void ConsiderItem(Rigidbody rb, Item item, Bounds body, float range, float dt, float threatSpeed)
         {
             Collider[] cols = Colliders(rb);
-            if (cols.Length == 0) return;
             float speed = rb.velocity.magnitude;
             float reachThisStep = range + speed * dt * 1.6f + 0.06f;
-            if (!Near(rb, cols, body, reachThisStep)) return;
             Vector3 n, bodyVel, contact;
             bool hand;
-            float d = Closest(cols, reachThisStep + 0.2f, out n, out bodyVel, out contact, out hand);
+            float d;
+            if (cols.Length > 0)
+            {
+                if (!Near(rb, cols, body, reachThisStep)) return;
+                d = Closest(cols, reachThisStep + 0.2f, out n, out bodyVel, out contact, out hand);
+            }
+            else
+            {
+                // No live collider (some arrows fly on a raycast): use its centre.
+                contact = rb.worldCenterOfMass;
+                d = InfinityShell.DistanceWithHitbox(contact, reachThisStep + 0.2f, out n, out bodyVel, out hand);
+            }
+            // Fast things can cross the whole shell in one step: sweep along their path too.
+            if (d > reachThisStep && speed > 4f)
+            {
+                Vector3 dir = rb.velocity / speed;
+                float travel = speed * dt * 1.6f + 0.1f;
+                Vector3 from = cols.Length > 0 ? contact : rb.worldCenterOfMass;
+                float enter = InfinityShell.RayEnter(from, dir, travel, range);
+                if (enter < 0f) return;
+                d = range + enter * Mathf.Max(0.2f, -Vector3.Dot(dir, n));
+                Vector3 nn, vv; bool hh;
+                InfinityShell.DistanceWithHitbox(from + dir * enter, range + 0.3f, out nn, out vv, out hh);
+                n = nn; bodyVel = vv; hand = hh;
+            }
             if (d > reachThisStep) return;
 
             Vector3 pointVel = rb.GetPointVelocity(contact);
@@ -197,6 +318,8 @@ namespace InfinityNomad
             // counts there. Anywhere else, running onto a still blade counts.
             float approach = hand ? -Vector3.Dot(pointVel, n) : -Vector3.Dot(pointVel - bodyVel, n);
             bool threat = approach > threatSpeed || (proj && -Vector3.Dot(pointVel, n) > 0.05f);
+            // Your fist or foot driving into it: that's your attack (punching a shield, kicking a blade away).
+            if (threat && hand && Vector3.Dot(bodyVel, n) > 1f && !proj && !flying) threat = false;
             // The floor or anything you stand on is never pushed away.
             if (threat && n.y < -0.6f && pointVel.magnitude < 2f) threat = false;
             if (!threat) return;
@@ -220,12 +343,16 @@ namespace InfinityNomad
             float reachThisStep = range + speed * dt * 1.6f + 0.06f;
             if (!Near(rb, cols, body, reachThisStep)) return;
             Vector3 n, bodyVel, contact;
-            float d = Closest(cols, reachThisStep + 0.2f, out n, out bodyVel, out contact);
+            bool limb;
+            float d = Closest(cols, reachThisStep + 0.2f, out n, out bodyVel, out contact, out limb);
             if (d > reachThisStep) return;
             // A body part counts on its own speed, so you can walk into people and punch them, but their punches,
             // kicks and falling bodies are stopped.
             float approach = -Vector3.Dot(rb.GetPointVelocity(contact), n);
             if (approach <= threatSpeed) return;
+            // You're the one closing in (a punch, a kick, a shoulder charge): your hit, let it land.
+            float yours = Vector3.Dot(bodyVel, n);
+            if (yours >= approach || (limb && yours > 1f)) return;
             if (n.y < -0.6f && approach < 2f) return;   // something you're standing on
             if (d > range && d - approach * dt * 1.25f > range) return;
             bool free = c.isKilled || (c.ragdoll && c.ragdoll.state != Ragdoll.State.Standing);
@@ -246,7 +373,21 @@ namespace InfinityNomad
                 proj.homing = false; proj.directedHoming = false; proj.guidanceFunc = null;
             }
             Ignore(cols, true);
-            if (d > range)
+            if (d > range && free && item)
+            {
+                // A free thing (arrow, thrown weapon, projectile): put it exactly where its path crosses the shell
+                // and stop it there, before the physics step can carry it into you.
+                float sp = h.storedVelocity.magnitude;
+                if (sp > 1e-3f)
+                {
+                    Vector3 dir = h.storedVelocity / sp;
+                    float cos = Mathf.Max(0.2f, approach / Mathf.Max(sp, 1e-3f));
+                    Shift(h, dir * ((d - range) / cos));
+                }
+                h.zeno = new Halving(range);
+                Hold(h);
+            }
+            else if (d > range)
             {
                 // Crossing this step: let it travel exactly to the shell, along its own path, then hold it.
                 float t = Mathf.Clamp01((d - range) / Mathf.Max(approach * dt, 1e-4f));
@@ -308,7 +449,7 @@ namespace InfinityNomad
                 Held h = scratch[i];
                 if (!Valid(h)) { Forget(h); continue; }
                 Vector3 n, bodyVel, contact;
-                float d = Closest(h.colliders, range + 0.5f, out n, out bodyVel, out contact);
+                float d = HeldDistance(h, range + 0.5f, out n, out bodyVel, out contact);
                 if (h.entering)
                 {
                     h.entering = false;
@@ -325,6 +466,16 @@ namespace InfinityNomad
                     Shift(h, push);
                 }
             }
+        }
+
+        /// <summary>Distance of a held thing to your body (its centre if it has no live collider, like some arrows).</summary>
+        private static float HeldDistance(Held h, float reach, out Vector3 n, out Vector3 bodyVel, out Vector3 contact)
+        {
+            float d = Closest(h.colliders, reach, out n, out bodyVel, out contact);
+            if (d < float.MaxValue * 0.5f || !h.rb) return d;
+            contact = h.rb.worldCenterOfMass;
+            bool hand;
+            return InfinityShell.DistanceWithHitbox(contact, reach, out n, out bodyVel, out hand);
         }
 
         /// <summary>Distance from the nearest point of these colliders to your body.</summary>

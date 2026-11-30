@@ -119,11 +119,13 @@ namespace InfinityNomad
                     yield return null;
                 }
             }
-            Transform handL = null, handR = null;
+            // Hands and feet: what you punch, kick and grab with.
+            var limbs = new List<Transform>();
             try
             {
-                if (player.handLeft) handL = player.handLeft.meshBone;
-                if (player.handRight) handR = player.handRight.meshBone;
+                foreach (RagdollPart part in player.ragdoll.parts)
+                    if (part && part.meshBone && (part.type & (RagdollPart.Type.LeftHand | RagdollPart.Type.RightHand |
+                        RagdollPart.Type.LeftFoot | RagdollPart.Type.RightFoot)) != 0) limbs.Add(part.meshBone);
             }
             catch (Exception) { }
             var built = new List<Bone>();
@@ -132,8 +134,8 @@ namespace InfinityNomad
                 if (!pair.Key || pair.Value.Count < 6) continue;
                 Bone b = Build(pair.Key, pair.Value);
                 if (b == null) continue;
-                b.hand = (handL && (pair.Key == handL || pair.Key.IsChildOf(handL))) ||
-                         (handR && (pair.Key == handR || pair.Key.IsChildOf(handR)));
+                for (int k = 0; k < limbs.Count && !b.hand; k++)
+                    b.hand = pair.Key == limbs[k] || pair.Key.IsChildOf(limbs[k]);
                 built.Add(b);
             }
             bones.Clear();
@@ -256,7 +258,8 @@ namespace InfinityNomad
                 foreach (RagdollPart part in player.ragdoll.parts)
                 {
                     if (!part || part.colliderGroup == null) continue;
-                    bool isHand = part is RagdollHand;
+                    bool isHand = (part.type & (RagdollPart.Type.LeftHand | RagdollPart.Type.RightHand |
+                        RagdollPart.Type.LeftFoot | RagdollPart.Type.RightFoot)) != 0;
                     foreach (Collider c in part.colliderGroup.colliders)
                         if (c && c.enabled && !c.isTrigger)
                         {

@@ -33,6 +33,8 @@ namespace InfinityNomad
             public Vector3[] jag;
             public Gradient gradient;
             public float born;
+            public EffectData fx;                       // the game effect replayed along the held line
+            public Action<HeldBolt, bool> release;      // how it finishes (bool: Infinity went down, so it hits you)
         }
 
         private static int layer = -1;
@@ -202,6 +204,7 @@ namespace InfinityNomad
             SpellCastLightning spell = caster.spellInstance as SpellCastLightning;
             if (spell == null) return;
             if (layer >= 0) spell.rayMaskNpc = spell.rayMaskNpc | (1 << layer);
+            WrapThunderbolt(spell);
             if (hooked.Contains(spell)) return;
             hooked.Add(spell);
             spell.OnBoltHitEvent += OnBoltHit;
@@ -248,7 +251,8 @@ namespace InfinityNomad
             UnityEngine.Object.DontDestroyOnLoad(hb.tipT_.gameObject);
             hb.srcT.position = source;
             hb.tipT_.position = tipPoint;
-            hb.fallback = spell.boltEffectData == null;
+            hb.fx = spell.boltEffectData;
+            hb.fallback = hb.fx == null;
             if (hb.fallback) MakeLines(hb);
             bolts.Add(hb);
             Debug.Log("[Infinity] Holding a lightning bolt " + (tip).ToString("0.00") + "m out");
@@ -270,7 +274,7 @@ namespace InfinityNomad
                 float ahead = InfinityShell.RayEnter(tip, b.dir, 2.5f, range);
                 if (d > range + 0.01f)
                 {
-                    if (ahead < 0f) { bolts.RemoveAt(i); Strike(b.spell, b.source, b.dir, b.tipT, b); continue; }
+                    if (ahead < 0f) { bolts.RemoveAt(i); Finish(b, false); continue; }
                     // You moved back along its line: it reaches the shell again at once (it is instant).
                     b.tipT += ahead;
                     b.zeno = new Halving(range);
@@ -293,7 +297,7 @@ namespace InfinityNomad
             // The game's own bolt, kept playing along the held line and slowed down (never frozen solid, so it still
             // crackles). Replays overlap so there's never a gap between one finishing and the next.
             float speed = Mathf.Lerp(0.2f, 0.6f, slow);
-            if (!b.fallback && b.spell != null && b.spell.boltEffectData != null)
+            if (!b.fallback && b.fx != null)
             {
                 float now = Time.time;
                 float youngest = float.MaxValue;
@@ -316,7 +320,7 @@ namespace InfinityNomad
                 {
                     try
                     {
-                        EffectInstance fx = b.spell.boltEffectData.Spawn(Vector3.zero, Quaternion.identity, null, null, true, null, false, 1f, 1f, Array.Empty<Type>());
+                        EffectInstance fx = b.fx.Spawn(Vector3.zero, Quaternion.identity, null, null, true, null, false, 1f, 1f, Array.Empty<Type>());
                         if (fx != null)
                         {
                             if (b.gradient != null) fx.SetMainGradient(b.gradient);
@@ -437,13 +441,124 @@ namespace InfinityNomad
             if (b.tipT_) UnityEngine.Object.Destroy(b.tipT_.gameObject);
         }
 
+        private static void Finish(HeldBolt b, bool infinityDown)
+        {
+            if (b.release != null)
+            {
+                Dispose(b);
+                try { b.release(b, infinityDown); } catch (Exception e) { Debug.LogWarning("[Infinity] Bolt release: " + e.Message); }
+            }
+            else Strike(b.spell, b.source, b.dir, b.tipT, b);
+        }
+
         /// <summary>Infinity is down: every held bolt finishes its strike (with the catcher gone, on you).</summary>
         internal static void ReleaseAll()
         {
             if (root) root.SetActive(false);
             var all = new List<HeldBolt>(bolts);
             bolts.Clear();
-            for (int i = 0; i < all.Count; i++) Strike(all[i].spell, all[i].source, all[i].dir, all[i].tipT, all[i]);
+            for (int i = 0; i < all.Count; i++) Finish(all[i], true);
+        }
+
+        // ---------------------------------------------------------------- Thunderbolt (the big thrown bolt)
+        // It isn't a ray the catcher can sit on: the skill locks onto you and strikes in the same instant it's thrown.
+        // So the enemy's throw is intercepted: aimed at you while Infinity is up, the bolt stops at the shell and is
+        // held like any other; dodge it and it strikes past you, drop Infinity and the real strike lands on you.
+        private static FieldInfo throwField, mainBoltField;
+        private static readonly Dictionary<SpellCastCharge, List<Delegate>> thunder = new Dictionary<SpellCastCharge, List<Delegate>>();
+        private static readonly SpellCastCharge.SpellThrowEvent throwWrapper = OnEnemyThrow;
+
+        private static void WrapThunderbolt(SpellCastLightning spell)
+        {
+            try
+            {
+                if (throwField == null)
+                    throwField = typeof(SpellCastCharge).GetField("OnSpellThrowEvent", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (throwField == null) return;
+                Delegate d = throwField.GetValue(spell) as Delegate;
+                if (d == null) return;
+                List<Delegate> found = null;
+                foreach (Delegate inv in d.GetInvocationList())
+                    if (inv.Target is SkillThunderbolt) { if (found == null) found = new List<Delegate>(); found.Add(inv); }
+                if (found == null) return;
+                foreach (Delegate inv in found) d = Delegate.Remove(d, inv);
+                d = Delegate.Remove(d, throwWrapper);
+                d = Delegate.Combine(d, throwWrapper);
+                throwField.SetValue(spell, d);
+                List<Delegate> list;
+                if (!thunder.TryGetValue(spell, out list)) { list = new List<Delegate>(); thunder[spell] = list; }
+                foreach (Delegate inv in found)
+                {
+                    bool dup = false;
+                    foreach (Delegate have in list) if (have.Target == inv.Target && have.Method == inv.Method) dup = true;
+                    if (!dup) list.Add(inv);
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[Infinity] Thunderbolt hook: " + e.Message); }
+        }
+
+        private static void Original(SpellCastCharge spell, Vector3 velocity, List<Delegate> originals)
+        {
+            for (int i = 0; i < originals.Count; i++)
+            {
+                try { ((SpellCastCharge.SpellThrowEvent)originals[i])(spell, velocity); }
+                catch (Exception e) { Debug.LogWarning("[Infinity] Thunderbolt: " + e.Message); }
+            }
+        }
+
+        private static void OnEnemyThrow(SpellCastCharge spell, Vector3 velocity)
+        {
+            List<Delegate> originals;
+            if (spell == null || !thunder.TryGetValue(spell, out originals) || originals.Count == 0) return;
+            Creature player = InfinityPlayer.Creature;
+            SkillThunderbolt skill = originals[0].Target as SkillThunderbolt;
+            if (!InfinityState.Active || !player || skill == null || !spell.spellCaster) { Original(spell, velocity, originals); return; }
+            Transform orb = spell.spellCaster.Orb;
+            Vector3 source = orb.position;
+            Vector3 target = InfinityShell.Ready ? InfinityShell.Centre : player.transform.position + Vector3.up;
+            Vector3 toYou = target - source;
+            float dist = toYou.magnitude;
+            float cone = Mathf.Max(skill.angle, 15f) + 10f;
+            bool aimed = velocity.sqrMagnitude < 1e-4f || Vector3.Angle(velocity, toYou) <= cone;
+            if (!aimed || dist > 80f) { Original(spell, velocity, originals); return; }
+            Vector3 dir = toYou / Mathf.Max(dist, 1e-3f);
+            float range = InfinitySettings.Range;
+            float enter = InfinityShell.RayEnter(source, dir, dist + 1f, range);
+            if (enter < 0f) { Original(spell, velocity, originals); return; }
+            if (bolts.Count >= MaxBolts) return;   // swallowed: too many already held
+
+            EffectData fx = null;
+            try
+            {
+                if (mainBoltField == null)
+                    mainBoltField = typeof(SkillThunderbolt).GetField("mainBoltEffectData", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (mainBoltField != null) fx = mainBoltField.GetValue(skill) as EffectData;
+            }
+            catch (Exception) { }
+            var hb = new HeldBolt { spell = spell as SpellCastLightning, source = source, dir = dir, tipT = enter, zeno = new Halving(range), born = Time.time };
+            hb.gradient = skill.defaultBoltGradient;
+            hb.fx = fx;
+            hb.srcT = new GameObject("Infinity_BoltSource").transform;
+            hb.tipT_ = new GameObject("Infinity_BoltTip").transform;
+            UnityEngine.Object.DontDestroyOnLoad(hb.srcT.gameObject);
+            UnityEngine.Object.DontDestroyOnLoad(hb.tipT_.gameObject);
+            hb.srcT.position = source;
+            hb.tipT_.position = source + dir * enter;
+            hb.fallback = fx == null;
+            if (hb.fallback) MakeLines(hb);
+            hb.release = (b, down) =>
+            {
+                if (down) { Original(spell, velocity, originals); return; }   // the real strike, on you
+                Vector3 tip = b.source + b.dir * b.tipT;
+                int mask = (int)skill.layerMask;
+                if (layer >= 0) mask &= ~(1 << layer);
+                RaycastHit hit;
+                Vector3 point = Physics.Raycast(tip, b.dir, out hit, 60f, mask, QueryTriggerInteraction.Ignore) ? hit.point : tip + b.dir * 30f;
+                Transform from = spell.spellCaster ? spell.spellCaster.Orb : b.srcT;
+                skill.FireBoltAt(from, point);
+            };
+            bolts.Add(hb);
+            Debug.Log("[Infinity] Holding a Thunderbolt " + enter.ToString("0.00") + "m out");
         }
     }
 }
