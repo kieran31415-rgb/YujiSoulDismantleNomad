@@ -1,0 +1,48 @@
+name: Build Infinity
+on:
+  push:
+    branches: [infinity-build]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Fetch Unity module reference assemblies
+        run: |
+          set -e
+          cd EditableSource/references
+          for m in ParticleSystemModule AnimationModule VFXModule; do
+            if [ ! -f UnityEngine.$m.dll ]; then
+              if [ ! -d /tmp/um ]; then
+                curl -sSL -o /tmp/um.nupkg https://www.nuget.org/api/v2/package/UnityEngine.Modules/2021.3.33
+                mkdir -p /tmp/um && cd /tmp/um && unzip -q /tmp/um.nupkg && cd - >/dev/null
+                find /tmp/um -name "UnityEngine.ParticleSystemModule.dll" | head -3
+              fi
+              f=$(find /tmp/um -name "UnityEngine.$m.dll" | head -1)
+              cp "$f" UnityEngine.$m.dll
+            fi
+          done
+          ls -la
+      - name: Compile InfinityNomad.dll
+        working-directory: EditableSource
+        run: |
+          dotnet restore Infinity.csproj
+          dotnet build Infinity.csproj -c Release --no-restore 2>&1 | tee build.log
+          test ${PIPESTATUS[0]} -eq 0
+          cp bin/Release/net472/InfinityNomad.dll ../Infinity/InfinityNomad.dll
+      - name: Commit compiled DLL back to the branch
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -f Infinity/InfinityNomad.dll EditableSource/build.log EditableSource/references/*.dll
+          git commit -m "CI: compiled InfinityNomad.dll [skip ci]" || echo "nothing to commit"
+          git push
+      - name: Show build log on failure
+        if: failure()
+        run: cat EditableSource/build.log || true
