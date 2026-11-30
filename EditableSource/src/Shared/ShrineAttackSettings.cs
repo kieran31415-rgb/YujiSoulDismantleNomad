@@ -70,7 +70,7 @@ namespace ShrineNomad
         [ModOptionOrder(12)] public static int Cleave=Regular;
 
         [ModOptionCategory(Category,CategoryOrder)]
-        [ModOption("WCS Without True Form","On (default): the World Cutting Slash (hand sign held to 5s) works in any form. Off: it needs Sukuna's True Form (The Fallen on, 20 fingers, True Form on); outside it the charge stops at the 50m slash.")]
+        [ModOption("WCS Without Partial Reincarnation","On (default): the World Cutting Slash (hand sign held to 5s) works in any form. Off: it needs Partial Reincarnation (The Fallen on, 20 fingers, Partial Reincarnation on); outside it the charge stops at the 50m slash.")]
         [ModOptionOrder(7)] public static bool WcsWithoutTrueForm=true;
 
         /// <summary>The World Cutting Slash is available now (its own switch, and True Form unless the sandbox lifts it).</summary>

@@ -22,7 +22,18 @@ namespace ShrineNomad {
   [ModOption("Unlimited Incarnation","Off (default): the soul transfer works once per character. On: you can tear out and feed the finger again after a transfer, as many times as you like (needs Incarnation and 20 fingers).")]
   [ModOptionOrder(2)]
   public static bool UnlimitedIncarnation=false;
-  internal static bool PermanentLockAllowed { get { return EnableIncarnation; } }
+  // R68: lifting the lock. Reset is a one-shot switch (never saved): switching it on lifts this character's permanent
+  // Fallen lock and it reads Off again. Reset Always On: the ritual never locks you at all.
+  [ModOptionCategory(IncarnationCategory,IncarnationOrder)]
+  [ModOption("Reset","Switch on to lift the permanent Fallen lock from this character: you keep the body you are in, and The Fallen can be turned off again (it switches itself back off once done). A new incarnation locks you again, unless Reset Always On is on.")]
+  [ModOptionDontSave]
+  [ModOptionOrder(3)]
+  public static bool Reset { get { return false; } set { if(value) ShrinePermanentIncarnation.RequestReset(); } }
+  [ModOptionCategory(IncarnationCategory,IncarnationOrder)]
+  [ModOption("Reset Always On","Off (default): the incarnation ritual locks you into The Fallen for good (until Reset). On: it never locks you - after it, The Fallen turns on and off as normal.")]
+  [ModOptionOrder(4)]
+  public static bool ResetAlwaysOn=false;
+  internal static bool PermanentLockAllowed { get { return EnableIncarnation && !ResetAlwaysOn; } }
   internal static bool IncarnationAvailable { get { return Mathf.Clamp(FingerCount,1,20)==20 && EnableIncarnation; } }
  }
 
@@ -57,13 +68,13 @@ namespace ShrineNomad {
   internal static bool FurnaceNeedsFallen { get { return !ShrineWithoutFallen; } }
 
   [ModOptionCategory(ShrineFingerSettings.IncarnationCategory,ShrineFingerSettings.IncarnationOrder)]
-  [ModOption("Sukuna's True Form","Off (default). On: while The Fallen is on with all 20 fingers you take Sukuna's true form: a second pair of arms below yours that mirror your arms, the mouth on your stomach, and the growth with its eyes over the right of your face. The arm and wrist markings become single, thicker bands and the forehead mark goes. Below 20 fingers or with The Fallen off: no change.")]
-  [ModOptionOrder(3)]
+  [ModOption("Partial Reincarnation","Off (default). On: while The Fallen is on with all 20 fingers you take Sukuna's form (Partial Reincarnation; True Reincarnation is still being worked on): a second pair of arms below yours that mirror your arms, the mouth on your stomach, and the growth with its eyes over the right of your face. The arm and wrist markings become single, thicker bands and the forehead mark goes. Below 20 fingers or with The Fallen off: no change.")]
+  [ModOptionOrder(5)]
   public static bool TrueForm=false;
 
   [ModOptionCategory(ShrineFingerSettings.IncarnationCategory,ShrineFingerSettings.IncarnationOrder)]
-  [ModOption("True Form Height","On (default): Sukuna's True Form makes you seven feet tall (2.13 m) while it lasts, the same way the game's own player-height setting does. Off: your normal height.")]
-  [ModOptionOrder(4)]
+  [ModOption("Partial Reincarnation Height","On (default): Partial Reincarnation makes you seven feet tall (2.13 m) while it lasts, the same way the game's own player-height setting does. Off: your normal height.")]
+  [ModOptionOrder(6)]
   public static bool TrueFormHeight=true;
 
   // R47: the head replacement was removed (the face growth and Sukuna's hair go on your own head).

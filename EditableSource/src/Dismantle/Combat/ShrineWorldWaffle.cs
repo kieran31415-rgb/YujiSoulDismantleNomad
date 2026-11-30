@@ -14,7 +14,9 @@ namespace ShrineNomad
     internal sealed class ShrineWorldWaffle : MonoBehaviour
     {
         private const int Pieces=10;
-        private static ShrineWorldWaffle current;
+        // R68: one per hand, so both hands can charge (and show) their own line at once.
+        private static readonly Dictionary<RagdollHand,ShrineWorldWaffle> byHand=new Dictionary<RagdollHand,ShrineWorldWaffle>();
+        private RagdollHand owner;
         private static Material material;
         private float over,lastHold;
         private bool ready,releasing;
@@ -30,20 +32,35 @@ namespace ShrineNomad
         /// <summary>Called every frame while it charges (over 0..1) and while it is held charged.</summary>
         internal static void Hold(RagdollHand hand,float over,bool ready)
         {
-            if(!current)
+            if(!hand)return;
+            ShrineWorldWaffle current;
+            if(!byHand.TryGetValue(hand,out current) || !current)
             {
                 var go=new GameObject("SHRINE Waffle grid");
                 current=go.AddComponent<ShrineWorldWaffle>();
+                current.owner=hand;
                 current.Prepare();
+                byHand[hand]=current;
             }
             current.hand=hand;current.over=Mathf.Clamp01(over);current.ready=ready;current.lastHold=Time.unscaledTime;
         }
-        internal static void End(){if(current && !current.releasing){Destroy(current.gameObject);current=null;}}
-        internal static void Release()
+        internal static void End(RagdollHand hand=null)
         {
+            foreach(RagdollHand h in new List<RagdollHand>(byHand.Keys))
+            {
+                if(hand && h!=hand)continue;
+                ShrineWorldWaffle w=byHand[h];
+                if(w && !w.releasing)Destroy(w.gameObject);
+                byHand.Remove(h);
+            }
+        }
+        internal static void Release(RagdollHand hand)
+        {
+            ShrineWorldWaffle current;
+            if(!hand || !byHand.TryGetValue(hand,out current))return;
+            byHand.Remove(hand);
             if(!current)return;
             current.releasing=true;current.releasedAt=Time.unscaledTime;
-            current=null;
         }
 
         private void Prepare()
@@ -67,7 +84,7 @@ namespace ShrineNomad
             transform.position=Vector3.zero;transform.rotation=Quaternion.identity;
             Camera cam=Camera.main;
             if(releasing){DrawRelease(cam);return;}
-            if(Time.unscaledTime-lastHold>.12f){End();return;}
+            if(Time.unscaledTime-lastHold>.12f){if(owner)End(owner);else Destroy(gameObject);return;}
             if(!cam)return;
             Vector3 eye=cam.transform.position,forward=cam.transform.forward;
             Vector3 axis=Vector3.zero;
@@ -143,6 +160,6 @@ namespace ShrineNomad
 
         private void Upload(){mesh.Clear();mesh.SetVertices(v);mesh.SetColors(c);mesh.SetTriangles(t,0,true);}
 
-        private void OnDestroy(){if(mesh)Destroy(mesh);if(current==this)current=null;}
+        private void OnDestroy(){if(mesh)Destroy(mesh);if(owner && byHand.ContainsKey(owner) && byHand[owner]==this)byHand.Remove(owner);}
     }
 }

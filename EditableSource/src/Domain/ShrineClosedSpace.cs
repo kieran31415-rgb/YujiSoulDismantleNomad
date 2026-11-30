@@ -84,6 +84,7 @@ namespace ShrineNomad {
     BuildEndlessInterior();
     foreach(Creature c in new List<Creature>(Creature.allActive))if(c && !c.isPlayer && (c.transform.position-origin).sqrMagnitude<=100f)Capture(c);
     Capture(player);
+    ShrineBoundsGuard.Suspend();   // R68: the level's out-of-bounds fader must not drag you back to the map
     foreach(var pair in positions){Creature c=pair.Key;Vector3 offset=pair.Value-origin;offset.x*=3f;offset.z*=3f;Vector3 horizontal=new Vector3(offset.x,0f,offset.z);if(horizontal.magnitude>InteriorRadius-1.5f){horizontal=horizontal.normalized*(InteriorRadius-1.5f);offset.x=horizontal.x;offset.z=horizontal.z;}Vector3 at=destination+offset;at.y=Mathf.Max(at.y,destination.y+.05f);if(c==player)Player.local.Teleport(at,rotations[c],false,false);else c.Teleport(at,rotations[c]);}
     centre=destination;return true;
    } catch(Exception e){Debug.LogError("[SHRINE] Closed domain cancelled safely: "+e.GetBaseException().Message);End();return false;}
@@ -184,6 +185,7 @@ namespace ShrineNomad {
      try{item.Teleport(origin+Vector3.up, item.transform.rotation);}catch(Exception){}
    foreach(var pair in positions){Creature c=pair.Key;if(!c || scene!=Level.current)continue;try{if(c==owner && Player.local && Player.local.creature==c)Player.local.Teleport(pair.Value,rotations[c],false,false);else if(!c.isPlayer)c.Teleport(pair.Value,rotations[c]);}catch(Exception e){Debug.LogWarning("[SHRINE] Closed domain return: "+e.Message);}}
    positions.Clear();rotations.Clear();
+   ShrineBoundsGuard.Restore();
    foreach(var pair in farPlanes)if(pair.Key){pair.Key.farClipPlane=pair.Value;pair.Key.clearFlags=clearModes[pair.Key];pair.Key.backgroundColor=backgrounds[pair.Key];}
    farPlanes.Clear();clearModes.Clear();backgrounds.Clear();
    if(exterior)UnityEngine.Object.Destroy(exterior);exterior=null;

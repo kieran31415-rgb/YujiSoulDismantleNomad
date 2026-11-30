@@ -10,12 +10,11 @@ selecting on the spell wheel never casts.
 
 Quick reference - what the Trigger does once the Grip is already held (the Karate hand):
 
-| Grip held, then Trigger... | Hand out in front | Hand down at your side |
-|---|---|---|
-| Karate sign formed (hand held still 0.5s) | Karate barrage | Cube |
-| World Cutting Slash fully charged | Waffle | Waffle |
-| No sign formed | the ordinary Trigger casts below | Cube |
-
+| Grip held, then Trigger... | Result |
+|---|---|
+| Karate sign formed (hand held still 0.5s) | Karate barrage |
+| World Cutting Slash fully charged | Waffle |
+| No sign formed | the ordinary Trigger casts below |
 
 **Weak barrage : Dismantle selected + palm facing forward (no target under the back of your hand) + Trigger**
 - Point your palm away from you at open space or a crowd.
@@ -54,16 +53,17 @@ Quick reference - what the Trigger does once the Grip is already held (the Karat
 - The slice sound plays where it strikes something, never on a miss (the same for ordinary Karate chops).
 
 **Karate barrage : Karate hand sign formed (hand out in front) + hold the Trigger**
-- Form the Karate hand sign (Grip held, hand still for 0.5s) with the hand out in front of you, not down at your side.
+- Form the Karate hand sign (Grip held, hand still for 0.5s).
 - Hold the Trigger as well: 8 Karate Dismantles a second fly at where you LOOK, each within about 4.5 degrees of
   your gaze and each cut at a random angle (your hand does not aim them). Each one is a full Karate Dismantle.
-- Let go of the Trigger to stop; the sign stays up (let go of the Grip to fire the sign as usual).
-- With the hand at your side the Trigger does the Cube instead; with the World Cutting Slash fully charged it does
-  the Waffle.
+- Let go of the Trigger to stop. The barrage uses up the sign's charge: the sign starts charging again from zero,
+  so letting go of the Grip straight after fires nothing - hold it again (0.5s or more) to charge a new sign.
+- With the World Cutting Slash fully charged the Trigger does the Waffle instead.
 
 **World Cutting Slash : keep holding the hand sign past 2s, to 6s, then let go**
-- BOOK > Shrine's Appearance > World Cutting Slash (on by default). Needs Sukuna's True Form unless
-  BOOK > Sandbox > WCS Without True Form is on (on by default).
+- BOOK > Shrine's Appearance > World Cutting Slash (on by default). Needs Partial Reincarnation unless
+  BOOK > Sandbox > WCS Without Partial Reincarnation is on (on by default).
+- Both hands can charge one at the same time; each shows its own white line, aimed by its own hand.
 - The times below are the defaults: BOOK > Sandbox > Time Needed For WCS (0.5s to 7.5s, 6s by default) sets the
   whole charge; the chant starts at a third of it (at most 2.5s) and the line shows at 80% of it.
 - From 2s a second charge begins: three chant beats (Scale of the Dragon, Recoil, Twin Meteors) and the controller
@@ -78,17 +78,6 @@ Quick reference - what the Trigger does once the Grip is already held (the Karat
   wherever you are.
 - Let go between 2.5s and 6s: the ordinary 50m charged slash.
 
-**Cube : hand down at your side, grip, then hold the trigger (0.2s)**
-- With Dismantle selected and your hand hanging by your hip (below the chest, not pushed forward), hold the grip
-  and then hold the trigger for 0.2s. Whoever you are looking at (within 10 degrees of your gaze, up to 30m) is diced,
-  as Sukuna does to the girl in Shibuya: their body freezes black with a tight white grid and a white outline, then
-  from the head down it bursts into hundreds of small black pieces with bright white edges that fly off and vanish.
-  Blood is thrown the way the pieces go: a splat on the wall or floor behind them and one running from their feet.
-- Only works on enemies on 150 HP or less, or dead ones. Corpses and the loose pieces of earlier cuts are diced too
-  (look at a severed piece to dice it and anything else from that body nearby). Nobody in your sights: a short buzz.
-- The grip still does the Karate chop wherever your hand is. Only grip-then-trigger at your side is the Cube; a fully
-  charged World Cutting Slash still gives the Waffle there.
-
 **Waffle : with the World Cutting Slash charged, hold the trigger too for 4s, then let go of both**
 - Once the World Cutting Slash is fully charged (grip held), press and hold the trigger as well. Over 4s the white
   line spreads into a grid: rows and columns 1.5m apart grow out from it until the grid is 60x60m. The controller
@@ -99,6 +88,8 @@ Quick reference - what the Trigger does once the Grip is already held (the Karat
   line that passes through them. It leaves no marks on walls or floors (a grid of them would be a mess).
 - Let go of the trigger before the 4s are up (grip still held): back to the charged World Cutting Slash. Let go of
   both before the 4s are up: the ordinary World Cutting Slash.
+- Both hands can charge their own Waffle at the same time; each shows its own grid.
+- The Controls page in the BOOK (BOOK > Mods > SHRINE Beta > Controls) explains every move as well.
 
 **Held-up barrage sign : Dismantle selected + palm facing UP + press Trigger, then press the spell-wheel button**
 - With the palm up, a trigger press opens the hand into the sign instead of a barrage. Let go of the trigger: it stays.
@@ -245,7 +236,8 @@ Quick reference - what the Trigger does once the Grip is already held (the Karat
 - BOOK > Mods > The Fallen: Stat Increase (off = The Fallen changes no stats), Mark Visibility (With The Fallen /
   Hidden / Always), and Shrine Without The Fallen (on = Dismantle, Cleave and Furnace always on the wheel).
 
-**Sukuna's True Form : BOOK > Incarnation > Sukuna's True Form = On, Finger Count 20, then turn The Fallen on**
+**Partial Reincarnation : BOOK > Incarnation > Partial Reincarnation = On, Finger Count 20, then turn The Fallen on**
+- (Formerly "Sukuna's True Form". True Reincarnation is still being worked on.)
 - A second pair of arms grows out below yours over 0.7s and copies every move of your own arms and hands
   (skin, sleeves and gloves included).
 - A mouth opens on your belly: your own skin forms its lips, with the Sukuna model's teeth, tongue and mouth inside, and the
@@ -255,7 +247,7 @@ Quick reference - what the Trigger does once the Grip is already held (the Karat
 - Once a Karate hand sign has formed with the hand held out in front, the lower arms leave your arms' pose and form
   Sukuna's domain hand sign in front of the stomach until you let go.
 - Sukuna's own hair from the uploaded model grows on your head (your own hair is hidden meanwhile).
-- You stand seven feet tall (BOOK > Incarnation > True Form Height, on by default); your own height comes back after.
+- You stand seven feet tall (BOOK > Incarnation > Partial Reincarnation Height, on by default); your own height comes back after.
 - Holding a weapon or object in an upper hand with a spell equipped: that side's LOWER hand casts it - trigger fires
   from the lower palm. The spell wheel button still belongs to the held item, so spells can't be changed from there.
 - Turning The Fallen off (or dropping below 20 fingers) folds the lower arms back in and removes it all.
@@ -275,7 +267,15 @@ Quick reference - what the Trigger does once the Grip is already held (the Karat
 
 **Feed it : put the finger in a living NPC's mouth and hold it there 0.75s**
 - Bring the finger to the mouth (within about 13cm) and hold. The screen goes black, the clip plays, and you wake up in that body.
-- This is one-way: the spell disappears afterwards (unless The Fallen's Incarnation > Unlimited Incarnation is on).
+- Afterwards you are locked into The Fallen and the spell disappears (unless Incarnation > Unlimited Incarnation is
+  on: then you can do it again from the new body).
+
+**Lift the lock : BOOK > Incarnation > Reset**
+- Switch Reset on: the permanent Fallen lock is lifted for this character. You keep the body you are in, and The
+  Fallen can be turned off (and on) again. Reset switches itself back off. A new incarnation locks you again.
+
+**Never lock : BOOK > Incarnation > Reset Always On**
+- On: the ritual never locks you into The Fallen - after it, The Fallen turns on and off as normal. Off by default.
 
 ---
 
@@ -297,7 +297,8 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
 
 - **The Fallen** — Stat Increase, Mark Visibility, Shrine Without The Fallen (Dismantle, Cleave and Furnace usable
   without The Fallen), Binding Vow: Furnace Trade Off.
-- **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Sukuna's True Form, True Form Height.
+- **Incarnation** — Incarnation (the 20-finger ritual), Unlimited Incarnation, Reset, Reset Always On, Partial
+  Reincarnation, Partial Reincarnation Height.
 - **Shrine Appearance** — Yuji's Shrine, Combined Shrine (on by default), Aim Charged Karate Dismantle, World Cutting Slash.
 - **Visuals** — Visual Style (Simple = the original look / High VFX = soft-edged glowing cuts that flash white-hot
   and cool to ink, sparks along the cut, blood spray), Visible Dismantles, Dismantle Surface Cuts, Big Cleave
@@ -314,8 +315,8 @@ one blood red in the Jujutsu Kaisen font as it passes; once it fills the page, t
   World Cutting Slash, Barrage Sign, Palm Guard), Cleave (Cleave, Swipe, Strong Cleave, Spiderweb, Combined Shrine),
   Furnace, Domain Amped Furnace, Domain Expansion, The Fallen, Incarnation, Cursed Technique Burnout.
 - **Sandbox** — Finger Count (1–20), Simplistic Furnace, Without Conditions, Time Needed For WCS (0.5–7.5s,
-  6s by default), Domain Furnace Without Conditions (on by default), Weak Dismantle, WCS Without True Form
-  (on by default; off = the World Cutting Slash needs Sukuna's True Form), then the damage modes of Strong
+  6s by default), Domain Furnace Without Conditions (on by default), Weak Dismantle, WCS Without Partial Reincarnation
+  (on by default; off = the World Cutting Slash needs Partial Reincarnation), then the damage modes of Strong
   Dismantle, Grip Cut, Karate, Hand Sign and Cleave (Weak Dismantle's is sixth): Regular / Skin Deep Only / One Shot.
 - **Voice Lines** — Fuga, Domain Expansion.
 

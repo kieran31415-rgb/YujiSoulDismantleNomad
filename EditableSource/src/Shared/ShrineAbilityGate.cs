@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ThunderRoad;
 using UnityEngine;
 
@@ -52,14 +53,44 @@ namespace ShrineNomad
             catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] height file: "+e.Message);}
         }
         private void ClearRealHeight(){try{string f=RealHeightFile;if(f!=null && System.IO.File.Exists(f))System.IO.File.Delete(f);}catch(Exception){}}
+        /// <summary>Sets the player's height the way the game's own height setting does (release, resize, re-bind).
+        /// R68: turning Partial Reincarnation off as a woman left the player with no body (log MHM97V 00:04:34): the
+        /// game's ReleaseCreature refreshed the body's renderers while the True Form pieces (our own renderers under
+        /// the body) were still there, threw, and the body was never re-bound - every input then failed until a
+        /// reload. Now our own pieces are switched off (and dead renderer entries dropped) for the swap, and the body
+        /// is always re-bound, whatever happens in between.</summary>
         private static void PlayerHeight(Creature creature,float height)
         {
             Player player=Player.local;
+            if(!player || !creature)return;
             float old=Player.characterData!=null?Player.characterData.calibration.height:creature.GetHeight();
-            player.ReleaseCreature();
-            if(Player.characterData!=null)Player.characterData.calibration.height=height;
-            creature.SetHeight(height);
-            player.SetCreature(creature,false);
+            var parked=new List<GameObject>();
+            foreach(Transform t in creature.GetComponentsInChildren<Transform>(false))
+                if(t && t!=creature.transform && t.name.StartsWith("SHRINE",StringComparison.Ordinal) && t.gameObject.activeSelf &&
+                   (t.GetComponent<Renderer>() || t.GetComponentInChildren<Renderer>(false)))
+                {t.gameObject.SetActive(false);parked.Add(t.gameObject);}
+            ShrinePermanentIncarnation.PruneRenderers(creature);
+            try
+            {
+                try{player.ReleaseCreature();}
+                catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] height: release: "+e.Message);}
+                try
+                {
+                    if(Player.characterData!=null)Player.characterData.calibration.height=height;
+                    creature.SetHeight(height);
+                }
+                catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] height: resize: "+e.Message);}
+            }
+            finally
+            {
+                for(int attempt=0;attempt<2 && player.creature!=creature;attempt++)
+                {
+                    try{ShrinePermanentIncarnation.PruneRenderers(creature);player.SetCreature(creature,false);}
+                    catch(Exception e){Debug.LogWarning("[SHRINE TrueForm] height: re-bind "+(attempt+1)+": "+e.Message);}
+                }
+                foreach(GameObject g in parked)if(g)g.SetActive(true);
+            }
+            if(player.creature!=creature){Debug.LogError("[SHRINE TrueForm] height: could not re-bind the body");return;}
             ConsoleCommands.SetHeightOffset(Player.heightOffset+(height-old));
         }
         private void ApplyTrueFormHeight(Creature who,bool tall)
@@ -250,7 +281,7 @@ namespace ShrineNomad
             // irreversible body transfer. Never repurpose Fallen's toggle.
             // Incarnation's finger wheel item exists only while Fallen is
             // ACTIVE, only at 20 fingers, and only before the irreversible swap.
-            if(active && (!permanentlyIncarnated || ShrineFingerSettings.UnlimitedIncarnation) &&
+            if(active && (!ShrinePermanentIncarnation.RecordCompleted || ShrineFingerSettings.UnlimitedIncarnation) &&
                ShrineFingerSettings.IncarnationAvailable)
                 ShrineSoulTransferGrant.Ensure(player);
             else ShrineSoulTransferGrant.Clear(player);

@@ -15,7 +15,9 @@ namespace ShrineNomad
     {
         private const float Distance=6f,MaxReach=80f,MinReach=6f;
         private const int Strands=6,Samples=64;
-        private static ShrineWorldWarp current;
+        // R68: one per hand, so both hands can charge (and show) their own line at once.
+        private static readonly Dictionary<RagdollHand,ShrineWorldWarp> byHand=new Dictionary<RagdollHand,ShrineWorldWarp>();
+        private RagdollHand owner;
         private float over,lastHold;
         private bool ready;
         private RagdollHand hand;
@@ -29,22 +31,38 @@ namespace ShrineNomad
         /// <summary>Called every frame of the second charge.</summary>
         internal static void Hold(RagdollHand hand,float over,bool ready)
         {
-            if(!current)
+            if(!hand)return;
+            ShrineWorldWarp current;
+            if(!byHand.TryGetValue(hand,out current) || !current)
             {
                 var go=new GameObject("SHRINE World Cutting Slash warp");
                 current=go.AddComponent<ShrineWorldWarp>();
+                current.owner=hand;
                 current.Prepare();
+                byHand[hand]=current;
             }
             current.hand=hand;current.over=Mathf.Clamp01(over);current.ready=ready;current.lastHold=Time.unscaledTime;
         }
-        internal static void End(){if(current && !current.releasing)Destroy(current.gameObject);if(current && !current.releasing)current=null;}
+        /// <summary>Removes this hand's line (every hand's when hand is null) unless it is already playing its release.</summary>
+        internal static void End(RagdollHand hand=null)
+        {
+            foreach(RagdollHand h in new List<RagdollHand>(byHand.Keys))
+            {
+                if(hand && h!=hand)continue;
+                ShrineWorldWarp w=byHand[h];
+                if(w && !w.releasing)Destroy(w.gameObject);
+                byHand.Remove(h);
+            }
+        }
         /// <summary>R48: the line IS the slash - on release it freezes where it is, flashes, opens into a thin black
         /// cut with white edges and fades (the space itself made the target, as in the manga panel).</summary>
-        internal static void Release()
+        internal static void Release(RagdollHand hand)
         {
+            ShrineWorldWarp current;
+            if(!hand || !byHand.TryGetValue(hand,out current))return;
+            byHand.Remove(hand);   // a new charge starts its own line
             if(!current)return;
             current.releasing=true;current.releasedAt=Time.unscaledTime;current.frozen=false;
-            current=null;   // a new charge starts its own line
         }
         private bool releasing,frozen;
         private float releasedAt;
@@ -69,7 +87,7 @@ namespace ShrineNomad
         {
             if(!material){Destroy(gameObject);return;}
             if(releasing){DrawRelease();return;}
-            if(Time.unscaledTime-lastHold>.12f){End();return;}
+            if(Time.unscaledTime-lastHold>.12f){if(owner)End(owner);else Destroy(gameObject);return;}
             Camera cam=Camera.main;
             if(!cam)return;
             transform.position=Vector3.zero;transform.rotation=Quaternion.identity;
@@ -159,6 +177,6 @@ namespace ShrineNomad
             }
         }
 
-        private void OnDestroy(){if(mesh)Destroy(mesh);if(current==this)current=null;}
+        private void OnDestroy(){if(mesh)Destroy(mesh);if(owner && byHand.ContainsKey(owner) && byHand[owner]==this)byHand.Remove(owner);}
     }
 }

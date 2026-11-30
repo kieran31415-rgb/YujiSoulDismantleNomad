@@ -60,7 +60,19 @@ namespace ShrineNomad
         private float nextRipPulse;
         internal static bool RecordCompleted { get { return current!=null && current.record!=null && current.record.complete; } }
         /// <summary>A completed incarnation only takes effect while the sandbox option is on.</summary>
-        internal static bool HasCompleted { get { return RecordCompleted && ShrineFingerSettings.PermanentLockAllowed; } }
+        internal static bool HasCompleted { get { return RecordCompleted && ShrineFingerSettings.PermanentLockAllowed && !current.released; } }
+        // R68: Incarnation > Reset lifts the lock for this character (a marker file next to its record).
+        private bool released;
+        private string ReleasedFile { get { return saveFile==null?null:saveFile+".released"; } }
+        internal static void RequestReset()
+        {
+            if(current==null || current.record==null || !current.record.complete || current.saveFile==null)
+            {Debug.Log("[SHRINE Soul] Reset: this character is not incarnated - nothing to lift");return;}
+            try{File.WriteAllText(current.ReleasedFile,"released");}
+            catch(Exception e){Debug.LogWarning("[SHRINE Soul] Reset marker: "+e.Message);}
+            current.released=true;
+            Debug.Log("[SHRINE Soul] Reset: the permanent Fallen lock is lifted for this character (body kept); The Fallen can be turned off again");
+        }
         /// <summary>A completed incarnation blocks another one, unless Unlimited Incarnation is on.</summary>
         private bool Locked { get { return record!=null && record.complete && !ShrineFingerSettings.UnlimitedIncarnation; } }
         // The markings draw in AFTER the black screen lifts (they used to run mostly inside the blackout).
@@ -68,7 +80,7 @@ namespace ShrineNomad
         internal static bool TransferFadeActive { get { return current!=null && (current.transitioning || (current.fadeStartedAt>0f && Time.unscaledTime-current.fadeStartedAt<3f)); } }
         internal static float TransferFadeAlpha { get { return current==null?1f:current.transitioning?0f:current.fadeStartedAt<0f?1f:Mathf.Clamp01((Time.unscaledTime-current.fadeStartedAt)/3f); } }
         private float fadeStartedAt=-1f;
-        internal static bool CanExtract { get { return current!=null && (!HasCompleted || ShrineFingerSettings.UnlimitedIncarnation) && ShrineRuntime.IsActive && !current.invalidRecord && ShrineFingerSettings.IncarnationAvailable && !current.transitioning && current.finger==null; } }
+        internal static bool CanExtract { get { return current!=null && (!RecordCompleted || ShrineFingerSettings.UnlimitedIncarnation) && ShrineRuntime.IsActive && !current.invalidRecord && ShrineFingerSettings.IncarnationAvailable && !current.transitioning && current.finger==null; } }
         internal static bool ArmExtraction(bool left)
         {
             if(!CanExtract)return false;
@@ -177,6 +189,7 @@ namespace ShrineNomad
                 wardrobeSeen=wardrobeSaved=null;
                 wardrobeMonitoring=false;
                 invalidRecord=File.Exists(saveFile)&&record==null;
+                released=File.Exists(saveFile+".released");
                 player=null;
                 Debug.Log("[SHRINE Soul] Loaded incarnation state complete="+(record!=null&&record.complete));
             }
@@ -949,8 +962,15 @@ namespace ShrineNomad
                         if(observer && observer!=p && observer!=npc && !observer.isKilled && observer.brain && observer.brain.currentTarget==p)
                             observer.brain.currentTarget=npc;
                     PersistNativeIdentity(vessel,playerDataId);
-                    SoulRecord nextRecord=new SoulRecord{complete=true,characterId=characterId,original=source,vessel=vessel};
-                    if(!Commit(nextRecord))throw new IOException("Per-character record could not be saved");
+                    // R68: a repeat incarnation (Unlimited) keeps the very first body as the original and replaces the
+                    // record. Before, the save refused to overwrite it and threw AFTER you were already in the new
+                    // body, skipping the rest of the transfer (log MHM97V: the finger stayed, the swap half-finished).
+                    SoulRecord nextRecord=new SoulRecord{complete=true,characterId=characterId,
+                        original=record!=null && record.complete && record.original!=null?record.original:source,vessel=vessel};
+                    if(!Commit(nextRecord))Warn("Per-character record could not be saved; this incarnation lasts until the game closes");
+                    try{if(File.Exists(saveFile+".released"))File.Delete(saveFile+".released");}catch(Exception){}
+                    released=false;
+                    try{string wear=WardrobePath(characterId);if(File.Exists(wear))File.Delete(wear);}catch(Exception){}   // the old vessel's outfit
                     record=nextRecord;player=npc;appearanceApplied=true;playerStateChecked=true;
                     wardrobeMonitoring=true;nextWearAudit=Time.unscaledTime+5f;
                     wardrobeSeen=wardrobeSaved=WardrobeSignature(npc);
@@ -1046,14 +1066,20 @@ namespace ShrineNomad
                 string dir=Path.GetDirectoryName(saveFile);Directory.CreateDirectory(dir);
                 string tmp=saveFile+".tmp";
                 File.WriteAllBytes(tmp,WriteSoul(data));
-                // File.Move on the same filesystem avoids publishing a partial JSON file.
-                if(File.Exists(saveFile))return false; // never overwrite an existing one-time incarnation
+                // File.Move on the same filesystem avoids publishing a partial file.
+                if(File.Exists(saveFile))
+                {
+                    // Only a repeat incarnation (Unlimited) may replace the record.
+                    if(!ShrineFingerSettings.UnlimitedIncarnation){File.Delete(tmp);return false;}
+                    File.Copy(tmp,saveFile,true);File.Delete(tmp);
+                    return true;
+                }
                 File.Move(tmp,saveFile);
                 return true;
             }
             catch(Exception ex){Warn("Persistent save failed: "+ex);return false;}
         }
-        private static void PruneRenderers(Creature c)
+        internal static void PruneRenderers(Creature c)
         {
             if(!c || c.renderers==null)return;
             int removed=c.renderers.RemoveAll(rd=>rd==null || !rd.renderer);
@@ -1256,7 +1282,7 @@ namespace ShrineNomad
                 nextAppearanceRefresh=Time.unscaledTime+30f;
                 // Do not reset appearance or replace Manikin on outfit edit.
                 // This merely requests current renderers after native edit.
-                try{player.RefreshRenderers();}
+                try{PruneRenderers(player);player.RefreshRenderers();}
                 catch(Exception e){Warn("Wardrobe render refresh: "+e.Message);}
             }
         }
