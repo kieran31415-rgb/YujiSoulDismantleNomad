@@ -21,10 +21,10 @@ jobs:
             if [ ! -f UnityEngine.$m.dll ]; then
               if [ ! -d /tmp/um ]; then
                 curl -sSL -o /tmp/um.nupkg https://www.nuget.org/api/v2/package/UnityEngine.Modules/2021.3.33
-                mkdir -p /tmp/um && cd /tmp/um && unzip -q /tmp/um.nupkg && cd - >/dev/null
+                mkdir -p /tmp/um && cd /tmp/um && unzip -q /tmp/um.nupkg && chmod -R a+rX /tmp/um && cd - >/dev/null
                 find /tmp/um -name "UnityEngine.ParticleSystemModule.dll" | head -3
               fi
-              f=$(find /tmp/um -name "UnityEngine.$m.dll" | head -1)
+              f=$(find /tmp/um/lib/net45 -name "UnityEngine.$m.dll" | head -1); [ -n "$f" ] || f=$(find /tmp/um -name "UnityEngine.$m.dll" | head -1)
               cp "$f" UnityEngine.$m.dll
             fi
           done
