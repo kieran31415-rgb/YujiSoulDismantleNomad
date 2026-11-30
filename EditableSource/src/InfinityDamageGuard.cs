@@ -15,10 +15,10 @@ namespace InfinityNomad
     internal static class InfinityDamageGuard
     {
         private static Creature hooked;
-        private static Creature.DamageEvent handler;
-        private static float nextStatusScan;
-        private static FieldInfo handlersField;
-        private static int blocked;
+        private static readonly Creature.DamageEvent handler = OnDamage;
+        private static float nextStatusScan, nextHookCheck;
+        private static FieldInfo handlersField, damageEventField;
+        private static int blocked, leaked;
 
         internal static void Tick()
         {
@@ -26,12 +26,13 @@ namespace InfinityNomad
             if (player != hooked)
             {
                 Unhook();
-                if (player)
-                {
-                    handler = OnDamage;
-                    player.OnDamageEvent += handler;
-                    hooked = player;
-                }
+                if (player) { HookFirst(player); hooked = player; }
+            }
+            else if (player && Time.unscaledTime >= nextHookCheck)
+            {
+                // Stay first in line: if another listener before us throws, the game never reaches the rest.
+                nextHookCheck = Time.unscaledTime + 1f;
+                if (!IsFirst(player)) HookFirst(player);
             }
             if (player && InfinityState.Active && Time.unscaledTime >= nextStatusScan)
             {
@@ -42,17 +43,71 @@ namespace InfinityNomad
 
         private static void Unhook()
         {
-            if (hooked && handler != null)
+            if (hooked)
             {
                 try { hooked.OnDamageEvent -= handler; } catch (Exception) { }
             }
             hooked = null;
         }
 
+        private static FieldInfo DamageField
+        {
+            get
+            {
+                if (damageEventField == null)
+                    damageEventField = typeof(Creature).GetField("OnDamageEvent", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                return damageEventField;
+            }
+        }
+
+        /// <summary>Put our check at the front of the player's damage listeners.</summary>
+        private static void HookFirst(Creature player)
+        {
+            try
+            {
+                FieldInfo f = DamageField;
+                if (f != null)
+                {
+                    Delegate current = f.GetValue(player) as Delegate;
+                    Delegate rest = current != null ? Delegate.RemoveAll(current, handler) : null;
+                    f.SetValue(player, Delegate.Combine(handler, rest));
+                    return;
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[Infinity] Damage hook (first in line) failed: " + e.Message); }
+            try { player.OnDamageEvent -= handler; player.OnDamageEvent += handler; } catch (Exception) { }
+        }
+
+        private static bool IsFirst(Creature player)
+        {
+            try
+            {
+                FieldInfo f = DamageField;
+                if (f == null) return true;
+                Delegate current = f.GetValue(player) as Delegate;
+                if (current == null) return false;
+                Delegate[] list = current.GetInvocationList();
+                return list.Length > 0 && list[0].Equals(handler);
+            }
+            catch (Exception) { return true; }
+        }
+
         private static void OnDamage(CollisionInstance ci, EventTime time)
         {
-            if (time != EventTime.OnStart || ci == null) return;
-            if (!InfinityState.Active) return;
+            if (ci == null || !InfinityState.Active) return;
+            if (time == EventTime.OnEnd)
+            {
+                // A hit reached you while Infinity was up: say exactly what it was, so it can be fixed.
+                leaked++;
+                if (leaked <= 20)
+                {
+                    string what = "unknown";
+                    try { what = Describe(ci) + ", " + ci.damageStruct.damageType + ", " + ci.damageStruct.damage.ToString("0.0") + " damage"; } catch (Exception) { }
+                    Debug.LogWarning("[Infinity] A hit got through Infinity: " + what);
+                }
+                return;
+            }
+            if (time != EventTime.OnStart) return;
             bool block;
             try { block = ShouldBlock(ci); }
             catch (Exception) { block = false; }
@@ -68,12 +123,19 @@ namespace InfinityNomad
         {
             try
             {
-                if (ci.sourceColliderGroup) return ci.sourceColliderGroup.name;
+                if (ci.sourceColliderGroup)
+                {
+                    CollisionHandler ch = ci.sourceColliderGroup.collisionHandler;
+                    if (ch && ch.item) return ch.item.name;
+                    if (ch && ch.ragdollPart) return ch.ragdollPart.name;
+                    return ci.sourceColliderGroup.name;
+                }
                 if (ci.casterHand) return "spell";
                 if (ci.damageStruct.isStatus) return "status";
+                if (ci.damageStruct.damager) return ci.damageStruct.damager.name;
             }
             catch (Exception) { }
-            return "source";
+            return "no source";
         }
 
         private static bool ShouldBlock(CollisionInstance ci)

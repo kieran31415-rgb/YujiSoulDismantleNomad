@@ -2,7 +2,7 @@
   "$type": "InfinityNomad.InfinitySpell, InfinityNomad",
   "id": "GojoInfinity",
   "wheelDisplayName": "Infinity",
-  "castDescription": "Hold trigger: Infinity is up while you hold it. Double tap trigger: it stays up (through levels, death and restarts) until you double tap again. Nothing that could hurt you ever reaches your body: it stops at the shell and halves its remaining distance each second.",
+  "castDescription": "Hold trigger: Infinity is up while you hold it. Double tap trigger: it stays up (through levels, death and restarts) until you double tap again. Anything that could hurt you stops at the shell, then halves its remaining distance over and over until it freezes at the Hard Stop. It never reaches you.",
   "saveFolder": "bas",
   "version": 0,
   "chargeEffectId": null,

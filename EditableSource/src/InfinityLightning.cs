@@ -22,10 +22,12 @@ namespace InfinityNomad
             public SpellCastLightning spell;
             public Vector3 source, dir;
             public float tipT;          // distance from source to the tip
-            public float prevD;         // tip's distance to your skin last frame
+            public Halving zeno;        // the tip's journey through Infinity
             public Transform srcT, tipT_;
-            public EffectInstance effect;
-            public float nextFlash;
+            public readonly List<EffectInstance> effects = new List<EffectInstance>();
+            public readonly List<float> effectBorn = new List<float>();
+            public float lifeGuess = 0.3f;  // how long one replay of the game's bolt lasts (measured as it plays)
+            public bool fallback;       // the game's bolt effect couldn't be played: draw a line instead
             public LineRenderer core, glow;
             public float jagPhase;
             public Vector3[] jag;
@@ -238,7 +240,7 @@ namespace InfinityNomad
                 if (b.spell == spell && (b.source + b.dir * b.tipT - tipPoint).sqrMagnitude < 0.15f * 0.15f) return;   // same bolt, still held
             }
             if (bolts.Count >= MaxBolts) return;
-            var hb = new HeldBolt { spell = spell, source = source, dir = dir, tipT = tip, prevD = range, born = Time.time };
+            var hb = new HeldBolt { spell = spell, source = source, dir = dir, tipT = tip, zeno = new Halving(range), born = Time.time };
             hb.gradient = spell.boltColorOverride;
             hb.srcT = new GameObject("Infinity_BoltSource").transform;
             hb.tipT_ = new GameObject("Infinity_BoltTip").transform;
@@ -246,7 +248,8 @@ namespace InfinityNomad
             UnityEngine.Object.DontDestroyOnLoad(hb.tipT_.gameObject);
             hb.srcT.position = source;
             hb.tipT_.position = tipPoint;
-            MakeLines(hb);
+            hb.fallback = spell.boltEffectData == null;
+            if (hb.fallback) MakeLines(hb);
             bolts.Add(hb);
             Debug.Log("[Infinity] Holding a lightning bolt " + (tip).ToString("0.00") + "m out");
         }
@@ -270,49 +273,72 @@ namespace InfinityNomad
                     if (ahead < 0f) { bolts.RemoveAt(i); Strike(b.spell, b.source, b.dir, b.tipT, b); continue; }
                     // You moved back along its line: it reaches the shell again at once (it is instant).
                     b.tipT += ahead;
-                    b.prevD = range;
+                    b.zeno = new Halving(range);
                     tip = b.source + b.dir * b.tipT;
                     d = InfinityShell.Distance(tip, range + 1f, out n, out v);
                 }
-                float floor = Mathf.Max(b.prevD * Mathf.Pow(2f, -dt), 0.0004f);
+                float next = b.zeno.Step(dt, d);
                 float along = Mathf.Max(0.25f, -Vector3.Dot(b.dir, n));   // how much moving along the ray closes on you
-                if (d > floor) b.tipT += Mathf.Min((d - floor) / along, d);   // creep in
-                else if (d < floor) b.tipT -= (floor - d) / along;            // pushed back
+                b.tipT += Mathf.Clamp((d - next) / along, -0.5f, Mathf.Max(d, 0f));   // creeps in, or is pushed back
                 b.tipT = Mathf.Max(b.tipT, 0.05f);
                 tip = b.source + b.dir * b.tipT;
-                b.prevD = Mathf.Max(InfinityShell.Distance(tip, range + 1f), 0.0004f);
                 b.tipT_.position = tip;
-                float slow = Mathf.Clamp(b.prevD / range, 0.02f, 1f);
+                float slow = Mathf.Clamp(next / range, 0f, 1f);
                 Animate(b, slow, dt);
             }
         }
 
         private static void Animate(HeldBolt b, float slow, float dt)
         {
-            // The game's own bolt, replayed slowed down along the held line.
-            if (b.spell != null && b.spell.boltEffectData != null && Time.time >= b.nextFlash)
+            // The game's own bolt, kept playing along the held line and slowed down (never frozen solid, so it still
+            // crackles). Replays overlap so there's never a gap between one finishing and the next.
+            float speed = Mathf.Lerp(0.2f, 0.6f, slow);
+            if (!b.fallback && b.spell != null && b.spell.boltEffectData != null)
             {
-                try
+                float now = Time.time;
+                float youngest = float.MaxValue;
+                for (int k = b.effects.Count - 1; k >= 0; k--)
                 {
-                    if (b.effect != null) { try { b.effect.End(false, -1f); } catch (Exception) { } }
-                    EffectInstance fx = b.spell.boltEffectData.Spawn(Vector3.zero, Quaternion.identity, null, null, true, null, false, 1f, 1f, Array.Empty<Type>());
-                    if (fx != null)
+                    EffectInstance fx = b.effects[k];
+                    float age = now - b.effectBorn[k];
+                    bool playing = false;
+                    try { playing = fx != null && fx.isPlaying; } catch (Exception) { }
+                    if (!playing)
                     {
-                        if (b.gradient != null) fx.SetMainGradient(b.gradient);
-                        fx.SetSource(b.srcT);
-                        fx.SetTarget(b.tipT_);
-                        fx.Play(0, false, false);
-                        fx.SetSpeed(Mathf.Max(0.05f, slow * 0.5f));
-                        b.effect = fx;
+                        b.lifeGuess = Mathf.Clamp(Mathf.Lerp(b.lifeGuess, age, 0.5f), 0.08f, 3f);
+                        b.effects.RemoveAt(k); b.effectBorn.RemoveAt(k);
+                        continue;
+                    }
+                    try { fx.SetSpeed(speed); } catch (Exception) { }
+                    if (age < youngest) youngest = age;
+                }
+                if (b.effects.Count == 0 || (youngest >= b.lifeGuess * 0.5f && b.effects.Count < 3))
+                {
+                    try
+                    {
+                        EffectInstance fx = b.spell.boltEffectData.Spawn(Vector3.zero, Quaternion.identity, null, null, true, null, false, 1f, 1f, Array.Empty<Type>());
+                        if (fx != null)
+                        {
+                            if (b.gradient != null) fx.SetMainGradient(b.gradient);
+                            fx.SetSource(b.srcT);
+                            fx.SetTarget(b.tipT_);
+                            fx.Play(0, false, false);
+                            fx.SetSpeed(speed);
+                            b.effects.Add(fx); b.effectBorn.Add(now);
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        b.fallback = true;
+                        MakeLines(b);
                     }
                 }
-                catch (Exception) { b.effect = null; }
-                b.nextFlash = Time.time + 0.12f / Mathf.Max(slow, 0.08f);
+                return;
             }
-            // A steady core so the bolt never vanishes between flashes.
+            // Fallback only (no bolt effect to replay): a drawn bolt.
             if (b.core)
             {
-                b.jagPhase += dt * 18f * slow;
+                b.jagPhase += dt * 18f * speed;
                 Vector3 a = b.source, z = b.tipT_.position;
                 int n = b.jag.Length;
                 Vector3 side = Vector3.Cross(b.dir, Mathf.Abs(b.dir.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
@@ -344,6 +370,7 @@ namespace InfinityNomad
 
         private static void MakeLines(HeldBolt b)
         {
+            if (b.core) return;
             if (!lineMaterial)
             {
                 Shader sh = Shader.Find("Legacy Shaders/Particles/Additive");
@@ -401,7 +428,11 @@ namespace InfinityNomad
 
         private static void Dispose(HeldBolt b)
         {
-            try { if (b.effect != null) b.effect.End(false, -1f); } catch (Exception) { }
+            for (int k = 0; k < b.effects.Count; k++)
+            {
+                try { if (b.effects[k] != null) b.effects[k].End(false, -1f); } catch (Exception) { }
+            }
+            b.effects.Clear(); b.effectBorn.Clear();
             if (b.srcT) UnityEngine.Object.Destroy(b.srcT.gameObject);
             if (b.tipT_) UnityEngine.Object.Destroy(b.tipT_.gameObject);
         }

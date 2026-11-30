@@ -15,7 +15,6 @@ namespace InfinityNomad
     /// </summary>
     internal static class InfinityParticles
     {
-        private const float Ln2 = 0.693147f;
         private const int FrameBudget = 9000;
         private const int MaxTracked = 3000;
 
@@ -23,7 +22,7 @@ namespace InfinityNomad
         {
             public Vector3 pos;          // world position while held
             public Vector3 storedVel;    // world velocity it arrived with
-            public float prevD;
+            public Halving zeno;
             public bool push;            // born inside the shell: eased out instead of held
             public int frame;
         }
@@ -162,7 +161,7 @@ namespace InfinityNomad
                 {
                     float age = p.startLifetime - p.remainingLifetime;
                     bool born = age < dt * 2.5f;
-                    tr = new Track { pos = pos, storedVel = vel, push = born, prevD = Mathf.Max(d, 0.0004f) };
+                    tr = new Track { pos = pos, storedVel = vel, push = born };
                     if (!born && d < range && vel.sqrMagnitude > 1e-6f)
                     {
                         // It crossed between frames: put it back where it crossed.
@@ -170,9 +169,9 @@ namespace InfinityNomad
                         float cos = Mathf.Max(0.2f, -Vector3.Dot(back, nrm));
                         tr.pos = pos - back * ((range - d) / cos);
                         float d2 = InfinityShell.Distance(tr.pos, range + 0.3f, out nrm, out bodyVel);
-                        tr.prevD = Mathf.Clamp(d2, 0.0004f, range);
-                        d = tr.prevD;
+                        d = Mathf.Clamp(d2, 0f, range);
                     }
+                    tr.zeno = new Halving(Mathf.Max(d, 0f));
                     s.tracks[seed] = tr; tracked++;
                 }
                 tr.frame = frame;
@@ -187,13 +186,11 @@ namespace InfinityNomad
                 }
                 else
                 {
-                    float floor = Mathf.Max(tr.prevD * Mathf.Pow(2f, -dt), 0.0004f);
-                    if (d < floor) tr.pos += nrm * (floor - d);          // you walked into it
-                    else tr.pos -= nrm * (d - floor);                     // it creeps in
-                    tr.prevD = floor;
+                    float next = tr.zeno.Step(dt, d);
+                    tr.pos -= nrm * (d - next);                          // creeps in, or is pushed out if you walk into it
                     float arrived = Mathf.Max(-Vector3.Dot(tr.storedVel, nrm), 0.3f);
-                    float f = Mathf.Clamp(Ln2 * floor / arrived, 0.002f, 1f);
-                    p.remainingLifetime += dt * (1f - f);               // time slows for it
+                    float f = Mathf.Clamp(tr.zeno.Speed / arrived, 0.002f, 1f);
+                    p.remainingLifetime += dt * (1f - f);               // time slows for it as much as it has
                     p.position = tf ? tf.InverseTransformPoint(tr.pos) : tr.pos;
                     p.velocity = Vector3.zero;
                 }

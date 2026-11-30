@@ -18,7 +18,7 @@ namespace InfinityNomad
             base.ScriptLoaded(modData);
             Root = modData != null ? modData.fullPath : null;
             InfinityRunner.Ensure();
-            Debug.Log("[Infinity] Infinity 1.0.0 loaded" + (InfinityState.Toggled ? " (latched on)" : ""));
+            Debug.Log("[Infinity] Infinity 1.1.0 loaded" + (InfinityState.Toggled ? " (latched on)" : ""));
         }
     }
 
