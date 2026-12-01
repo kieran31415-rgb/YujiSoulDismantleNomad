@@ -53,17 +53,17 @@ namespace InfinityNomad
             for (int i = 0; i <= 20; i++)
             {
                 float s = i * 0.5f;
-                v[i] = new ModOptionInt(s.ToString("0.0") + " s" + (i == 6 ? " (default)" : ""), i);
+                v[i] = new ModOptionInt(s.ToString("0.0") + " s" + (i == 3 ? " (default)" : ""), i);
             }
             return v;
         }
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("NPC Struggle Time",
-            "How long an enemy keeps trying to force a blocked attack through Infinity, 0 to 10 seconds (3 by default). They stay frozen in that attack, straining against it, then give up.",
+            "How long an enemy keeps trying to force a blocked attack through Infinity, 0 to 10 seconds (1.5 by default). Their attack stops dead at the shell and they hold there, then give up: they pull back and try another attack. 0: they give up the moment it's stopped.",
             nameof(StruggleValues))]
         [ModOptionOrder(4)]
-        public static int StruggleHalfSeconds = 6;
+        public static int StruggleHalfSeconds = 3;
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Show On Spell Wheel",

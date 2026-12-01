@@ -28,9 +28,12 @@ namespace InfinityNomad
             public float maxRadius;
             public Matrix4x4 toWorld, toLocal;
             public float scale;
-            public Vector3 worldCentre, lastWorldCentre, velocity;
+            public Vector3 worldCentre, velocity;
+            public Vector3 lateCentre;      // where it was after the last full pose (animation + VR IK)
+            public bool hasLate;
             public float worldReach;        // bounding sphere radius in metres
-            public bool hand;               // a hand or finger bone (reaching for things isn't a threat)
+            public bool hand;               // a hand, foot or finger bone (what you punch, kick and grab with)
+            public Rigidbody limb;          // the physics body that hand or foot rides on (its real speed)
         }
 
         private static readonly List<Bone> bones = new List<Bone>();
@@ -119,13 +122,21 @@ namespace InfinityNomad
                     yield return null;
                 }
             }
-            // Hands and feet: what you punch, kick and grab with.
+            // Hands and feet: what you punch, kick and grab with. Their speed is read from the physics body they ride on
+            // (the mesh bones only move when the pose is applied, so frame to frame they don't show a punch reliably).
             var limbs = new List<Transform>();
+            var limbBodies = new List<Rigidbody>();
             try
             {
                 foreach (RagdollPart part in player.ragdoll.parts)
                     if (part && part.meshBone && (part.type & (RagdollPart.Type.LeftHand | RagdollPart.Type.RightHand |
-                        RagdollPart.Type.LeftFoot | RagdollPart.Type.RightFoot)) != 0) limbs.Add(part.meshBone);
+                        RagdollPart.Type.LeftFoot | RagdollPart.Type.RightFoot)) != 0)
+                    {
+                        limbs.Add(part.meshBone);
+                        Rigidbody body = null;
+                        try { if (part.physicBody != null) body = part.physicBody.rigidBody; } catch (Exception) { }
+                        limbBodies.Add(body);
+                    }
             }
             catch (Exception) { }
             var built = new List<Bone>();
@@ -135,7 +146,10 @@ namespace InfinityNomad
                 Bone b = Build(pair.Key, pair.Value);
                 if (b == null) continue;
                 for (int k = 0; k < limbs.Count && !b.hand; k++)
+                {
                     b.hand = pair.Key == limbs[k] || pair.Key.IsChildOf(limbs[k]);
+                    if (b.hand) b.limb = limbBodies[k];
+                }
                 built.Add(b);
             }
             bones.Clear();
@@ -271,9 +285,14 @@ namespace InfinityNomad
             catch (Exception) { }
         }
 
-        /// <summary>After animation and VR IK have posed the body (LateUpdate): update the matrices only.</summary>
+        /// <summary>
+        /// After animation and VR IK have posed the body (LateUpdate): update the matrices, and measure each bone's
+        /// speed from one finished pose to the next (sampling at the same point of every frame, so the IK correction
+        /// is never mistaken for movement).
+        /// </summary>
         internal static void LatePose()
         {
+            float dt = Mathf.Max(Time.deltaTime, 1e-4f);
             for (int i = bones.Count - 1; i >= 0; i--)
             {
                 Bone b = bones[i];
@@ -281,14 +300,31 @@ namespace InfinityNomad
                 b.toWorld = b.transform.localToWorldMatrix;
                 b.toLocal = b.transform.worldToLocalMatrix;
                 b.worldCentre = b.toWorld.MultiplyPoint3x4(b.centre);
+                if (b.hasLate)
+                {
+                    Vector3 v = (b.worldCentre - b.lateCentre) / dt;
+                    b.velocity = v.sqrMagnitude > 2500f ? Vector3.zero : v;   // a teleport, not motion
+                }
+                b.lateCentre = b.worldCentre;
+                b.hasLate = true;
             }
+        }
+
+        /// <summary>How fast this part of your body is moving: the physics speed for hands and feet, whichever is larger.</summary>
+        private static Vector3 BoneVelocity(Bone b)
+        {
+            if (b.limb)
+            {
+                Vector3 pv = b.limb.GetPointVelocity(b.worldCentre);
+                if (pv.sqrMagnitude > b.velocity.sqrMagnitude) return pv;
+            }
+            return b.velocity;
         }
 
         private static void Refresh(bool force = false)
         {
             if (!force && frame == Time.frameCount) return;
             frame = Time.frameCount;
-            float dt = Mathf.Max(Time.deltaTime, 1e-4f);
             bool first = true;
             for (int i = bones.Count - 1; i >= 0; i--)
             {
@@ -297,10 +333,8 @@ namespace InfinityNomad
                 b.toWorld = b.transform.localToWorldMatrix;
                 b.toLocal = b.transform.worldToLocalMatrix;
                 b.scale = b.toWorld.MultiplyVector(b.axis).magnitude;
-                b.lastWorldCentre = b.worldCentre;
                 b.worldCentre = b.toWorld.MultiplyPoint3x4(b.centre);
-                b.velocity = force ? Vector3.zero : (b.worldCentre - b.lastWorldCentre) / dt;
-                if (b.velocity.sqrMagnitude > 2500f) b.velocity = Vector3.zero; // a teleport, not motion
+                if (force) { b.velocity = Vector3.zero; b.hasLate = false; }
                 float reach = b.worldReach * b.scale;
                 Bounds bb = new Bounds(b.worldCentre, Vector3.one * (reach * 2f));
                 if (first) { bounds = bb; first = false; } else bounds.Encapsulate(bb);
@@ -380,7 +414,7 @@ namespace InfinityNomad
                 if (sq > lim * lim) continue;
                 Vector3 n;
                 float d = BoneDistance(b, p, out n);
-                if (d < best) { best = d; normal = n; velocity = b.velocity; hand = b.hand; }
+                if (d < best) { best = d; normal = n; velocity = BoneVelocity(b); hand = b.hand; }
             }
             for (int i = 0; i < fallbackColliders.Count; i++)
             {
@@ -459,6 +493,24 @@ namespace InfinityNomad
             for (int i = 0; i < 96 && t <= maxDistance; i++)
             {
                 float d = Distance(origin + dir * t, range + 1f);
+                if (d <= range + 0.001f) return t;
+                t += Mathf.Max((d - range) * 0.8f, 0.004f);
+            }
+            return -1f;
+        }
+
+        /// <summary>
+        /// Like <see cref="RayEnter"/>, but also against your hitbox (the colliders the game uses for contact), which
+        /// can sit outside your mesh: used to catch fast things before the physics step lets them touch you.
+        /// </summary>
+        internal static float RayEnterWithHitbox(Vector3 origin, Vector3 dir, float maxDistance, float range)
+        {
+            float t = 0f;
+            for (int i = 0; i < 64 && t <= maxDistance; i++)
+            {
+                Vector3 n, v;
+                bool h;
+                float d = DistanceWithHitbox(origin + dir * t, range + 1f, out n, out v, out h);
                 if (d <= range + 0.001f) return t;
                 t += Mathf.Max((d - range) * 0.8f, 0.004f);
             }

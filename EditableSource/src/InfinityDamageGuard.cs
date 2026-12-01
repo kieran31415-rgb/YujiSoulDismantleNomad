@@ -109,8 +109,8 @@ namespace InfinityNomad
                 return;
             }
             if (time != EventTime.OnStart) return;
-            bool block;
-            try { block = ShouldBlock(ci); }
+            bool block, withStatus = false;
+            try { block = ShouldBlock(ci, out withStatus); }
             catch (Exception) { block = false; }
             if (!block) return;
             ci.damageStruct.active = false;
@@ -118,6 +118,12 @@ namespace InfinityNomad
             blocked++;
             if (blocked <= 5 || blocked % 50 == 0)
                 Debug.Log("[Infinity] Stopped a hit (" + ci.damageStruct.damageType + ", " + Describe(ci) + ")");
+            // It came with a burn or shock: take that off right now rather than at the next sweep.
+            if (withStatus)
+            {
+                Creature player = InfinityPlayer.Creature;
+                if (player) StripStatuses(player);
+            }
         }
 
         private static string Describe(CollisionInstance ci)
@@ -139,8 +145,9 @@ namespace InfinityNomad
             return "no source";
         }
 
-        private static bool ShouldBlock(CollisionInstance ci)
+        private static bool ShouldBlock(CollisionInstance ci, out bool withStatus)
         {
+            withStatus = false;
             ColliderGroup source = ci.sourceColliderGroup;
             if (source)
             {
@@ -172,10 +179,38 @@ namespace InfinityNomad
             if (ci.damageStruct.isStatus) return true;
             DamageType type = ci.damageStruct.damageType;
             if (type == DamageType.Fire || type == DamageType.Lightning) return true;
+            // Some attacks hand out their damage with no source at all, right after putting a burn or shock on you
+            // (the game's Molten Arc sparks: 0.2 damage + Burning per spark). A sourceless hit that arrives while an
+            // enemy's burn or shock is on you is part of that attack. Falling, drowning and the like still count.
+            Creature player = InfinityPlayer.Creature;
+            if (player && HasEnemyStatus(player)) { withStatus = true; return true; }
             return false;   // nothing reached you physically (falling, scripted damage)
         }
 
         private static readonly string[] Harmful = { "burn", "electro", "shock", "slow", "poison", "bleed", "freez", "frost", "stun" };
+
+        private static bool IsHarmful(Status s)
+        {
+            if (s == null || s.data == null) return false;
+            if (s.data is StatusDataBurning || s.data is StatusDataElectrocute || s.data is StatusDataSlowed) return true;
+            string id = (s.data.id ?? "").ToLowerInvariant();
+            for (int k = 0; k < Harmful.Length; k++) if (id.Contains(Harmful[k])) return true;
+            return false;
+        }
+
+        /// <summary>An enemy's burn, shock or other harmful status is on you right now.</summary>
+        private static bool HasEnemyStatus(Creature player)
+        {
+            List<IStatus> statuses = null;
+            try { statuses = player.Statuses; } catch (Exception) { }
+            if (statuses == null) return false;
+            for (int i = 0; i < statuses.Count; i++)
+            {
+                Status s = statuses[i] as Status;
+                if (IsHarmful(s) && !FromPlayer(s)) return true;
+            }
+            return false;
+        }
 
         private static void StripStatuses(Creature player)
         {
@@ -186,13 +221,9 @@ namespace InfinityNomad
             for (int i = 0; i < statuses.Count; i++)
             {
                 Status s = statuses[i] as Status;
-                if (s == null || s.data == null) continue;
-                string id = (s.data.id ?? "").ToLowerInvariant();
-                bool harmful = s.data is StatusDataBurning || s.data is StatusDataElectrocute || s.data is StatusDataSlowed;
-                for (int k = 0; !harmful && k < Harmful.Length; k++) if (id.Contains(Harmful[k])) harmful = true;
-                if (!harmful || FromPlayer(s)) continue;
+                if (!IsHarmful(s) || FromPlayer(s)) continue;
                 if (remove == null) remove = new List<StatusData>();
-                remove.Add(s.data);
+                if (!remove.Contains(s.data)) remove.Add(s.data);
             }
             if (remove == null) return;
             for (int i = 0; i < remove.Count; i++)

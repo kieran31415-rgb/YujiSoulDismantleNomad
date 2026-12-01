@@ -6,8 +6,10 @@ using UnityEngine;
 namespace InfinityNomad
 {
     /// <summary>
-    /// An enemy whose attack Infinity stops keeps pushing: their animation holds in that attack (barely creeping
-    /// forward, so their arm keeps straining against the shell) for NPC Struggle Time, then they give up and carry on.
+    /// An enemy whose attack Infinity stops can't force it through. Their attack slows to a stop as it meets the shell
+    /// and the whole attacker holds there, frozen mid-attack (one piece: weapon still in hand, no shaking), for NPC
+    /// Struggle Time. Then they give up: the attack is cancelled with the game's own attack stop, so they pull back to
+    /// their stance and pick another attack, which Infinity stops the same way. Hit them yourself and they react at once.
     /// </summary>
     internal static class InfinityStruggle
     {
@@ -18,13 +20,15 @@ namespace InfinityNomad
             public float storedSpeed;
             public float start;
             public bool frozen;
-            public float gaveUpUntil;
+            public float calmUntil;     // gave up: left alone while they pull back
             public float lastHeld;
         }
 
-        private const float StrainSpeed = 0.04f;
+        private const float StopTime = 0.07f;       // how quickly a caught attack slows to a standstill (seconds)
+        private const float PullBackTime = 1.2f;    // after giving up, how long they get to pull back untouched
         private static readonly Dictionary<Creature, Fighter> fighters = new Dictionary<Creature, Fighter>();
         private static readonly List<Creature> scratch = new List<Creature>();
+        private static bool loggedCancelError;
 
         internal static bool IsStruggling(Creature c)
         {
@@ -46,16 +50,20 @@ namespace InfinityNomad
                 fighters.Add(c, f);
             }
             f.lastHeld = Time.time;
-            if (f.frozen || Time.time < f.gaveUpUntil) return;
-            float limit = InfinitySettings.Struggle;
-            if (limit <= 0f) return;
+            if (f.frozen || Time.time < f.calmUntil) return;
+            if (InfinitySettings.Struggle <= 0f)
+            {
+                // No struggling at all: the attack is called off the moment it meets Infinity.
+                CancelAttack(c);
+                f.calmUntil = Time.time + PullBackTime;
+                return;
+            }
             Animator a = null;
             try { a = c.animator; } catch (Exception) { }
             if (!a) return;
             f.animator = a;
             f.storedSpeed = a.speed;
-            if (f.storedSpeed <= StrainSpeed) f.storedSpeed = 1f;
-            a.speed = StrainSpeed;
+            if (f.storedSpeed <= 0.05f) f.storedSpeed = 1f;
             f.start = Time.time;
             f.frozen = true;
             Debug.Log("[Infinity] " + c.name + " is straining against Infinity");
@@ -80,19 +88,60 @@ namespace InfinityNomad
                 }
                 if (f.frozen)
                 {
-                    bool stillBlocked = InfinityBodies.IsHeldBy(c);
-                    if (stillBlocked) f.lastHeld = now;
-                    bool timeUp = now - f.start >= InfinitySettings.Struggle;
-                    bool slippedOff = now - f.lastHeld > 0.4f;
-                    if (timeUp || slippedOff)
+                    if (InfinityBodies.IsHeldBy(c)) f.lastHeld = now;
+                    float t = now - f.start;
+                    if (t >= InfinitySettings.Struggle)
                     {
-                        Unfreeze(f);
-                        f.gaveUpUntil = now + 1.2f;   // let the attack finish before they can try again
+                        GiveUp(f);
+                        continue;
                     }
-                    else if (f.animator && f.animator.speed != StrainSpeed) f.animator.speed = StrainSpeed;
+                    if (now - f.lastHeld > 0.4f)
+                    {
+                        // They pulled away on their own (their attack ended): just let them carry on.
+                        Unfreeze(f);
+                        f.calmUntil = now + 0.3f;
+                        continue;
+                    }
+                    // The attack slows to a stop as it meets the shell, then holds there, still.
+                    float speed = t >= StopTime * 5f ? 0f : f.storedSpeed * Mathf.Exp(-t / StopTime);
+                    if (f.animator && f.animator.speed != speed) f.animator.speed = speed;
                 }
-                else if (now > f.gaveUpUntil + 5f) fighters.Remove(c);
+                else if (now > f.calmUntil + 5f) fighters.Remove(c);
             }
+        }
+
+        /// <summary>They can't get through: the attack is called off, they pull back and choose another.</summary>
+        private static void GiveUp(Fighter f)
+        {
+            CancelAttack(f.creature);
+            Unfreeze(f);
+            f.calmUntil = Time.time + PullBackTime;
+            Debug.Log("[Infinity] " + (f.creature ? f.creature.name : "An enemy") + " gave up the attack");
+        }
+
+        /// <summary>The game's own way of ending an attack early (the one it uses when an attack is interrupted).</summary>
+        private static void CancelAttack(Creature c)
+        {
+            try
+            {
+                if (!c || !c.brain || c.brain.instance == null) return;
+                BrainModuleMelee melee = c.brain.instance.GetModule<BrainModuleMelee>(false);
+                if (melee == null || melee.attack == null) return;
+                melee.StopAttack(melee, melee.attack, melee.attackCount);
+            }
+            catch (Exception e)
+            {
+                if (!loggedCancelError) { loggedCancelError = true; Debug.LogWarning("[Infinity] Could not call off an attack: " + e.Message); }
+            }
+        }
+
+        /// <summary>You hit them: whatever they were straining at, they react to your hit right away.</summary>
+        internal static void Release(Creature c)
+        {
+            Fighter f;
+            if (!c || !fighters.TryGetValue(c, out f) || !f.frozen) return;
+            Unfreeze(f);
+            f.calmUntil = Time.time + 0.5f;
         }
 
         private static void Unfreeze(Fighter f)

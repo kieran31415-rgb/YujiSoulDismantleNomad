@@ -18,7 +18,7 @@ namespace InfinityNomad
             base.ScriptLoaded(modData);
             Root = modData != null ? modData.fullPath : null;
             InfinityRunner.Ensure();
-            Debug.Log("[Infinity] Infinity 1.2.0 loaded" + (InfinityState.Toggled ? " (latched on)" : ""));
+            Debug.Log("[Infinity] Infinity 1.3.0 loaded" + (InfinityState.Toggled ? " (latched on)" : ""));
         }
     }
 
@@ -38,7 +38,7 @@ namespace InfinityNomad
             instance = go.AddComponent<InfinityRunner>();
         }
 
-        private Action aSpell, aState, aHaptics, aShell, aGuard, aLightning, aStruggle, aWheel, aIcon, aBodies, aAfter, aParticles, aPose;
+        private Action aSpell, aState, aHaptics, aShell, aGuard, aLightning, aStruggle, aWheel, aIcon, aBodies, aAfter, aParticles, aPose, aTime;
 
         private void Awake()
         {
@@ -46,6 +46,7 @@ namespace InfinityNomad
             aShell = () => InfinityShell.Tick(this); aGuard = InfinityDamageGuard.Tick; aLightning = InfinityLightning.Tick;
             aStruggle = InfinityStruggle.Tick; aWheel = Wheel; aIcon = icon.Tick; aBodies = InfinityBodies.FixedTick;
             aAfter = InfinityBodies.AfterPhysics; aParticles = InfinityParticles.Tick; aPose = InfinityShell.LatePose;
+            aTime = InfinityTime.Tick;
             icon.Load(InfinityLoader.Root);
             InfinityLightning.Init();
             InfinityState.Deactivated += OnDown;
@@ -68,6 +69,7 @@ namespace InfinityNomad
             Step("guard", aGuard);
             Step("lightning", aLightning);
             Step("struggle", aStruggle);
+            Step("time", aTime);
             Step("wheel", aWheel);
             Step("icon", aIcon);
         }
