@@ -667,7 +667,7 @@ namespace InfinityNomad
             return c.ClosestPoint(p);
         }
 
-        /// <summary>The solid colliders that move with this body (its largest ten).</summary>
+        /// <summary>The solid colliders that move with this body.</summary>
         internal static Collider[] CollidersOf(Rigidbody rb)
         {
             return Colliders(rb);
@@ -680,11 +680,8 @@ namespace InfinityNomad
             var list = new List<Collider>();
             foreach (Collider c in rb.GetComponentsInChildren<Collider>())
                 if (c && !c.isTrigger && c.attachedRigidbody == rb) list.Add(c);
-            if (list.Count > 10)
-            {
-                list.Sort((a, b) => b.bounds.extents.sqrMagnitude.CompareTo(a.bounds.extents.sqrMagnitude));
-                list.RemoveRange(10, list.Count - 10);
-            }
+            // Every collider counts: a blade's edge colliders are small, and leaving them out let some swords through.
+            if (list.Count > 48) list.RemoveRange(48, list.Count - 48);
             cols = list.ToArray();
             if (colliderCache.Count > 512) colliderCache.Clear();
             colliderCache[rb] = cols;

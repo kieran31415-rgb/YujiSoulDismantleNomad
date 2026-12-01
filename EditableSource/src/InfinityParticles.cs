@@ -35,7 +35,6 @@ namespace InfinityNomad
         private sealed class Track
         {
             public Vector3 storedVel;    // world velocity it arrived with
-            public Vector3 storedSpin;
             public Vector3 pos;          // where it is held, in the world (not carried by whatever emitted it)
             public Halving zeno;
             public bool push;            // born inside the shell: eased out instead of held
@@ -111,7 +110,9 @@ namespace InfinityNomad
                 nextScan = Time.unscaledTime + 0.5f;
                 Scan();
             }
-            float range = InfinitySettings.Range;
+            // Particles are caught at least 15cm out: a spark covers a few cm in one frame, so at small ranges it
+            // could cross the whole shell between two looks.
+            float range = Mathf.Max(InfinitySettings.Range, 0.15f);
             float dt = Mathf.Max(Time.deltaTime, 1e-4f);
             Bounds body = InfinityShell.BodyBounds;
             Bounds box = body;
@@ -169,7 +170,7 @@ namespace InfinityNomad
         private static Vector3 ToLocal(Transform tf, Vector3 v) { return tf ? tf.InverseTransformVector(v) : v; }
         private static Vector3 ToLocalPoint(Transform tf, Vector3 p) { return tf ? tf.InverseTransformPoint(p) : p; }
 
-        private static void Process(Sys s, int n, Bounds box, Bounds body, float range, float dt, int frameNo)
+        private static void Process(Sys s, int n, Bounds box, Bounds body, float range, float dt, int frame)
         {
             if (buffer.Length < n) buffer = new ParticleSystem.Particle[Mathf.NextPowerOfTwo(n)];
             n = s.ps.GetParticles(buffer, n);
@@ -177,14 +178,21 @@ namespace InfinityNomad
             ParticleSystemSimulationSpace space = main.simulationSpace;
             Transform tf = space == ParticleSystemSimulationSpace.Local ? s.ps.transform :
                 space == ParticleSystemSimulationSpace.Custom ? main.customSimulationSpace : null;
-            // The system's own clock (it may itself be slowed, as part of something caught in Infinity).
             float simDt = dt * Mathf.Max(main.simulationSpeed, 0f);
-            int frame = Time.frameCount;
+            // Particles that ride their emitter (a fire arrow's sparks) move with it: count its speed as theirs.
+            if (tf)
+            {
+                Vector3 o = tf.position;
+                s.originVel = s.originFrame == frame - 1 ? (o - s.lastOrigin) / dt : Vector3.zero;
+                if (s.originVel.sqrMagnitude > 10000f) s.originVel = Vector3.zero;
+                s.lastOrigin = o; s.originFrame = frame;
+            }
+            else s.originVel = Vector3.zero;
             bool changed = false;
             for (int i = 0; i < n; i++)
             {
                 ParticleSystem.Particle p = buffer[i];
-                Vector3 pos = tf ? tf.TransformPoint(p.position) : p.position;
+                Vector3 pos = ToWorldPoint(tf, p.position);
                 uint seed = p.randomSeed;
                 Track tr;
                 bool known = s.tracks.TryGetValue(seed, out tr);
@@ -193,116 +201,118 @@ namespace InfinityNomad
                 if (!known && !box.Contains(pos))
                 {
                     // Not near you yet: only a fast particle could get to you before the next step.
-                    fast = tf ? tf.TransformVector(p.totalVelocity) : p.totalVelocity;
+                    fast = ToWorld(tf, p.totalVelocity) + s.originVel;
                     look = fast.magnitude * simDt * LookAheadFrames;
                     if (look < 0.01f) continue;
                     Vector3 cp = body.ClosestPoint(pos);
                     float lim = range + 0.12f + Mathf.Min(look, LookAheadReach);
                     if ((cp - pos).sqrMagnitude > lim * lim) continue;
                 }
-                Vector3 check = known && !tr.push ? tr.pos : pos;
+                if (known && !tr.push) pos = tr.pos;   // held where Infinity caught it, wherever its emitter has gone
                 Vector3 nrm, bodyVel;
-                float d = InfinityShell.Distance(check, range + (known ? 0.3f : 0.3f + LookAheadReach), out nrm, out bodyVel);
-                if (d > range + 0.004f && !known)
+                float d = InfinityShell.Distance(pos, range + (known ? 0.3f : 0.3f + LookAheadReach), out nrm, out bodyVel);
+                if (!known)
                 {
-                    // Will it cross the shell before Unity's next step? Then stop it where it crosses, now.
-                    if (look <= 0f)
+                    if (d > range + 0.004f)
                     {
-                        fast = tf ? tf.TransformVector(p.totalVelocity) : p.totalVelocity;
-                        look = fast.magnitude * simDt * LookAheadFrames;
+                        // Will it cross the shell before Unity's next step? Then stop it where it crosses, now.
+                        if (look <= 0f)
+                        {
+                            fast = ToWorld(tf, p.totalVelocity) + s.originVel;
+                            look = fast.magnitude * simDt * LookAheadFrames;
+                        }
+                        float speed = fast.magnitude;
+                        // (your hitbox can sit a little outside your mesh, hence the small allowance)
+                        if (speed < 1e-3f || look < d - range - 0.06f) continue;
+                        Vector3 dir = fast / speed;
+                        // Only what is actually heading for you (rain falling past you isn't), and only so many a frame.
+                        if (-Vector3.Dot(dir, nrm) < 0.15f || predictBudget <= 0) continue;
+                        predictBudget--;
+                        float enter = InfinityShell.RayEnterWithHitbox(pos, dir, look + 0.02f, range);
+                        if (enter < 0f) continue;
+                        Vector3 at = pos + dir * enter;
+                        if (tracked >= MaxTracked)
+                        {
+                            // Too many held already: never let it through, just stop it short of you.
+                            p.position = ToLocalPoint(tf, at);
+                            p.velocity = Vector3.zero;
+                            buffer[i] = p; changed = true;
+                            continue;
+                        }
+                        tr = new Track { storedVel = ToWorld(tf, p.velocity), zeno = new Halving(range), push = false };
+                        s.tracks[seed] = tr; tracked++;
+                        pos = at;
+                        d = InfinityShell.Distance(pos, range + 0.3f, out nrm, out bodyVel);
+                        if (d > range) d = range;
                     }
-                    float speed = fast.magnitude;
-                    // (your hitbox can sit a little outside your mesh, hence the small allowance)
-                    if (speed < 1e-3f || look < d - range - 0.06f) continue;
-                    Vector3 dir = fast / speed;
-                    // Only what is actually heading for you (rain falling past you isn't), and only so many a frame.
-                    if (-Vector3.Dot(dir, nrm) < 0.15f || predictBudget <= 0) continue;
-                    predictBudget--;
-                    float enter = InfinityShell.RayEnterWithHitbox(pos, dir, look + 0.02f, range);
-                    if (enter < 0f) continue;
-                    if (tracked >= MaxTracked)
+                    else
                     {
-                        // Too many held already: never let it through, just stop it short of you.
-                        p.position = tf ? tf.InverseTransformPoint(pos + dir * enter) : pos + dir * enter;
-                        p.velocity = Vector3.zero;
-                        buffer[i] = p; changed = true;
-                        continue;
+                        Vector3 vel = ToWorld(tf, p.velocity);
+                        if (tracked >= MaxTracked)
+                        {
+                            // Too many held already: still never let it through, just move it back out.
+                            if (d < range) pos += nrm * (range - d);
+                            float inward0 = -Vector3.Dot(ToWorld(tf, p.totalVelocity), nrm);
+                            if (inward0 > 0f) vel += nrm * inward0;
+                            p.position = ToLocalPoint(tf, pos);
+                            p.velocity = ToLocal(tf, vel);
+                            buffer[i] = p; changed = true;
+                            continue;
+                        }
+                        float age = p.startLifetime - p.remainingLifetime;
+                        bool born = age < Mathf.Max(simDt, 1e-4f) * 2.5f;
+                        tr = new Track { storedVel = vel, push = born };
+                        Vector3 total = ToWorld(tf, p.totalVelocity) + s.originVel;
+                        if (!born && d < range && total.sqrMagnitude > 1e-6f)
+                        {
+                            // It crossed between frames: put it back where it crossed.
+                            Vector3 back = total.normalized;
+                            float cos = Mathf.Max(0.2f, -Vector3.Dot(back, nrm));
+                            pos -= back * ((range - d) / cos);
+                            d = Mathf.Clamp(InfinityShell.Distance(pos, range + 0.3f, out nrm, out bodyVel), 0f, range);
+                        }
+                        tr.zeno = new Halving(Mathf.Max(d, 0f));
+                        s.tracks[seed] = tr; tracked++;
                     }
-                    Vector3 own = tf ? tf.TransformVector(p.velocity) : p.velocity;
-                    tr = new Track { pos = pos + dir * enter, storedVel = own, storedSpin = p.angularVelocity3D, push = false };
-                    tr.zeno = new Halving(range);
-                    s.tracks[seed] = tr; tracked++;
-                    known = true;
-                    d = range;
-                    InfinityShell.Distance(tr.pos, range + 0.3f, out nrm, out bodyVel);
                 }
                 else if (d > range + 0.004f)
                 {
-                    if (known)
+                    // Out of your way: it carries on as it came.
+                    if (!tr.push)
                     {
-                        // Out of your way: it carries on as it came.
-                        if (!tr.push)
-                        {
-                            p.position = tf ? tf.InverseTransformPoint(tr.pos) : tr.pos;
-                            p.velocity = tf ? tf.InverseTransformVector(tr.storedVel) : tr.storedVel;
-                            p.angularVelocity3D = tr.storedSpin;
-                            buffer[i] = p; changed = true;
-                        }
-                        s.tracks.Remove(seed); tracked--;
+                        p.velocity = ToLocal(tf, tr.storedVel);
+                        buffer[i] = p; changed = true;
                     }
+                    s.tracks.Remove(seed); tracked--;
                     continue;
-                }
-                Vector3 vel = tf ? tf.TransformVector(p.velocity) : p.velocity;
-                if (!known && tracked >= MaxTracked)
-                {
-                    // Too many held already: still never let it through, just move it back out.
-                    if (d < range) pos += nrm * (range - d);
-                    float inward0 = Vector3.Dot(vel, nrm);
-                    if (inward0 < 0f) vel -= nrm * inward0;
-                    p.position = tf ? tf.InverseTransformPoint(pos) : pos;
-                    p.velocity = tf ? tf.InverseTransformVector(vel) : vel;
-                    buffer[i] = p; changed = true;
-                    continue;
-                }
-                if (!known)
-                {
-                    float age = p.startLifetime - p.remainingLifetime;
-                    bool born = age < Mathf.Max(simDt, 1e-4f) * 2.5f;
-                    tr = new Track { pos = pos, storedVel = vel, storedSpin = p.angularVelocity3D, push = born };
-                    if (!born && d < range && vel.sqrMagnitude > 1e-6f)
-                    {
-                        // It crossed between frames: put it back where it crossed.
-                        Vector3 back = vel.normalized;
-                        float cos = Mathf.Max(0.2f, -Vector3.Dot(back, nrm));
-                        tr.pos = pos - back * ((range - d) / cos);
-                        float d2 = InfinityShell.Distance(tr.pos, range + 0.3f, out nrm, out bodyVel);
-                        d = Mathf.Clamp(d2, 0f, range);
-                    }
-                    tr.zeno = new Halving(Mathf.Max(d, 0f));
-                    s.tracks[seed] = tr; tracked++;
                 }
                 tr.frame = frame;
+                Vector3 v = ToWorld(tf, p.velocity);
+                float inward = -Vector3.Dot(ToWorld(tf, p.totalVelocity), nrm);
                 if (tr.push)
                 {
-                    if (d < range) pos += nrm * ((range - d) * 1f);
-                    float inward = Vector3.Dot(vel, nrm);
-                    if (inward < 0f) vel -= nrm * inward;
-                    tr.pos = pos;
-                    p.position = tf ? tf.InverseTransformPoint(pos) : pos;
-                    p.velocity = tf ? tf.InverseTransformVector(vel) : vel;
+                    // Born inside the shell (a fire you're standing in): eased out, then free to drift out and along.
+                    if (d < range) pos += nrm * ((range - d) * Mathf.Min(1f, simDt * 14f));
+                    if (inward > 0f) v += nrm * inward;
                 }
                 else
                 {
-                    float next = tr.zeno.Step(dt, d);
-                    tr.pos -= nrm * (d - next);                          // creeps in, or is pushed out if you walk into it
-                    float arrived = Mathf.Max(-Vector3.Dot(tr.storedVel, nrm), 0.3f);
-                    float f = Mathf.Clamp(tr.zeno.Speed / arrived, 0.002f, 1f);
-                    // Time slows for it as much as it has: it ages, fades and spins at that same rate.
-                    p.remainingLifetime += simDt * (1f - f);
-                    p.angularVelocity3D = tr.storedSpin * f;
-                    p.position = tf ? tf.InverseTransformPoint(tr.pos) : tr.pos;
-                    p.velocity = Vector3.zero;
+                    // Held: no closer than Infinity's halving allows (pushed back if you walked into it), its approach
+                    // slowed to Infinity's creep; along the shell it moves on as it was.
+                    float next = tr.zeno.Step(dt, Mathf.Max(d, 0f));
+                    if (d < next) pos += nrm * (next - d);
+                    float creep = tr.zeno.Speed;
+                    if (inward > creep) v += nrm * (inward - creep);
+                    // It slides along the shell by its own motion (not its emitter's); the anchor moves with it.
+                    Vector3 own = tr.storedVel;
+                    float inOwn = -Vector3.Dot(own, nrm);
+                    if (inOwn > creep) own += nrm * (inOwn - creep);
+                    pos += own * dt;
+                    tr.pos = pos;
                 }
+                if (!tr.push) { tr.pos = pos; v = Vector3.zero; }   // held: placed by Infinity each frame
+                p.position = ToLocalPoint(tf, pos);
+                p.velocity = ToLocal(tf, v);
                 buffer[i] = p;
                 changed = true;
             }
