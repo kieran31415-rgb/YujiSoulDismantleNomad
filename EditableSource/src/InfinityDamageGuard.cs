@@ -9,17 +9,20 @@ namespace InfinityNomad
 {
     /// <summary>
     /// Backs up the physical blocking: while Infinity is up, damage that has to physically reach you (a weapon, a body,
-    /// a spell, fire, lightning, an explosion) is cancelled before it's applied, and harmful statuses those things leave
-    /// (burning, shock, slow) are removed. Damage with no physical source, like falling, still counts.
+    /// a spell, fire, lightning, an explosion) is cancelled before it's applied, and anything harmful an enemy leaves on
+    /// you (burning, shock, slow, being left floating by their gravity) is taken off within the same frame, its flames
+    /// and sparks gone with it before the frame is drawn, so nothing shows on you. Damage with no physical source, like
+    /// falling, still counts.
     /// </summary>
     internal static class InfinityDamageGuard
     {
         private static Creature hooked;
         private static readonly Creature.DamageEvent handler = OnDamage;
-        private static float nextStatusScan, nextHookCheck;
-        private static FieldInfo handlersField, damageEventField;
+        private static float nextHookCheck;
+        private static FieldInfo handlersField, damageEventField, effectField;
         private static int blocked, leaked;
         private static readonly Dictionary<string, float> statusLogged = new Dictionary<string, float>();
+        private static readonly List<Status> strip = new List<Status>();
 
         internal static void Tick()
         {
@@ -35,11 +38,13 @@ namespace InfinityNomad
                 nextHookCheck = Time.unscaledTime + 1f;
                 if (!IsFirst(player)) HookFirst(player);
             }
-            if (player && InfinityState.Active && Time.unscaledTime >= nextStatusScan)
-            {
-                nextStatusScan = Time.unscaledTime + 0.1f;
-                StripStatuses(player);
-            }
+        }
+
+        /// <summary>Last thing every frame, before it's drawn: nothing an enemy left on you stays, or shows.</summary>
+        internal static void LateTick()
+        {
+            Creature player = InfinityPlayer.Creature;
+            if (player && InfinityState.Active) StripStatuses(player);
         }
 
         private static void Unhook()
@@ -118,7 +123,7 @@ namespace InfinityNomad
             blocked++;
             if (blocked <= 5 || blocked % 50 == 0)
                 Debug.Log("[Infinity] Stopped a hit (" + ci.damageStruct.damageType + ", " + Describe(ci) + ")");
-            // It came with a burn or shock: take that off right now rather than at the next sweep.
+            // It came with a burn or shock: take that off right now.
             if (withStatus)
             {
                 Creature player = InfinityPlayer.Creature;
@@ -198,6 +203,17 @@ namespace InfinityNomad
             return false;
         }
 
+        /// <summary>
+        /// An enemy's doing, kept off you: anything harmful that isn't wholly yours, and floating only when an enemy's
+        /// gravity did it (your own gravity's float is yours to keep).
+        /// </summary>
+        private static bool KeepOff(Status s)
+        {
+            if (s == null || s.data == null) return false;
+            if (s.data is StatusDataFloating) return FromEnemy(s);
+            return IsHarmful(s) && !FromPlayer(s);
+        }
+
         /// <summary>An enemy's burn, shock or other harmful status is on you right now.</summary>
         private static bool HasEnemyStatus(Creature player)
         {
@@ -205,10 +221,7 @@ namespace InfinityNomad
             try { statuses = player.Statuses; } catch (Exception) { }
             if (statuses == null) return false;
             for (int i = 0; i < statuses.Count; i++)
-            {
-                Status s = statuses[i] as Status;
-                if (IsHarmful(s) && !FromPlayer(s)) return true;
-            }
+                if (KeepOff(statuses[i] as Status)) return true;
             return false;
         }
 
@@ -217,30 +230,73 @@ namespace InfinityNomad
             List<IStatus> statuses = null;
             try { statuses = player.Statuses; } catch (Exception) { }
             if (statuses == null || statuses.Count == 0) return;
-            List<StatusData> remove = null;
+            strip.Clear();
             for (int i = 0; i < statuses.Count; i++)
             {
                 Status s = statuses[i] as Status;
-                if (!IsHarmful(s) || FromPlayer(s)) continue;
-                if (remove == null) remove = new List<StatusData>();
-                if (!remove.Contains(s.data)) remove.Add(s.data);
+                if (KeepOff(s)) strip.Add(s);
             }
-            if (remove == null) return;
-            for (int i = 0; i < remove.Count; i++)
+            for (int i = 0; i < strip.Count; i++)
             {
+                Status s = strip[i];
+                StatusData data = s.data;
                 try
                 {
-                    player.Clear(remove[i]);
+                    // Its flames, smoke or sparks go at once (the game would let them fade out over a second or so).
+                    Vanish(s);
+                    player.Clear(data);
                     float last;
-                    string id = remove[i].id ?? "status";
+                    string id = data.id ?? "status";
                     if (!statusLogged.TryGetValue(id, out last) || Time.unscaledTime - last > 10f)
                     {
                         statusLogged[id] = Time.unscaledTime;
                         Debug.Log("[Infinity] Kept " + id + " off you");
                     }
                 }
-                catch (Exception e) { Debug.LogWarning("[Infinity] Could not clear status " + remove[i].id + ": " + e.Message); }
+                catch (Exception e) { Debug.LogWarning("[Infinity] Could not clear status " + (data != null ? data.id : "?") + ": " + e.Message); }
             }
+            strip.Clear();
+        }
+
+        private static void Vanish(Status s)
+        {
+            try
+            {
+                if (effectField == null)
+                    effectField = typeof(Status).GetField("effectInstance", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                EffectInstance fx = effectField != null ? effectField.GetValue(s) as EffectInstance : null;
+                if (fx != null)
+                {
+                    effectField.SetValue(s, null);
+                    fx.Despawn();
+                }
+            }
+            catch (Exception) { }
+            Burning burning = s as Burning;
+            if (burning != null)
+            {
+                DespawnAll(burning.smokeEffects);
+                DespawnAll(burning.flameEffects);
+            }
+        }
+
+        private static void DespawnAll(List<EffectInstance> list)
+        {
+            if (list == null) return;
+            for (int i = 0; i < list.Count; i++)
+            {
+                EffectInstance e = list[i];
+                if (e == null) continue;
+                try { e.Despawn(); } catch (Exception) { }
+            }
+            list.Clear();
+        }
+
+        private static IDictionary Handlers(Status s)
+        {
+            if (handlersField == null)
+                handlersField = typeof(Status).GetField("handlers", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            return handlersField != null ? handlersField.GetValue(s) as IDictionary : null;
         }
 
         /// <summary>Every source of this status is you (your own spell or item).</summary>
@@ -248,13 +304,25 @@ namespace InfinityNomad
         {
             try
             {
-                if (handlersField == null)
-                    handlersField = typeof(Status).GetField("handlers", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                IDictionary dict = handlersField != null ? handlersField.GetValue(s) as IDictionary : null;
+                IDictionary dict = Handlers(s);
                 if (dict == null || dict.Count == 0) return false;
                 foreach (object key in dict.Keys)
                     if (!IsPlayerThing(key)) return false;
                 return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>Some source of this status is plainly an enemy (their body, their spell, their weapon).</summary>
+        private static bool FromEnemy(Status s)
+        {
+            try
+            {
+                IDictionary dict = Handlers(s);
+                if (dict == null || dict.Count == 0) return false;
+                foreach (object key in dict.Keys)
+                    if (IsEnemyThing(key)) return true;
+                return false;
             }
             catch (Exception) { return false; }
         }
@@ -279,6 +347,45 @@ namespace InfinityNomad
             }
             Component comp = o as Component;
             if (comp) return InfinityPlayer.OwnsTransform(comp.transform);
+            return false;
+        }
+
+        private static bool IsEnemyThing(object o)
+        {
+            if (o == null) return false;
+            Creature c = o as Creature;
+            if (c) return !c.isPlayer;
+            Item item = o as Item;
+            if (item) return !InfinityPlayer.OwnsItem(item) && HeldByEnemy(item);
+            RagdollHand hand = o as RagdollHand;
+            if (hand) return hand.creature && !hand.creature.isPlayer;
+            SpellCaster caster = o as SpellCaster;
+            if (caster) return caster.mana && caster.mana.creature && !caster.mana.creature.isPlayer;
+            SpellCastCharge charge = o as SpellCastCharge;
+            if (charge != null)
+            {
+                if (charge.spellCaster) return charge.spellCaster.mana && charge.spellCaster.mana.creature && !charge.spellCaster.mana.creature.isPlayer;
+                Item imbued = charge.imbue && charge.imbue.colliderGroup && charge.imbue.colliderGroup.collisionHandler
+                    ? charge.imbue.colliderGroup.collisionHandler.item : null;
+                return imbued && !InfinityPlayer.OwnsItem(imbued) && HeldByEnemy(imbued);
+            }
+            Component comp = o as Component;
+            if (comp)
+            {
+                Creature owner = comp.GetComponentInParent<Creature>();
+                return owner && !owner.isPlayer;
+            }
+            return false;
+        }
+
+        private static bool HeldByEnemy(Item item)
+        {
+            try
+            {
+                if (item.mainHandler && item.mainHandler.creature) return !item.mainHandler.creature.isPlayer;
+                if (item.lastHandler && item.lastHandler.creature) return !item.lastHandler.creature.isPlayer;
+            }
+            catch (Exception) { }
             return false;
         }
     }

@@ -11,7 +11,7 @@ namespace InfinityNomad
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("Infinity Range (cm)",
-            "How far from your body Infinity starts, 1 to 50cm (5cm by default). Anything that crosses it slows down, halving its remaining distance to you over and over.")]
+            "How far from your body Infinity's edge is, 1 to 50cm (5cm by default). Anything coming at you slows as it nears the edge, and past it halves its remaining distance to you over and over. Only its approach slows: flames, sparks and trails carry on.")]
         [ModOptionIntValues(1, 50, 1)] [ModOptionSlider] [ModOptionOrder(1)]
         public static int InfinityRange = 5;
 
@@ -60,7 +60,7 @@ namespace InfinityNomad
 
         [ModOptionCategory(Category, CategoryOrder)]
         [ModOption("NPC Struggle Time",
-            "How long an enemy keeps trying to force a blocked attack through Infinity, 0 to 10 seconds (1.5 by default). Their attack stops dead at the shell and they hold there, then give up: they pull back and try another attack. 0: they give up the moment it's stopped.",
+            "How long an enemy keeps trying to force a blocked attack through Infinity, 0 to 10 seconds (1.5 by default). Their attack slows as it nears you and stops at Infinity; they strain there, then give up: they pull back and try another attack. 0: they give up the moment it's stopped.",
             nameof(StruggleValues))]
         [ModOptionOrder(4)]
         public static int StruggleHalfSeconds = 3;

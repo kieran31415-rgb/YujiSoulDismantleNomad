@@ -9,21 +9,23 @@ namespace InfinityNomad
     /// <summary>
     /// Physical threats: swung and thrown weapons, arrows, magic projectiles, NPC fists and feet, flying bodies.
     /// Anything that could hurt you is caught where it crosses the shell and from then on follows Infinity's halving
-    /// (see <see cref="Halving"/>) down to the Hard Stop, where it freezes. Free things (arrows, thrown things, bodies)
-    /// are frozen in place for everyone while held, so nothing else can carry them off; walking into them pushes them.
-    /// Something still in its owner's grip (a weapon, an enemy's arm) is never moved by force: it is only stopped from
-    /// coming any closer, so it stays in their hand and they can always pull it away (see <see cref="InfinityStruggle"/>).
-    /// Everything about a caught thing runs on one slowed clock (<see cref="TimeGroup"/>): its spin, glow, flames,
-    /// sparks and trail slow together. When one is no longer in front of you it carries on at the speed it arrived with;
-    /// when Infinity goes down, everything held carries on and hits you. Contact between a held thing and your body is
-    /// switched off while it is held, so it can never land a hit; your own punches and kicks always land.
+    /// (see <see cref="Halving"/>) down to the Hard Stop, where it freezes. Free things (arrows, thrown things, bodies,
+    /// fireballs) are frozen in place for everyone while held, so nothing else can carry them off; walking or reaching
+    /// into them pushes them back, so your hand never touches a fireball or a blade. Something still in its owner's grip
+    /// (a weapon, an enemy's arm) is never moved by force: it is only stopped from coming any closer, so it stays in their
+    /// hand and they can always pull it away (enemy attacks are mostly slowed before they get here: see
+    /// <see cref="InfinityStruggle"/>). Infinity slows motion toward you, not time: a caught thing's flames, glow and trail
+    /// carry on as they are. When one is no longer in front of you it carries on at the speed it arrived with; when
+    /// Infinity goes down, everything held carries on and hits you. Contact between a held thing and your body is switched
+    /// off while it is held (exactly those pairs, and exactly those are given back), so it can never land a hit; your own
+    /// punches and kicks on enemies always land.
     /// </summary>
     internal static class InfinityBodies
     {
         private const float ReleaseMargin = 0.012f;
-        private const float StrikeSpeed = 0.8f;     // your hand or foot closing on something faster than this: your strike
-        private const float ClockFloor = 0.015f;    // the slowest Infinity's time runs (never quite stopped: fire still flickers)
-        private const float ClockEase = 0.06f;      // how quickly a caught thing's time settles to how slow it has become
+        private const float StrikeSpeed = 0.8f;     // your hand or foot closing on an enemy faster than this: your strike
+        private const float ClockFloor = 0.015f;    // the slowest a caught thing's own spin gets (never quite stopped)
+        private const float ClockEase = 0.06f;      // how quickly that spin settles to how slow its approach has become
 
         internal sealed class Held
         {
@@ -43,33 +45,36 @@ namespace InfinityNomad
             public bool projHoming, projDirected;
             public Func<Vector3> projGuidance;
             public float arrival;           // how fast it was closing on you when it was caught (m/s)
-            public float clock = 1f;        // Infinity's time for it: 1 = normal speed
-            public TimeGroup time;          // its effects, trails and animations, all on that clock
+            public float clock = 1f;        // how much of its own spin it keeps: as slow as its approach has become
+        }
+
+        /// <summary>The body colliders one held collider has been told to ignore (exactly these get contact back).</summary>
+        private sealed class Ignored
+        {
+            public readonly HashSet<Collider> partners = new HashSet<Collider>();
+            public float until = float.MaxValue;
         }
 
         private static readonly Dictionary<Rigidbody, Held> held = new Dictionary<Rigidbody, Held>();
         private static readonly List<Held> scratch = new List<Held>();
         private static readonly List<Collider> bodyColliders = new List<Collider>();
-        private static readonly List<Collider> limbColliders = new List<Collider>();
+        private static readonly HashSet<Collider> limbColliders = new HashSet<Collider>();
         private static int bodyCollidersFrame = -1;
+        private static int bodySignature;
         private static Creature bodyCollidersFor;
-        private static readonly Dictionary<Collider, float> ignoring = new Dictionary<Collider, float>();
+        private static readonly Dictionary<Collider, Ignored> ignoring = new Dictionary<Collider, Ignored>();
         private static readonly List<Collider> ignoreScratch = new List<Collider>();
+        private static readonly List<Collider> partnerScratch = new List<Collider>();
         private static readonly Dictionary<Rigidbody, Collider[]> colliderCache = new Dictionary<Rigidbody, Collider[]>();
-        private static FieldInfo expiryStart, forcedFreeze;
+        private static FieldInfo expiryStart, forcedFreeze, noPierceField;
         private static bool loggedThresholds;
         private static readonly Dictionary<Creature, float> hitByYou = new Dictionary<Creature, float>();
         private static readonly List<Creature> justHit = new List<Creature>();
-        private static readonly HashSet<Item> noPierce = new HashSet<Item>();
+        // Items told not to pierce you, and exactly which of your parts each was told about (to undo exactly that).
+        private static readonly Dictionary<Item, List<RagdollPart>> noPierce = new Dictionary<Item, List<RagdollPart>>();
         private static bool hitHooked;
 
         internal static int Count { get { return held.Count; } }
-
-        internal static bool IsHeldBy(Creature owner)
-        {
-            foreach (Held h in held.Values) if (h.owner == owner) return true;
-            return false;
-        }
 
         // The game's own "this counts as a hit" speeds: an item hit registers above collisionEnterVelocityRange.x
         // (0.25 m/s in the base game, and any registered hit on the player does at least 5 damage), a body part above
@@ -119,6 +124,12 @@ namespace InfinityNomad
             };
         }
 
+        /// <summary>You're hitting this enemy or holding them: what they do now is a reaction to you.</summary>
+        internal static bool Exempt(Creature c, Creature player)
+        {
+            return c && BeingHitOrHeldByYou(c, player);
+        }
+
         private static bool BeingHitOrHeldByYou(Creature c, Creature player)
         {
             float until;
@@ -141,16 +152,36 @@ namespace InfinityNomad
             return owner == c;
         }
 
+        // ---------------------------------------------------------------------------------------------
+        // Piercing.
+        private static HashSet<RagdollPart> NoPierceSet(Item item)
+        {
+            try
+            {
+                if (noPierceField == null)
+                    noPierceField = typeof(Item).GetField("penetrateNotAllowedParts", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                return noPierceField != null ? noPierceField.GetValue(item) as HashSet<RagdollPart> : null;
+            }
+            catch (Exception) { return null; }
+        }
+
         /// <summary>Nothing may stick in you while Infinity is up: pop out anything that does, and forbid new ones.</summary>
         private static void NoPiercing(Item item, Creature player)
         {
-            if (!player || noPierce.Contains(item)) return;
+            if (!player || noPierce.ContainsKey(item)) return;
+            var added = new List<RagdollPart>();
             try
             {
-                foreach (RagdollPart part in player.ragdoll.parts) if (part) item.PreventPenetration(part);
-                noPierce.Add(item);
+                HashSet<RagdollPart> set = NoPierceSet(item);
+                foreach (RagdollPart part in player.ragdoll.parts)
+                {
+                    if (!part) continue;
+                    if (set != null) { if (set.Add(part)) added.Add(part); }   // only the ones not already forbidden
+                    else { item.PreventPenetration(part); added.Add(part); }
+                }
             }
             catch (Exception) { }
+            noPierce[item] = added;
         }
 
         private static bool StuckInYou(Item item)
@@ -173,11 +204,21 @@ namespace InfinityNomad
         private static void AllowPiercingAgain()
         {
             if (noPierce.Count == 0) return;
-            Creature player = InfinityPlayer.Creature;
-            foreach (Item item in noPierce)
+            foreach (KeyValuePair<Item, List<RagdollPart>> pair in noPierce)
             {
-                if (!item || !player) continue;
-                try { foreach (RagdollPart part in player.ragdoll.parts) if (part) item.AllowPenetration(part); } catch (Exception) { }
+                Item item = pair.Key;
+                if (!item) continue;
+                try
+                {
+                    HashSet<RagdollPart> set = NoPierceSet(item);
+                    foreach (RagdollPart part in pair.Value)
+                    {
+                        if (ReferenceEquals(part, null)) continue;
+                        if (set != null) set.Remove(part);
+                        else if (part) item.AllowPenetration(part);
+                    }
+                }
+                catch (Exception) { }
             }
             noPierce.Clear();
         }
@@ -224,8 +265,9 @@ namespace InfinityNomad
                 Vector3 n, bodyVel, contact;
                 bool limb;
                 float d = HeldDistance(h, range + 0.5f, out n, out bodyVel, out contact, out limb);
-                // Your fist or foot driving into it: Infinity steps aside for your own strikes.
-                if (limb && d < range + 0.2f && Vector3.Dot(bodyVel, n) > StrikeSpeed) { LetGoForStrike(h); continue; }
+                // Your fist or foot driving into an enemy: that's your strike, and it lands. Anything that could hurt you
+                // (a blade, an arrow, a fireball) is never let through this way: reaching into it pushes it back.
+                if (h.part && limb && d < range + 0.2f && Vector3.Dot(bodyVel, n) > StrikeSpeed) { LetGoForStrike(h); continue; }
                 if (d > range + ReleaseMargin && !h.entering) { Release(h, true); continue; }
                 if (h.entering) continue;   // still travelling to the shell this step
                 float next = h.zeno.Step(dt, d);
@@ -259,12 +301,15 @@ namespace InfinityNomad
                     Item item = items[i];
                     if (!item || item.physicBody == null) continue;
                     Rigidbody rb = item.physicBody.rigidBody;
-                    if (!rb || held.ContainsKey(rb)) continue;
+                    if (!rb) continue;
                     if (item.holder) continue;                       // sheathed or worn
                     Vector3 ip = rb.position;
                     float far = 1.5f + rb.velocity.magnitude * dt * 2f;
                     if ((ip - body.ClosestPoint(ip)).sqrMagnitude > far * far) continue;
                     if (InfinityPlayer.OwnsItem(item)) continue;     // yours: held, thrown or worn
+                    // Its sparks and embers are watched closely from now on (they can't wait for the next sweep).
+                    InfinityParticles.Watch(item);
+                    if (held.ContainsKey(rb)) continue;
                     if (item.isPenetrating)
                     {
                         // Stuck in you: pop it out. Stuck in anything else: it moves with that.
@@ -303,6 +348,23 @@ namespace InfinityNomad
             for (int i = 1; i < cols.Length; i++) ob.Encapsulate(cols[i].bounds);
             Vector3 centre = ob.center;
             return (centre - body.ClosestPoint(centre)).magnitude <= ob.extents.magnitude + reachThisStep + 0.1f;
+        }
+
+        /// <summary>Charged with fire, lightning or gravity: it hurts to touch, even if it's you doing the touching.</summary>
+        private static bool Imbued(Item item)
+        {
+            try
+            {
+                List<Imbue> imbues = item.imbues;
+                if (imbues == null) return false;
+                for (int i = 0; i < imbues.Count; i++)
+                {
+                    Imbue im = imbues[i];
+                    if (im && im.spellCastBase != null && im.energy > 0.01f) return true;
+                }
+            }
+            catch (Exception) { }
+            return false;
         }
 
         private static void ConsiderItem(Rigidbody rb, Item item, Bounds body, float range, float dt, float threatSpeed)
@@ -346,12 +408,12 @@ namespace InfinityNomad
             // A free item lying still can't hurt you (the game only lets held, thrown or moving things hit): walk into
             // it, kick it, pick it up. Anything held by an enemy, thrown or flying can.
             if (!heldByNpc && !flying && !proj) return;
-            // Your hands reaching for something never make it a threat (you can still grab it); only its own motion
-            // counts there. Anywhere else, running onto a still blade counts.
-            float approach = hand ? -Vector3.Dot(pointVel, n) : -Vector3.Dot(pointVel - bodyVel, n);
+            // Your hands reaching for something never make it a threat (you can still grab an enemy's weapon), only its
+            // own motion counts there; anywhere else, running onto a still blade counts. Something that burns or shocks
+            // to the touch (a fireball, a charged weapon) counts however it's closing: your hand pushes it back instead.
+            bool harmful = proj || Imbued(item);
+            float approach = hand && !harmful ? -Vector3.Dot(pointVel, n) : -Vector3.Dot(pointVel - bodyVel, n);
             bool threat = approach > threatSpeed || (proj && -Vector3.Dot(pointVel, n) > 0.05f);
-            // Your fist or foot driving into it: that's your attack (punching a shield, kicking a blade away).
-            if (threat && hand && Vector3.Dot(bodyVel, n) > StrikeSpeed && !proj && !flying) threat = false;
             // The floor or anything you stand on is never pushed away.
             if (threat && n.y < -0.6f && pointVel.magnitude < 2f) threat = false;
             if (!threat) return;
@@ -404,14 +466,7 @@ namespace InfinityNomad
                 h.projectile = proj;
                 h.projHoming = proj.homing; h.projDirected = proj.directedHoming; h.projGuidance = proj.guidanceFunc;
                 proj.homing = false; proj.directedHoming = false; proj.guidanceFunc = null;
-            }
-            if (item)
-            {
-                // Its flames, glow, sparks and trail slow with it, on one clock.
-                h.time = new TimeGroup();
-                h.time.AddRoot(item);
-                if (proj && proj.effectInstance != null) h.time.AddEffect(proj.effectInstance);
-                h.time.Refresh();
+                InfinityParticles.Watch(proj.effectInstance);
             }
             Ignore(cols, true);
             if (d > range && free && item)
@@ -475,7 +530,7 @@ namespace InfinityNomad
             h.rb.transform.position = np;
         }
 
-        /// <summary>A frozen thing keeps turning the way it was, at Infinity's speed for it (a caught axe still spins, slowly).</summary>
+        /// <summary>A frozen thing keeps turning the way it was, as slowly as its approach now is (a caught axe still spins, slowly).</summary>
         private static void Spin(Held h, float dt)
         {
             Vector3 w = h.storedAngular;
@@ -499,12 +554,11 @@ namespace InfinityNomad
             if (inward > limit) h.rb.velocity = v + n * (inward - limit);
         }
 
-        /// <summary>Infinity's time for this thing: as slow, compared with how it arrived, as its approach now is.</summary>
+        /// <summary>How much of its own spin a caught thing keeps: as slow, compared with how it arrived, as its approach now is.</summary>
         private static void Tock(Held h, float dt)
         {
             float target = h.zeno.Frozen ? ClockFloor : Mathf.Clamp(h.zeno.Speed / Mathf.Max(h.arrival, 0.05f), ClockFloor, 1f);
             h.clock = target + (h.clock - target) * Mathf.Exp(-dt / ClockEase);
-            if (h.time != null) h.time.Apply(h.clock);
         }
 
         // ---------------------------------------------------------------------------------------------
@@ -596,6 +650,12 @@ namespace InfinityNomad
             return c.ClosestPoint(p);
         }
 
+        /// <summary>The solid colliders that move with this body (its largest ten).</summary>
+        internal static Collider[] CollidersOf(Rigidbody rb)
+        {
+            return Colliders(rb);
+        }
+
         private static Collider[] Colliders(Rigidbody rb)
         {
             Collider[] cols;
@@ -668,7 +728,6 @@ namespace InfinityNomad
                 }
             }
             catch (Exception) { }
-            if (h.time != null) { h.time.Restore(); h.time = null; }
         }
 
         /// <summary>
@@ -703,7 +762,7 @@ namespace InfinityNomad
             FreeLimbs(h.colliders);
         }
 
-        /// <summary>Your strike reached it: let go at once and give it its contact with you back, so the hit lands.</summary>
+        /// <summary>Your strike reached an enemy: let go at once and give its contact with you back, so the hit lands.</summary>
         private static void LetGoForStrike(Held h)
         {
             held.Remove(h.rb);
@@ -743,19 +802,46 @@ namespace InfinityNomad
                     h.rb.angularVelocity = h.storedAngular;
                 }
             }
+            scratch.Clear();
             RestoreIgnores(true);
         }
 
+        /// <summary>
+        /// The level is going away or you're leaving this body (a new save, death, a level change): let go of everything
+        /// and give every contact and piercing rule back exactly as it was, so nothing carries over to the next body.
+        /// </summary>
+        internal static void Reset()
+        {
+            ReleaseAll(false);
+            AllowPiercingAgain();
+            hitByYou.Clear();
+            justHit.Clear();
+            colliderCache.Clear();
+            bodyColliders.Clear();
+            limbColliders.Clear();
+            bodyCollidersFor = null;
+            bodyCollidersFrame = -1;
+            bodySignature = 0;
+        }
+
         // ---------------------------------------------------------------------------------------------
-        // Contact switching between held things and your body.
+        // Contact switching between held things and your body. Every pair switched off is remembered, so exactly those
+        // pairs are switched back on (whatever your body's colliders are by then): nothing is left ignoring anything.
         private static void RefreshBodyColliders(Creature player)
         {
             if (bodyCollidersFor == player && Time.frameCount - bodyCollidersFrame < 90) return;
+            if (bodyCollidersFor != player && !ReferenceEquals(bodyCollidersFor, null))
+            {
+                // A different body (a new save or a new character): nothing held stays tied to the old one.
+                ReleaseAll(false);
+                AllowPiercingAgain();
+            }
             bodyCollidersFor = player;
             bodyCollidersFrame = Time.frameCount;
             bodyColliders.Clear();
             limbColliders.Clear();
-            if (!player) return;
+            if (!player) { bodySignature = 0; return; }
+            int signature = 17;
             try
             {
                 foreach (RagdollPart part in player.ragdoll.parts)
@@ -764,7 +850,7 @@ namespace InfinityNomad
                     bool limb = (part.type & (RagdollPart.Type.LeftHand | RagdollPart.Type.RightHand |
                         RagdollPart.Type.LeftFoot | RagdollPart.Type.RightFoot)) != 0;
                     foreach (Collider c in part.colliderGroup.colliders)
-                        if (c && !c.isTrigger)
+                        if (c && !c.isTrigger && !bodyColliders.Contains(c))
                         {
                             bodyColliders.Add(c);
                             if (limb) limbColliders.Add(c);
@@ -776,6 +862,13 @@ namespace InfinityNomad
                     bodyColliders.Add(player.locomotion.capsuleCollider);
             }
             catch (Exception) { }
+            for (int i = 0; i < bodyColliders.Count; i++) signature = signature * 31 + bodyColliders[i].GetInstanceID();
+            if (signature != bodySignature)
+            {
+                bodySignature = signature;
+                // Your body changed (armour on or off): whatever is held ignores your new colliders too.
+                foreach (Held h in held.Values) Ignore(h.colliders, true);
+            }
         }
 
         private static void Ignore(Collider[] cols, bool on, float holdFor = 0f)
@@ -784,28 +877,37 @@ namespace InfinityNomad
             for (int i = 0; i < cols.Length; i++)
             {
                 Collider c = cols[i];
-                if (!c) continue;
+                if (ReferenceEquals(c, null)) continue;
+                Ignored rec;
                 if (on)
                 {
-                    // Always (re)apply: your hands may have been given their contact back early.
-                    SetIgnore(c, true);
-                    ignoring[c] = float.MaxValue;
+                    if (!c) continue;
+                    if (!ignoring.TryGetValue(c, out rec)) { rec = new Ignored(); ignoring.Add(c, rec); }
+                    rec.until = float.MaxValue;
+                    // (Re)applied in full: your hands may have been given their contact back early.
+                    for (int k = 0; k < bodyColliders.Count; k++)
+                    {
+                        Collider b = bodyColliders[k];
+                        if (!b || b == c || rec.partners.Contains(b)) continue;
+                        Physics.IgnoreCollision(c, b, true);
+                        rec.partners.Add(b);
+                    }
                 }
-                else if (ignoring.ContainsKey(c))
+                else if (ignoring.TryGetValue(c, out rec))
                 {
-                    if (holdFor <= 0f) { SetIgnore(c, false); ignoring.Remove(c); }
-                    else ignoring[c] = Time.time + holdFor;
+                    if (holdFor <= 0f) { GiveBack(c, rec); ignoring.Remove(c); }
+                    else rec.until = Time.time + holdFor;
                 }
             }
         }
 
-        private static void SetIgnore(Collider c, bool on)
+        /// <summary>Switch contact back on for exactly the pairs that were switched off.</summary>
+        private static void GiveBack(Collider c, Ignored rec)
         {
-            for (int i = 0; i < bodyColliders.Count; i++)
-            {
-                Collider b = bodyColliders[i];
-                if (b && c) Physics.IgnoreCollision(c, b, on);
-            }
+            if (c)
+                foreach (Collider b in rec.partners)
+                    if (b) Physics.IgnoreCollision(c, b, false);
+            rec.partners.Clear();
         }
 
         /// <summary>Your hands and feet can touch these again right away.</summary>
@@ -815,12 +917,17 @@ namespace InfinityNomad
             for (int i = 0; i < cols.Length; i++)
             {
                 Collider c = cols[i];
-                if (!c) continue;
-                for (int k = 0; k < limbColliders.Count; k++)
+                Ignored rec;
+                if (ReferenceEquals(c, null) || !ignoring.TryGetValue(c, out rec)) continue;
+                partnerScratch.Clear();
+                foreach (Collider b in rec.partners) if (!ReferenceEquals(b, null) && limbColliders.Contains(b)) partnerScratch.Add(b);
+                for (int k = 0; k < partnerScratch.Count; k++)
                 {
-                    Collider b = limbColliders[k];
-                    if (b) Physics.IgnoreCollision(c, b, false);
+                    Collider b = partnerScratch[k];
+                    rec.partners.Remove(b);
+                    if (c && b) Physics.IgnoreCollision(c, b, false);
                 }
+                partnerScratch.Clear();
             }
         }
 
@@ -829,14 +936,16 @@ namespace InfinityNomad
             if (ignoring.Count == 0) return;
             ignoreScratch.Clear();
             float now = Time.time;
-            foreach (KeyValuePair<Collider, float> pair in ignoring)
-                if (all || pair.Value <= now) ignoreScratch.Add(pair.Key);
+            foreach (KeyValuePair<Collider, Ignored> pair in ignoring)
+                if (all || pair.Value.until <= now || !pair.Key) ignoreScratch.Add(pair.Key);
             for (int i = 0; i < ignoreScratch.Count; i++)
             {
                 Collider c = ignoreScratch[i];
-                if (c) SetIgnore(c, false);
+                Ignored rec;
+                if (ignoring.TryGetValue(c, out rec)) GiveBack(c, rec);
                 ignoring.Remove(c);
             }
+            ignoreScratch.Clear();
         }
     }
 }
