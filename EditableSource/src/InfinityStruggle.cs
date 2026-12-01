@@ -340,14 +340,14 @@ namespace InfinityNomad
             if (!pulling && f.engaged) target = Mathf.Min(target, NearLimit(f, r.nearest, hard));
             // An attack coming at you slows as a whole the nearer its weapon or limb gets, whatever its speed reads:
             // half-way through the zone it is at half speed, at the Hard Stop it is all but frozen.
-            if (!pulling && attacking && r.nearest < SlowZone)
+            if ((attacking || f.engaged) && r.nearest < SlowZone)
             {
                 float t = Mathf.Clamp01((r.nearest - hard) / (SlowZone - hard));
                 target = Mathf.Min(target, Mathf.Max(Floor, t * t));
                 f.engaged = true;
                 f.lastPress = now;
             }
-            if (target < f.k) f.k = target;                                  // slowing down is immediate
+            if (target < f.k) f.k += (target - f.k) * (1f - Mathf.Exp(-dt / 0.04f));   // slowing down is quick but smooth (no wobble)
             else f.k += (target - f.k) * (1f - Mathf.Exp(-dt / Recover));    // speeding back up is gentle
             f.Push(f.k);
             if (!press && f.k > 0.995f && now - f.lastPress > LetGoAfter)

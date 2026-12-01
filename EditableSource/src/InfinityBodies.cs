@@ -309,6 +309,12 @@ namespace InfinityNomad
                     if (InfinityPlayer.OwnsItem(item)) continue;     // yours: held, thrown or worn
                     // Its sparks and embers are watched closely from now on (they can't wait for the next sweep).
                     InfinityParticles.Watch(item);
+                    // Untouchable: nothing of an enemy's (a blade, a shield, a fireball) can physically touch your body while
+                    // Infinity is up, held or not; contact comes back half a second after it leaves your surroundings.
+                    {
+                        Collider[] near = Colliders(rb);
+                        if (near.Length > 0) { Ignore(near, true); Ignore(near, false, 0.5f); }
+                    }
                     if (held.ContainsKey(rb)) continue;
                     if (item.isPenetrating)
                     {
