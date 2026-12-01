@@ -368,8 +368,16 @@ namespace InfinityNomad
             Mark(w, psBuffer);
             try
             {
+                // Its flames may live outside it: a projectile's own effect, and the fire or sparks it is charged with.
                 ItemMagicProjectile proj = item.GetComponentInChildren<ItemMagicProjectile>();
                 if (proj && proj.effectInstance != null) Collect(proj.effectInstance, w);
+                List<Imbue> imbues = item.imbues;
+                if (imbues != null)
+                    for (int i = 0; i < imbues.Count; i++)
+                    {
+                        Imbue im = imbues[i];
+                        if (im && im.spellCastBase != null && im.spellCastBase.imbueEffect != null) Collect(im.spellCastBase.imbueEffect, w);
+                    }
             }
             catch (Exception) { }
         }

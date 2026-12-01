@@ -350,8 +350,11 @@ namespace InfinityNomad
             return (centre - body.ClosestPoint(centre)).magnitude <= ob.extents.magnitude + reachThisStep + 0.1f;
         }
 
-        /// <summary>Charged with fire, lightning or gravity: it hurts to touch, even if it's you doing the touching.</summary>
-        private static bool Imbued(Item item)
+        /// <summary>
+        /// This point of it is charged with fire, lightning or gravity (its blade, not its handle): it hurts to touch,
+        /// even if it's you doing the touching.
+        /// </summary>
+        private static bool ImbuedAt(Item item, Vector3 point)
         {
             try
             {
@@ -360,7 +363,14 @@ namespace InfinityNomad
                 for (int i = 0; i < imbues.Count; i++)
                 {
                     Imbue im = imbues[i];
-                    if (im && im.spellCastBase != null && im.energy > 0.01f) return true;
+                    if (!im || im.spellCastBase == null || im.energy <= 0.01f || !im.colliderGroup) continue;
+                    List<Collider> cols = im.colliderGroup.colliders;
+                    if (cols == null) continue;
+                    for (int k = 0; k < cols.Count; k++)
+                    {
+                        Collider c = cols[k];
+                        if (c && c.bounds.SqrDistance(point) < 0.0004f) return true;   // within 2cm of the charged part
+                    }
                 }
             }
             catch (Exception) { }
@@ -410,8 +420,9 @@ namespace InfinityNomad
             if (!heldByNpc && !flying && !proj) return;
             // Your hands reaching for something never make it a threat (you can still grab an enemy's weapon), only its
             // own motion counts there; anywhere else, running onto a still blade counts. Something that burns or shocks
-            // to the touch (a fireball, a charged weapon) counts however it's closing: your hand pushes it back instead.
-            bool harmful = proj || Imbued(item);
+            // to the touch (a fireball, the charged blade of a weapon) counts however it's closing: your hand pushes it
+            // back instead. (You can still take an enemy's charged weapon by its handle.)
+            bool harmful = proj || ImbuedAt(item, contact);
             float approach = hand && !harmful ? -Vector3.Dot(pointVel, n) : -Vector3.Dot(pointVel - bodyVel, n);
             bool threat = approach > threatSpeed || (proj && -Vector3.Dot(pointVel, n) > 0.05f);
             // The floor or anything you stand on is never pushed away.
