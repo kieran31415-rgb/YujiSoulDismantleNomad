@@ -35,6 +35,7 @@ namespace InfinityNomad
         private const float NearSafety = 1.5f;     // how much room the slowness near you leaves for their body's lag
         private const float MinFullSpeed = 1f;     // the slowest an attack of theirs is ever assumed to come (m/s)
         private const float FullSpeedHalfLife = 0.6f;
+        private const float SlowZone = 0.7f;       // during an attack, their whole animation slows once anything of theirs is this near (m)
 
         // What they strike with: head, arms, hands, legs and feet (and whatever they hold).
         private const RagdollPart.Type Strikers = RagdollPart.Type.Head | RagdollPart.Type.LeftArm | RagdollPart.Type.RightArm |
@@ -152,7 +153,7 @@ namespace InfinityNomad
                     Reading r = Measure(c, f, shown, attacking, body, range, hard, T, dt);
                     if (f == null)
                     {
-                        if (!r.press) continue;
+                        if (!r.press && !(attacking && r.nearest < SlowZone)) continue;
                         f = new Fighter { creature = c };
                         fighters.Add(c, f);
                     }
@@ -180,6 +181,7 @@ namespace InfinityNomad
             bool engaged = f != null && f.engaged;
             // Once they've pressed in, their nearest weapon or limb is watched further out (for the slowness near you).
             float watch = engaged ? hard + f.fullSpeed * Lead * NearSafety : 0f;
+            if (attacking || engaged) watch = Mathf.Max(watch, SlowZone);
             Item left = null, right = null;
             try
             {
@@ -336,6 +338,15 @@ namespace InfinityNomad
             // Once they've pressed in, anything they do close to you is slow (fading as their last attack's speed is
             // forgotten), so nothing can lunge through in the moment their body takes to follow their animation.
             if (!pulling && f.engaged) target = Mathf.Min(target, NearLimit(f, r.nearest, hard));
+            // An attack coming at you slows as a whole the nearer its weapon or limb gets, whatever its speed reads:
+            // half-way through the zone it is at half speed, at the Hard Stop it is all but frozen.
+            if (!pulling && attacking && r.nearest < SlowZone)
+            {
+                float t = Mathf.Clamp01((r.nearest - hard) / (SlowZone - hard));
+                target = Mathf.Min(target, Mathf.Max(Floor, t * t));
+                f.engaged = true;
+                f.lastPress = now;
+            }
             if (target < f.k) f.k = target;                                  // slowing down is immediate
             else f.k += (target - f.k) * (1f - Mathf.Exp(-dt / Recover));    // speeding back up is gentle
             f.Push(f.k);

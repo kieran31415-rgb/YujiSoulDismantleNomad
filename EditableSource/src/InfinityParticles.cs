@@ -35,6 +35,7 @@ namespace InfinityNomad
         private sealed class Track
         {
             public Vector3 storedVel;    // world velocity it arrived with
+            public Vector3 pos;          // where it is held, in the world (not carried by whatever emitted it)
             public Halving zeno;
             public bool push;            // born inside the shell: eased out instead of held
             public int frame;
@@ -51,6 +52,9 @@ namespace InfinityNomad
             public int doneFrame = -1;
             public bool shielded;        // its particles' contact with your body is switched off
             public int storedMask;
+            public Vector3 lastOrigin;
+            public int originFrame = -10;
+            public Vector3 originVel;    // how fast whatever emitted it is moving (sparks riding a flying arrow)
             public readonly Dictionary<uint, Track> tracks = new Dictionary<uint, Track>();
         }
 
@@ -173,6 +177,15 @@ namespace InfinityNomad
             Transform tf = space == ParticleSystemSimulationSpace.Local ? s.ps.transform :
                 space == ParticleSystemSimulationSpace.Custom ? main.customSimulationSpace : null;
             float simDt = dt * Mathf.Max(main.simulationSpeed, 0f);
+            // Particles that ride their emitter (a fire arrow's sparks) move with it: count its speed as theirs.
+            if (tf)
+            {
+                Vector3 o = tf.position;
+                s.originVel = s.originFrame == frame - 1 ? (o - s.lastOrigin) / dt : Vector3.zero;
+                if (s.originVel.sqrMagnitude > 10000f) s.originVel = Vector3.zero;
+                s.lastOrigin = o; s.originFrame = frame;
+            }
+            else s.originVel = Vector3.zero;
             bool changed = false;
             for (int i = 0; i < n; i++)
             {
@@ -186,13 +199,14 @@ namespace InfinityNomad
                 if (!known && !box.Contains(pos))
                 {
                     // Not near you yet: only a fast particle could get to you before the next step.
-                    fast = ToWorld(tf, p.totalVelocity);
+                    fast = ToWorld(tf, p.totalVelocity) + s.originVel;
                     look = fast.magnitude * simDt * LookAheadFrames;
                     if (look < 0.01f) continue;
                     Vector3 cp = body.ClosestPoint(pos);
                     float lim = range + 0.12f + Mathf.Min(look, LookAheadReach);
                     if ((cp - pos).sqrMagnitude > lim * lim) continue;
                 }
+                if (known && !tr.push) pos = tr.pos;   // held where Infinity caught it, wherever its emitter has gone
                 Vector3 nrm, bodyVel;
                 float d = InfinityShell.Distance(pos, range + (known ? 0.3f : 0.3f + LookAheadReach), out nrm, out bodyVel);
                 if (!known)
@@ -202,7 +216,7 @@ namespace InfinityNomad
                         // Will it cross the shell before Unity's next step? Then stop it where it crosses, now.
                         if (look <= 0f)
                         {
-                            fast = ToWorld(tf, p.totalVelocity);
+                            fast = ToWorld(tf, p.totalVelocity) + s.originVel;
                             look = fast.magnitude * simDt * LookAheadFrames;
                         }
                         float speed = fast.magnitude;
@@ -246,7 +260,7 @@ namespace InfinityNomad
                         float age = p.startLifetime - p.remainingLifetime;
                         bool born = age < Mathf.Max(simDt, 1e-4f) * 2.5f;
                         tr = new Track { storedVel = vel, push = born };
-                        Vector3 total = ToWorld(tf, p.totalVelocity);
+                        Vector3 total = ToWorld(tf, p.totalVelocity) + s.originVel;
                         if (!born && d < range && total.sqrMagnitude > 1e-6f)
                         {
                             // It crossed between frames: put it back where it crossed.
@@ -287,7 +301,14 @@ namespace InfinityNomad
                     if (d < next) pos += nrm * (next - d);
                     float creep = tr.zeno.Speed;
                     if (inward > creep) v += nrm * (inward - creep);
+                    // It slides along the shell by its own motion (not its emitter's); the anchor moves with it.
+                    Vector3 own = tr.storedVel;
+                    float inOwn = -Vector3.Dot(own, nrm);
+                    if (inOwn > creep) own += nrm * (inOwn - creep);
+                    pos += own * dt;
+                    tr.pos = pos;
                 }
+                if (!tr.push) { tr.pos = pos; v = Vector3.zero; }   // held: placed by Infinity each frame
                 p.position = ToLocalPoint(tf, pos);
                 p.velocity = ToLocal(tf, v);
                 buffer[i] = p;
