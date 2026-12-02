@@ -319,9 +319,7 @@ namespace InfinityNomad
                 float last;
                 if (lastSplash.TryGetValue(spell, out last) && Time.time - last < SplashGap) return;
                 lastSplash[spell] = Time.time;
-                Vector3 normal = hit.normal.sqrMagnitude > 1e-6f ? hit.normal : -hit.direction;
-                Burst(spell.boltHitEffectData, hit.closestPoint, normal, 0.8f);
-                Spread(spell.boltEffectData, spell.boltColorOverride, hit.closestPoint, false);
+                // A small bolt simply fails to reach you: no extra effects.
             }
             catch (Exception e) { Debug.LogWarning("[Infinity] Bolt catch: " + e.Message); }
         }

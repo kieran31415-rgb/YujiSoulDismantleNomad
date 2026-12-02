@@ -292,7 +292,7 @@ namespace InfinityNomad
                     }
                     else LimitApproach(h, n, (d - next) / dt);
                 }
-                if ((tickCount & 1) == 0) Ignore(h.colliders, true, 0f, true);
+                if ((tickCount % 6) == 0) Ignore(h.colliders, true, 0f, true);
                 Tock(h, dt);
                 KeepProjectileAlive(h);
             }
@@ -322,7 +322,7 @@ namespace InfinityNomad
                         Collider[] near = parts.colliders;   // every piece: blade, head, chain, switched off or not
                         // (re-applied every other step: the game switches weapon colliders off and on, and Unity forgets
                         // ignored contacts whenever it does, which is how blades kept landing)
-                        if (near.Length > 0) { Ignore(near, true, 0f, true); Ignore(near, false, 0.5f); }
+                        if (near.Length > 0) { Ignore(near, true, 0f, (tickCount % 6) == 0); Ignore(near, false, 0.5f); }
                     }
                     if (held.ContainsKey(rb)) continue;
                     if (item.isPenetrating)
@@ -910,7 +910,7 @@ namespace InfinityNomad
         // pairs are switched back on (whatever your body's colliders are by then): nothing is left ignoring anything.
         private static void RefreshBodyColliders(Creature player)
         {
-            if (bodyCollidersFor == player && Time.frameCount - bodyCollidersFrame < 20) return;
+            if (bodyCollidersFor == player && Time.frameCount - bodyCollidersFrame < 45) return;
             if (bodyCollidersFor != player && !ReferenceEquals(bodyCollidersFor, null))
             {
                 // A different body (a new save or a new character): nothing held stays tied to the old one.
