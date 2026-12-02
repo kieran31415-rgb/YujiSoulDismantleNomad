@@ -54,13 +54,13 @@ namespace ShrineNomad
                     R2[j]=(.010f+.010f*g)*Mathf.Pow(Sin(Mathf.PI*(j+.5f)/n),.6f);
                     R[j]=R2[j]*flick;A[j]=g;Vs[j]=j*.3f-now*2f;
                 }
-                Tube(fx,P,R,A,n,0,Vs,now,200+i,.35f,null,10);
+                Tube(fx,P,R,A,n,0,Vs,now,200+i,.35f,null,7);
                 for(int j=0;j<n;j++){R[j]=R2[j]*.6f;Vs[j]=j*.3f-now*2.6f;}
-                Tube(fx,P,R,A,n,1,Vs,now,220+i,.3f,null,8);
+                Tube(fx,P,R,A,n,1,Vs,now,220+i,.3f,null,5);
                 if(g>.5f)
                 {
                     for(int j=0;j<n;j++){R[j]=R2[j]*.3f;Vs[j]=j*.3f-now*3f;}
-                    Tube(fx,P,R,A,n,2,Vs,now,240+i,.1f,null,6);
+                    Tube(fx,P,R,A,n,2,Vs,now,240+i,.1f,null,4);
                 }
             }
             // red flecks flicking off
@@ -75,22 +75,20 @@ namespace ShrineNomad
                 Color col=C4(2.2f,.35f,.08f,(1f-a)*Math.Min(1f,k*2f));
                 fx.Axial(ShrineFugaFx.Spark,p,p+Norm(Vector3.up-h.n)*sz*2f,sz,sz*.5f,col,col);
             }
-            float flames=Smooth((k-.65f)/.35f);
-            if(flames>.01f)PalmFire(fx,h,now,flames*.8f);
         }
 
         /// <summary>The burning hand: fire pouring off the back of the hand and fingers and rising.</summary>
         internal static void PalmFire(ShrineFugaFx fx,ShrineHandFrame h,float now,float k)
         {
             if(k<=.01f)return;
-            for(int i=0;i<7;i++)
+            for(int i=0;i<6;i++)
             {
                 float h1=H(i,31),h2=H(i,32);
                 float per=.6f+.3f*h1,life=Frac(now/per+h2);
-                Vector3 root=h.Back(.25f+.7f*((i+.5f)/7f),(h1-.5f)*1.4f);
+                Vector3 root=h.Back(.25f+.7f*((i+.5f)/6f),(h1-.5f)*1.4f);
                 Vector3 o=Norm(-h.n*.5f+Vector3.up+h.f*((h2-.5f)*.4f));
                 float ln=(.07f+.07f*h2)*k*(.7f+.5f*Sin(Mathf.PI*life));
-                const int n=10;
+                const int n=8;
                 float lifeA=Smooth(life/.12f)*(1f-Smooth((life-.8f)/.2f));
                 for(int j=0;j<n;j++)
                 {
@@ -115,7 +113,7 @@ namespace ShrineNomad
             if(count<2||fade<=.01f)return;
             int n=count;
             // newest first: index i of the reversed list is sp[count-1-i]
-            int m=Math.Min(24,n);
+            int m=Math.Min(16,n);
             for(int i=0;i<m;i++)
             {
                 float f=i/(float)(m-1)*(n-1);int k=(int)f;float tt=f-k;
@@ -149,7 +147,7 @@ namespace ShrineNomad
                 float seed=tt*3.7f;
                 Vector3 d=Norm(new Vector3(Sin(seed)*.35f,1f,Cos(seed)*.30f));
                 float ln=.32f*(.5f+.5f*life)*.40f;
-                const int lm=10;
+                const int lm=8;
                 for(int j=0;j<lm;j++)
                 {
                     float s=j/(float)(lm-1);
@@ -168,7 +166,7 @@ namespace ShrineNomad
         {
             if(k<=.01f)return;
             Vector3 a=lower.c+lower.n*.012f,b=upper.c+upper.n*.012f,d=b-a;
-            const int n=12;
+            const int n=10;
             for(int i=0;i<n;i++)
             {
                 float s=i/(float)(n-1);
@@ -176,16 +174,16 @@ namespace ShrineNomad
                 U[i]=s;R[i]=(.040f+.012f*Sin(Mathf.PI*s))*k;A[i]=k;Vs[i]=-s*1.5f+now*2.2f;
             }
             Layered(fx,P2,R,A,n,Vs,now,95,.38f,U);
-            for(int i=0;i<9;i++)
+            for(int i=0;i<6;i++)
             {
                 float h1=H(i,41),h2=H(i,42);
                 float per=.5f+.3f*h1,life=Frac(now/per+h2);
-                float ang=6.2832f*i/9f+.3f*h1;
+                float ang=6.2832f*i/6f+.3f*h1;
                 Vector3 o=Norm(upper.s*Cos(ang)+upper.f*Sin(ang));
                 Vector3 root=PathAt(P2,n,.55f+.4f*h2)+o*.03f;
                 float ln=(.05f+.05f*h1)*k*(.7f+.5f*Sin(Mathf.PI*life));
                 float lifeA=Smooth(life/.12f)*(1f-Smooth((life-.8f)/.2f));
-                const int m=9;
+                const int m=7;
                 for(int j=0;j<m;j++)
                 {
                     float s=j/(float)(m-1);
@@ -208,7 +206,7 @@ namespace ShrineNomad
             if(L<.02f)return;
             Vector3 ax=d/L,up_,side_;Basis(ax,new Vector3(1f,0f,0f),out up_,out side_);
             float belly=Lerp(.040f,.075f,compact);
-            const int n=24;
+            const int n=16;
             for(int i=0;i<n;i++)
             {
                 float s=i/(float)(n-1);
@@ -225,11 +223,11 @@ namespace ShrineNomad
                     braid[i]=P2[i]+(up_*Cos(th)+side_*Sin(th))*(R[i]*.9f);
                     braidR[i]=R[i]*.32f+.003f;braidV[i]=u*3f-now*3f;
                 }
-                Tube(fx,braid,braidR,A,n,1,braidV,now,20+si,.2f,U,10);
+                Tube(fx,braid,braidR,A,n,1,braidV,now,20+si,.2f,U,5);
             }
-            Filaments(fx,P2,R,n,now,30,6,k,.0022f,1.6f,1.6f);
+            Filaments(fx,P2,R,n,now,30,4,k,.0022f,1.6f,1.6f);
             Roots roots=new Roots{path=P2,n=n,mode=0,u0=.15f,u1=.85f,radius=belly*.8f,up=up_,side=side_};
-            Streamers(fx,ref roots,now,60,8,k,.14f,.02f,Vector3.up);
+            Streamers(fx,ref roots,now,60,5,k,.14f,.02f,Vector3.up);
             fx.Billboard(ShrineFugaFx.GroundGlow,PathAt(P2,n,.25f),.40f*k,0f,C4(1.8f,.55f,.14f,.22f*k));
             fx.Billboard(ShrineFugaFx.GroundGlow,PathAt(P2,n,.5f),.40f*k,0f,C4(1.8f,.55f,.14f,.22f*k));
             fx.Billboard(ShrineFugaFx.GroundGlow,PathAt(P2,n,.75f),.40f*k,0f,C4(1.8f,.55f,.14f,.22f*k));
@@ -243,7 +241,7 @@ namespace ShrineNomad
             for(int j=0;j<2;j++)
             {
                 Vector3 tp=j==0?t1:t2;
-                const int n=11;
+                const int n=8;
                 for(int i=0;i<n;i++)
                 {
                     float s=i/(float)(n-1);
@@ -294,7 +292,7 @@ namespace ShrineNomad
             if(k<=.01f)return Pt;
             float LEN=.23f*(.75f+.25f*k);
             float TT=1f+wings;
-            int K=16+(int)(12f*wings);const int M=22;
+            int K=14+(int)(8f*wings);const int M=14;
             Vector3 eye=fx.eye;
             for(int layer=0;layer<3;layer++)
             {
@@ -369,7 +367,7 @@ namespace ShrineNomad
         internal static void RedLine(ShrineFugaFx fx,Vector3 tips,Vector3 nock,Vector3 aim,Vector3 up,Vector3 side,float now,float k)
         {
             if(k<=.01f)return;
-            const int n=18;
+            const int n=12;
             for(int i=0;i<n;i++)
             {
                 float s=i/(float)(n-1);
@@ -377,13 +375,13 @@ namespace ShrineNomad
                 R2[i]=.007f+.0015f*Sin(i*1.3f-now*9f);A[i]=k;Vs[i]=s*2.5f-now*3f;
             }
             for(int i=0;i<n;i++)R[i]=R2[i]*1.6f;
-            Tube(fx,P,R,A,n,0,Vs,now,32,.35f,null,10);
-            Tube(fx,P,R2,A,n,1,Vs,now,33,.3f,null,10);
+            Tube(fx,P,R,A,n,0,Vs,now,32,.35f,null,7);
+            Tube(fx,P,R2,A,n,1,Vs,now,33,.3f,null,6);
             for(int i=0;i<n;i++)R[i]=R2[i]*.4f;
-            Tube(fx,P,R,A,n,2,Vs,now,34,.1f,null,8);
+            Tube(fx,P,R,A,n,2,Vs,now,34,.1f,null,4);
             // the pinch flame at the drawing hand - never a flame in the player's face
             float near=Smooth(((nock-fx.eye).magnitude-.18f)/.12f);
-            const int m=9;
+            const int m=7;
             for(int j=0;j<m;j++)
             {
                 float s=j/(float)(m-1);

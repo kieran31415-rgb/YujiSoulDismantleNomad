@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ThunderRoad;
 using UnityEngine;
 using static ShrineNomad.ShrineFxKit;
@@ -27,12 +28,16 @@ namespace ShrineNomad
             f.fx=new ShrineFugaFx();
             return f;
         }
+        private bool building=true;
         internal void Begin()
         {
             if(fx==null||frame==Time.frameCount)return;
+            frame=Time.frameCount;
+            // R78: rebuilt every other frame, the cached meshes redrawn in between (half the CPU cost on Quest)
+            building=(Time.frameCount&1)==0;
+            if(!building)return;
             Camera cam=Camera.main;
             fx.Begin(cam?cam.transform.position:transform.position);
-            frame=Time.frameCount;
         }
         private void Ensure(){if(frame!=Time.frameCount)Begin();}
 
@@ -97,7 +102,7 @@ namespace ShrineNomad
             float g=Smooth((pk-.05f-.55f*order)/.3f);           // palm row first, fingers after
             if(g<=0f)return;
             float speck=Smooth(g/.35f);
-            float r=r0*(.25f+.75f*Smooth((g-.2f)/.8f))*(1f+.5f*Smooth(hk/.6f)*(palmMark?1f:0f));
+            float r=r0*(.25f+.75f*Smooth((g-.2f)/.8f))*(1f+.5f*Smooth((pk-.5f)/.5f)*(palmMark?1f:0f));
             float length=r*(1f+(palmMark?0f:band*fin));       // finger marks stretch along the finger
             Color cc=new Color(.78f*(1f-hot)+2.2f*hot,.04f*(1f-hot)+1.8f*hot,.04f*(1f-hot)+.9f*hot,1f);
             Color ce=new Color(.92f*(1f-hot)+1.9f*hot,.14f*(1f-hot)+1.1f*hot,.06f*(1f-hot)+.35f*hot,1f);
@@ -122,6 +127,7 @@ namespace ShrineNomad
         {
             if(fx==null||!hand||palm<=.01f)return;
             Ensure();
+            if(!building)return;
             try
             {
                 Vector3 pc=ShrineDomainShared.Palm(hand);
@@ -134,7 +140,10 @@ namespace ShrineNomad
                 x=Norm(x-n*Vector3.Dot(x,n)-f*Vector3.Dot(x,f));if(x.sqrMagnitude<.5f)x=Vector3.Cross(n,f);
                 bool rightHand=hand.side.ToString()=="Right";int sd=rightHand?100:200,s=rightHand?1:-1;
                 float pk=palm,hk=heat;
-                float hot=Smooth((hk-.45f)/.55f),band=Smooth(hk/.5f)*(1f-.7f*hot);
+                // R78: the hands brighten while held FORWARD (reference: spots spread over the palms and fingers, the
+                // fingers outline in flame and the hands glow, all before the arms open); opening the arms then drives
+                // the heated air (and keeps the hands at full heat).
+                float hot=Math.Max(Smooth((pk-.6f)/.4f),Smooth(hk/.3f)),band=Smooth((pk-.35f)/.4f)*(1f-.7f*hot);
                 // a loose row of 4 blotches across the base of the fingers, 2 at the heel
                 for(int q=0;q<4;q++)
                 {
@@ -162,7 +171,7 @@ namespace ShrineNomad
                     Mark((a+b)*.5f,n,Norm(b-a),FingerRad[4]*.9f*.6f,.6f,1.2f,false,sd+40,pk,hk,hot,band);
                 }
                 // flame sheath licking up every finger (heat stage)
-                float fl=Smooth((hk-.12f)/.45f);
+                float fl=Math.Max(.75f*Smooth((pk-.65f)/.35f),Smooth((hk-.05f)/.4f));
                 if(fl>.01f)
                 {
                     for(int i=0;i<5;i++)
@@ -194,60 +203,53 @@ namespace ShrineNomad
         }
 
         // ================================================================ the heated air
-        private static readonly float[] AirScale={1f,.86f,.72f,.58f,.44f,.30f},AirAmax={.16f,.17f,.18f,.19f,.20f,.22f},
-            AirOff={.34f,.26f,.17f,.08f,-.02f,-.10f};
-        private static Color AirColour(float x)
-        {
-            x=Clamp01(x);
-            if(x<=.2f)return Mix(C4(1.55f,1.15f,.50f,1f),C4(1.45f,.72f,.24f,1f),x/.2f);
-            if(x<=.45f)return Mix(C4(1.45f,.72f,.24f,1f),C4(1.25f,.40f,.12f,1f),(x-.2f)/.25f);
-            if(x<=.7f)return Mix(C4(1.25f,.40f,.12f,1f),C4(1.00f,.17f,.07f,1f),(x-.45f)/.25f);
-            return Mix(C4(1.00f,.17f,.07f,1f),C4(.62f,.06f,.05f,1f),(x-.7f)/.3f);
-        }
-        private static readonly float[] mH=new float[12],mR=new float[12];
+        // R78, re-analysed from the reference (wide shot, arms out): the heat is not a standing shell but a churning
+        // mass of billows - lobes boil out of the body, swell, roll outward along the arms' line and upward, cool from
+        // yellow-white through orange to dark red and break apart, while new ones keep erupting at the base (bright
+        // core low round the body). Built from 3D billows: each a lumpy low-poly ellipsoid, only its half facing you
+        // drawn (no wall in your face from inside one), dense at its centre and soft at its rim.
+        private const int PR=6,PS=9;   // billow rings x segments
+        private static readonly List<int> puffIdx=new List<int>(PR*PS*6);
 
-        /// <summary>A soft body of revolution round a vertical axis, six nested onion shells (sx along `right`, sz along
-        /// `fwd` squash it). Alpha follows how much of the volume you look through; never in your eyes.</summary>
-        private void Mass(Vector3 b,float[] heights,float[] radii,int n,Vector3 right,Vector3 fwd,float sx,float sz,float alpha,float t,float seed,
-            float turb,float firstFade,float innerCut,int M,float dens,float coffAdd,float clear)
+        private void Billow(Vector3 c,float r,float ry,Color core,Color edge,float alpha,float seed,float now)
         {
-            if(alpha<=.005f)return;
-            Vector3 eye=fx.eye;float Ht=heights[n-1]+1e-6f;
-            for(int li=0;li<6;li++)
+            if(alpha<=.01f||r<=.001f)return;
+            Vector3 eye=fx.eye;int at=0;
+            for(int j=0;j<=PR;j++)
             {
-                float sc=AirScale[li],amax=AirAmax[li],coff=AirOff[li];int at=0;
-                for(int jj=0;jj<n;jj++)
+                float ph=Mathf.PI*j/PR,sp=Sin(ph),cp=Cos(ph);
+                for(int i=0;i<=PS;i++)
                 {
-                    float h=heights[jj],s01=h/Ht;
-                    float layA=li<3?1f:(1f-Smooth((s01-innerCut*.6f)/(innerCut*.6f)));
-                    Color cHot=AirColour(s01+coff+coffAdd),cRim=AirColour(.62f+.3f*s01+coff*.5f);
-                    for(int i=0;i<=M;i++)
-                    {
-                        float th=6.2832f*i/M,ct=Cos(th),st=Sin(th);
-                        float bl=Bulge(th,s01*.6f,t*.35f,seed+li*2.3f);
-                        float rr=radii[jj]*sc*(1f+turb*(.4f+.6f*s01)*bl);
-                        Vector3 P=b+Vector3.up*(h*(1f+.04f*li))+(right*(ct*sx)+fwd*(st*sz))*rr;
-                        Vector3 nrm=Norm(right*(ct/sx)+Vector3.up*(.25f*(s01-.3f))+fwd*(st/sz));
-                        Vector3 to=eye-P;float de=to.magnitude+1e-6f;float sdv=Vector3.Dot(nrm,to/de);
-                        float wv=Mathf.Abs(sdv);
-                        float k=Smooth((wv-.1f)/.6f);
-                        float a=Math.Min(.6f,amax*dens)*(.25f+.75f*wv)*alpha*layA;
-                        a*=Smooth((de-.3f)/.8f);                       // never in your eyes
-                        if(clear>0f)a*=Smooth((de-clear)/3f);          // standing in the mass: it stands off round you
-                        a*=firstFade;
-                        gP[at]=P;gUV[at]=new Vector2(i/(float)M,s01*1.2f);gSide[at]=sdv;
-                        gC[at]=new Color(cRim.r+(cHot.r-cRim.r)*k,cRim.g+(cHot.g-cRim.g)*k,cRim.b+(cHot.b-cRim.b)*k,a);
-                        at++;
-                    }
+                    float th=6.2832f*i/PS;
+                    Vector3 d=new Vector3(sp*Cos(th),cp,sp*Sin(th));
+                    float k=1f+.24f*Bulge(th,ph*.32f,now*.7f,seed);
+                    Vector3 P=c+new Vector3(d.x*r*k,d.y*ry*k,d.z*r*k);
+                    Vector3 to=eye-P;float de=to.magnitude+1e-5f;
+                    float w=Vector3.Dot(d,to/de);
+                    float wa=w<0f?0f:w;
+                    gP[at]=P;gSide[at]=w;gUV[at]=new Vector2(.5f,.5f);
+                    Color col=Mix(edge,core,Mathf.Pow(wa,.8f));
+                    col.a=alpha*(.12f+.88f*Mathf.Pow(wa,1.4f))*Smooth((de-.45f)/1.2f);
+                    gC[at]=col;at++;
                 }
-                EmitGrid(fx,n,M,ShrineFugaFx.AirB0+li,ShrineFugaFx.AirF0+li);
             }
+            puffIdx.Clear();
+            for(int j=0;j<PR;j++)
+                for(int i=0;i<PS;i++)
+                {
+                    int a0=j*(PS+1)+i,a1=a0+1,b0=a0+PS+1,b1=b0+1;
+                    if(gSide[a0]+gSide[a1]+gSide[b0]+gSide[b1]<=0f)continue;   // only the half facing you
+                    puffIdx.Add(a0);puffIdx.Add(a1);puffIdx.Add(b1);puffIdx.Add(a0);puffIdx.Add(b1);puffIdx.Add(b0);
+                }
+            if(puffIdx.Count>0)fx.Tris(ShrineFugaFx.AirF0,fx.AddVerts(ShrineFugaFx.AirF0,gP,gUV,gC,(PR+1)*(PS+1)),puffIdx);
         }
 
-        private static readonly float[] HandProf={0f,.15f,.35f,.55f,.75f,.9f,1f},HandRad={.05f,.085f,.11f,.12f,.11f,.08f,.03f},
-            ChestRad={.22f,.32f,.40f,.44f,.40f,.30f,.10f};
-        private static readonly float[] FootU={0f,.2f,.45f,.7f,.88f,1f},FootR={.80f,1f,.95f,.72f,.42f,.05f};
-        private static readonly float[] PlumeU={0f,.12f,.3f,.5f,.68f,.82f,.92f,.98f,1f},PlumeR={.40f,.55f,.62f,.64f,.60f,.50f,.34f,.16f,.02f};
+        private static Color AgeCore(float a)
+        {
+            if(a<.25f)return Mix(C4(2.1f,1.8f,.9f,1f),C4(1.9f,.95f,.25f,1f),a/.25f);
+            if(a<.6f)return Mix(C4(1.9f,.95f,.25f,1f),C4(1.5f,.35f,.08f,1f),(a-.25f)/.35f);
+            return Mix(C4(1.5f,.35f,.08f,1f),C4(.7f,.07f,.05f,1f),(a-.6f)/.4f);
+        }
 
         // what the air was last drawn from, so it can linger and fade once the arrow forms
         private Creature airUser;private RagdollHand airL,airR;private float airPalm,airHeat,airFade;private int airFrame=-10;
@@ -258,8 +260,9 @@ namespace ShrineNomad
             if(fx==null||!user||!L||!R)return;
             Ensure();
             airUser=user;airL=L;airR=R;airPalm=palm;airHeat=heat;airFade=1f;airFrame=Time.frameCount;
-            DrawAir(now,1f);
+            if(building)DrawAir(now,1f);
         }
+        private const int HandBillows=5,WideBillows=34;
         private void DrawAir(float now,float fade)
         {
             try
@@ -267,44 +270,53 @@ namespace ShrineNomad
                 float pk=airPalm,hk=airHeat;
                 if(pk<=0f||!airUser||!airL||!airR)return;
                 Vector3 pl=ShrineDomainShared.Palm(airL),pr=ShrineDomainShared.Palm(airR);
-                float sep=Vector3.Distance(pl,pr);
-                float span=Mathf.Sqrt(Clamp01(sep/1.05f));
+                float span=Mathf.Sqrt(Clamp01(Vector3.Distance(pl,pr)/1.05f));
                 Camera cam=Camera.main;
                 Vector3 fwd=cam?cam.transform.forward:airUser.transform.forward;fwd.y=0f;
                 if(fwd.sqrMagnitude<1e-4f)fwd=airUser.transform.forward;fwd.y=0f;fwd=Norm(fwd);if(fwd.sqrMagnitude<.5f)fwd=Vector3.forward;
                 Vector3 right=Vector3.Cross(Vector3.up,fwd);
                 Vector3 feet=airUser.transform.position;
-                // 1) heat forming round each hand: a soft envelope that swells and leans up off the hand
-                float k1=Smooth((pk-.35f)/.5f);
-                if(k1>0f)
-                {
+                // 1) heat forming off the hands held forward: small billows boiling up off each hand
+                float k1=Smooth((pk-.3f)/.5f)*(1f-.6f*Smooth(hk/.5f))*fade;
+                if(k1>.01f)
                     for(int h=0;h<2;h++)
                     {
-                        Vector3 p=h==0?pl:pr;
-                        float hgt=.18f+.35f*k1+.5f*hk;
-                        for(int i=0;i<7;i++){mH[i]=hgt*HandProf[i];mR[i]=HandRad[i]*(.7f+.5f*k1+.9f*hk);}
-                        Mass(p-Vector3.up*.08f,mH,mR,7,right,fwd,1f,1f,(.45f+.45f*hk)*k1*fade,now,3+h*1.7f,.30f,.7f,.55f,26,1f,.25f*(1f-hk),0f);
+                        Vector3 p=h==0?pl:pr;RagdollHand hand=h==0?airL:airR;
+                        Vector3 n=hand.PalmDir;if(n.sqrMagnitude<.2f)n=fwd;n.Normalize();
+                        for(int j=0;j<HandBillows;j++)
+                        {
+                            const float life=1.1f;
+                            float ph=H(j+h*20,61)*life,clock=now+ph;int cyc=Mathf.FloorToInt(clock/life);float a=(clock-cyc*life)/life;
+                            int hk2=unchecked(j*131+h*977+cyc*7);
+                            Vector3 side=new Vector3(H(hk2,2)-.5f,0f,H(hk2,3)-.5f)*.08f;
+                            Vector3 c=p+n*(.03f+.05f*a)+Vector3.up*(.32f*Mathf.Pow(a,1.2f))+side*a;
+                            float r=.025f+.075f*Mathf.Sqrt(a);
+                            float env=Smooth(a/.15f)*(1f-Smooth((a-.5f)/.5f));
+                            Billow(c,r,r*1.15f,AgeCore(.15f+.6f*a),C4(1.1f,.22f,.07f,1f),.38f*k1*env,hk2,now);
+                        }
                     }
-                }
-                // 2) hot air rising in front of the body (the haze over the chest and face)
-                float k2=Smooth((pk-.75f)/.25f)*.45f+hk*.55f;
-                if(k2>.02f)
-                {
-                    float hgt=.7f+1.1f*k2;
-                    for(int i=0;i<7;i++){mH[i]=hgt*HandProf[i];mR[i]=ChestRad[i]*(.6f+.7f*k2);}
-                    Mass(feet+Vector3.up*.78f+fwd*.30f,mH,mR,7,right,fwd,1.25f,.8f,.85f*Math.Min(1f,k2*1.6f)*fade,now,11f,.32f,.25f,.55f,26,1f,0f,0f);
-                }
-                // 3) the wide mass: a bright low foot spreading over the ground round you (wider the further your arms are
-                //    apart) and a tall rounded plume rising out of it (orange into red)
+                // 2) the wide mass once the arms open: billows erupting round the body, rolling outward along the arms'
+                //    line and upward, wider and taller the further apart the arms are
                 if(hk>.02f)
                 {
-                    float Hd=.9f+8.5f*Mathf.Pow(hk,1.15f);
+                    float g=Smooth(hk/.2f)*fade;
+                    float Hd=.9f+5.5f*Mathf.Pow(hk,1.15f);
                     float Rw=Hd*(.45f+.55f*span*(.5f+.5f*hk));
-                    float g=Smooth(hk/.15f)*fade;
-                    for(int i=0;i<6;i++){mH[i]=Hd*.45f*FootU[i];mR[i]=Rw*FootR[i];}
-                    Mass(feet-Vector3.up*.05f,mH,mR,6,right,fwd,1f,.7f,g,now,21f,.36f,.5f,1f,34,1.6f,-.15f,3f);
-                    for(int i=0;i<9;i++){mH[i]=Hd*1.05f*PlumeU[i];mR[i]=Rw*PlumeR[i];}
-                    Mass(feet+Vector3.up*.1f,mH,mR,9,right,fwd,1f,.85f,g,now,27f,.38f,.5f,.45f,30,1.6f,-.05f,3f);
+                    for(int j=0;j<WideBillows;j++)
+                    {
+                        float life=2.6f+1.0f*H(j,71);
+                        float ph=H(j,72)*life,clock=now+ph;int cyc=Mathf.FloorToInt(clock/life);float a=(clock-cyc*life)/life;
+                        int hk2=unchecked(j*131+cyc*7+5);
+                        float th=6.2832f*H(hk2,1);
+                        Vector3 dir=Norm(right*(Cos(th)*(1f+1.2f*span))+fwd*(Sin(th)*.7f));
+                        float outD=Rw*EaseOut(a)*(.45f+.55f*H(hk2,2));
+                        float up=.35f+.9f*H(hk2,3)+Hd*.55f*Mathf.Pow(a,1.3f)*(.5f+.6f*H(hk2,4));
+                        Vector3 c=feet+dir*(.2f+outD)+Vector3.up*up;
+                        float r=(.22f+Rw*.30f*Mathf.Sqrt(a))*(.7f+.6f*H(hk2,5));
+                        float env=Smooth(a/.1f)*(1f-Smooth((a-.55f)/.45f));
+                        Color core=AgeCore(a),edge=new Color(core.r*.75f,core.g*.35f,core.b*.4f,1f);
+                        Billow(c,r,r*(.8f+.3f*H(hk2,6)),core,edge,.5f*g*env,hk2,now);
+                    }
                 }
             }
             catch(Exception e){LogOnce("heated air",e);}
@@ -312,6 +324,7 @@ namespace ShrineNomad
 
         // ================================================================ the arrow
         private const float S=7f;
+        private const int Tongues=8;   // per edge (R78: was 14)
         private readonly int[] markWin=new int[ShrineFugaFx.Count],markHead=new int[ShrineFugaFx.Count];
         private static readonly Vector3[] tp=new Vector3[8],shaft=new Vector3[14];
         private static readonly float[] tr=new float[8],ta=new float[8],tv=new float[8],tu=new float[8],sr=new float[14],sa=new float[14],sv=new float[14];
@@ -345,22 +358,22 @@ namespace ShrineNomad
             }
             // broad flame tongues peeling off both edges, curling back and out
             for(int sgn=1;sgn>=-1;sgn-=2)
-                for(int i=0;i<14;i++)
+                for(int i=0;i<Tongues;i++)
                 {
                     float per=.9f+.5f*H(i+sgn*50,1),life=Frac(now/per+H(i+sgn*50,2));
-                    float u=.12f+.8f*(i+H(i,3))/14f;
+                    float u=.12f+.8f*(i+H(i,3))/Tongues;
                     Vector3 root=Edge(front,aim,up,u,sgn);
                     Vector3 o=Norm(up*(sgn*.55f)-aim*.7f+SIDE*((H(i,4)-.5f)*.8f));
                     float ln=(.5f+.7f*H(i,5))*(.6f+.6f*Sin(Mathf.PI*life))*k;
                     float lifeA=Smooth(life/.15f)*(1f-Smooth((life-.75f)/.25f));
-                    float w=k*(.7f+.3f*H(i,6));
+                    float w=k*(.7f+.3f*H(i,6))*1.25f;   // fewer, broader (R78)
                     for(int j=0;j<8;j++)
                     {
                         float q=j/7f;
                         tp[j]=root+o*(ln*q)+up*(sgn*ln*.25f*q*q)+SIDE*(.08f*Sin(q*5f-now*6f+i));
                         tu[j]=q;tr[j]=(.16f*Mathf.Pow(1f-q,.9f)+.01f)*w;ta[j]=(1f-Smooth((q-.6f)/.4f))*lifeA;tv[j]=-q*2f+now*2.2f+i;
                     }
-                    Layered(fx,tp,tr,ta,8,tv,now,300+i+sgn*40,.45f,tu,false,.67f);
+                    Layered(fx,tp,tr,ta,8,tv,now,300+i+sgn*40,.45f,tu,false,.6f);
                 }
             // the burning shaft from your cheek to the front fingers, thin at your cheek, thick where it meets the head
             if(hasNock)
@@ -375,7 +388,7 @@ namespace ShrineNomad
                 }
                 Layered(fx,shaft,sr,sa,n,sv,now,61f,.4f);
                 Roots roots=new Roots{path=shaft,n=n,mode=1,outA=up,outB=SIDE};
-                Streamers(fx,ref roots,now,640,10,k,.35f,.05f,Norm(up*.8f-aim*.4f),1.4f);
+                Streamers(fx,ref roots,now,640,6,k,.35f,.05f,Norm(up*.8f-aim*.4f),1.4f);
             }
             // the point: a soft hot heart where the fire converges (no star flare)
             fx.Billboard(ShrineFugaFx.Flash,front+aim*1f+up*.05f,.9f*k,0f,new Color(1.9f,1.5f,.8f,.55f*k));
@@ -386,8 +399,8 @@ namespace ShrineNomad
             ViewWindow(eye,aim);
         }
 
-        /// <summary>A clear window along your line of sight down the arrow (a cone round eye->aim); fire right at your
-        /// face is thin.</summary>
+        /// <summary>R78: the arrow lies along your line of sight, so the preview's sight-line window hid nearly all of it
+        /// in VR. Now only fire right at your face thins (within ~1.4 m), nothing along the aim is cut away.</summary>
         private void ViewWindow(Vector3 eye,Vector3 aim)
         {
             for(int b=0;b<ShrineFugaFx.Count;b++)
@@ -395,18 +408,9 @@ namespace ShrineNomad
                 var vv=fx.Vertices(b);var cc=fx.Colors(b);
                 for(int i=markWin[b];i<vv.Count;i++)
                 {
-                    Vector3 d=vv[i]-eye;float along=Vector3.Dot(d,aim);
-                    float f;
-                    if(along<0f)f=1f;
-                    else
-                    {
-                        float perp=(d-aim*along).magnitude;
-                        f=Smooth((perp-(.25f+.20f*along))/(.25f+.1f*along));
-                        float far=Clamp01((along-2f)/1.5f);
-                        f=f+(1f-f)*far;
-                    }
-                    f*=.15f+.85f*Clamp01((d.magnitude-1.2f)/2.5f);
-                    if(f>=.999f)continue;
+                    float d2=(vv[i]-eye).sqrMagnitude;
+                    if(d2>=1.96f)continue;
+                    float f=.2f+.8f*Smooth((Mathf.Sqrt(d2)-.35f)/1.05f);
                     Color c=cc[i];c.a*=f;cc[i]=c;
                 }
             }
@@ -417,6 +421,7 @@ namespace ShrineNomad
         {
             if(fx==null)return;
             Ensure();
+            if(!building)return;
             try
             {
                 Vector3 iTip,mTip,d;Vector3 tips=a+aim*.1f;
@@ -433,6 +438,7 @@ namespace ShrineNomad
         {
             if(fx==null)return;
             Ensure();
+            if(!building)return;
             try
             {
                 axis=axis.sqrMagnitude>1e-6f?axis.normalized:Vector3.forward;
@@ -454,9 +460,9 @@ namespace ShrineNomad
                 if(airFrame!=Time.frameCount&&airFade>0f)
                 {
                     airFade=Math.Max(0f,airFade-Time.unscaledDeltaTime/1.5f);
-                    if(airFade>0f)DrawAir(ShrineFocusTime.Now,airFade);
+                    if(airFade>0f&&building)DrawAir(ShrineFocusTime.Now,airFade);
                 }
-                fx.Draw();
+                if(building)fx.Draw();else fx.DrawCached();
             }
             catch(Exception e){LogOnce("draw",e);}
         }

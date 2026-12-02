@@ -77,7 +77,7 @@ namespace ShrineNomad
         }
         private static readonly Color[] LayerEdge={new Color(1.1f,.18f,.05f,1f),new Color(1.7f,.66f,.15f,1f),new Color(2.3f,1.6f,.65f,1f)};
         private static readonly float[] LayerAmax={.85f,.80f,1.0f},LayerP={.55f,.70f,.80f},LayerFloor={.22f,.12f,.25f};
-        private static readonly int[] LayerRep={2,2,1},LayerM={24,20,10};
+        private static readonly int[] LayerRep={2,2,1},LayerM={12,10,6};   // R78: was 24/20/10 (Quest CPU)
         internal static readonly int[] LayerBack={ShrineFugaFx.Sh2B,ShrineFugaFx.Sh1B,ShrineFugaFx.Sh0B};
         internal static readonly int[] LayerFront={ShrineFugaFx.Sh2F,ShrineFugaFx.Sh1F,ShrineFugaFx.Sh0F};
 
@@ -148,7 +148,7 @@ namespace ShrineNomad
             float turb=.22f,float[] us=null,bool core=true,float mScale=1f)
         {
             if(n<2||n>256)return;
-            int m0=mScale<1f?Math.Max(6,(int)(LayerM[0]*mScale)):0,m1=mScale<1f?Math.Max(6,(int)(LayerM[1]*mScale)):0,m2=mScale<1f?Math.Max(6,(int)(LayerM[2]*mScale)):0;
+            int m0=mScale<1f?Math.Max(5,(int)(LayerM[0]*mScale)):0,m1=mScale<1f?Math.Max(5,(int)(LayerM[1]*mScale)):0,m2=mScale<1f?Math.Max(4,(int)(LayerM[2]*mScale)):0;
             Tube(fx,pts,radii,alpha,n,0,vs,now,seed,turb,us,m0);
             for(int j=0;j<n;j++){lR[j]=radii[j]*.62f;lV[j]=vs[j]*1.35f+.37f;}
             Tube(fx,pts,lR,alpha,n,1,lV,now,seed+1.3f,turb*.8f,us,m1);
@@ -205,7 +205,7 @@ namespace ShrineNomad
                 float x=Frac(now/per+h1);
                 float head=x*1.15f,tail=Math.Max(0f,head-(.30f+.25f*h2));
                 float th0=6.2832f*h3,tw=(twist+.8f*h4)*(k%2==1?1f:-1f);
-                const int m=22;
+                const int m=14;
                 for(int i=0;i<m;i++)
                 {
                     float u=tail+(Math.Min(1f,head)-tail)*i/(m-1);
@@ -283,7 +283,7 @@ namespace ShrineNomad
                 float s1=EaseOut(a/.35f),s0=Smooth((a-.5f)/.5f)*.95f;
                 float env=(1f-Smooth((a-.75f)/.25f))*vis*Smooth((s1-s0)/.2f);
                 if(s1-s0<.03f||env<=.01f)continue;
-                const int m=16;
+                const int m=10;
                 for(int i=0;i<m;i++)
                 {
                     float s=Math.Min(1f,Math.Max(0f,s0+(s1-s0)*i/(m-1)));

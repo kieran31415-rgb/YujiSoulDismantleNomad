@@ -67,10 +67,15 @@ namespace ShrineNomad
         {
             if(!initialized)Initialize();
             frame=Time.frameCount;
+            // R78: rebuild the fire every other frame (staggered per instance) and redraw the cached meshes between.
+            building=((Time.frameCount+stagger)&1)==0;
             if(!viewer)viewer=Camera.main;
-            if(fx!=null)fx.Begin(viewer?viewer.transform.position:transform.position+Vector3.up);
+            if(fx!=null&&building)fx.Begin(viewer?viewer.transform.position:transform.position+Vector3.up);
         }
         private void Begin(){if(frame!=Time.frameCount)Clear();}
+        private bool building=true;
+        private int stagger;
+        private void Awake(){stagger=GetInstanceID()&1;}
 
         private ShrineHandFrame HandAt(Vector3 at)
         {
@@ -89,12 +94,14 @@ namespace ShrineNomad
             // Once the ritual has begun (or the arrow is drawn) the burning hand hands its fire over.
             float rb=ritualFrame>=Time.frameCount-2?ritualBlend:0f;
             float keep=(1f-rb)*(1f-readyBlend);
-            if(keep<=.01f)return;
+            if(keep<=.01f||!building)return;
             ShrineHandFrame h=HandAt(at);
             float since=now-handStarted;
             float ign=Mathf.Clamp01(since/1.2f);
             ShrineFurnaceFire.Veins(fx,h,now,ign*keep);
-            ShrineFurnaceFire.PalmFire(fx,h,now,ShrineFxKit.Smooth((since-1f)/.3f)*keep);
+            // one palm-fire pass (the preview drew two overlapping ones; R78 merges them for Quest)
+            float fire=Mathf.Max(.8f*ShrineFxKit.Smooth((ign-.65f)/.35f),ShrineFxKit.Smooth((since-1f)/.3f));
+            ShrineFurnaceFire.PalmFire(fx,h,now,fire*keep);
         }
 
         // Stages 3-5 between the palms: the fire cupped between them, pulled apart into the rope, squeezed back.
@@ -111,6 +118,7 @@ namespace ShrineNomad
             Vector3 down=span>.01f?-delta/span:-normal;
             ShrineHandFrame upper=new ShrineHandFrame(top,fingerDirection,down);
             lastLower=lower;lastUpper=upper;hadPillar=true;
+            if(!building)return;
             float cup=1f-ShrineFxKit.Smooth((span-.13f)/.08f);
             float rope=ShrineFxKit.Smooth((span-.10f)/.08f);
             float compact=1f-ShrineFxKit.Smooth((span-.12f)/.25f);
@@ -142,6 +150,7 @@ namespace ShrineNomad
             else{Vector3 c=front+aim*.125f;t1=c+up*.011f;t2=c-up*.011f;}
             Vector3 tips=(t1+t2)*.5f;
             float form=now-bowStarted;
+            if(!building)return;
             // the cupped fire it was drawn from goes out as the fingertips light
             if(hadPillar && form<.2f)ShrineFurnaceFire.Cupped(fx,lastLower,lastUpper,now,1f-ShrineFxKit.Smooth(form/.15f));
             float tipf=ShrineFxKit.Smooth(form/.25f)*(1f-ShrineFxKit.Smooth((form-.55f)/.25f));
@@ -168,6 +177,7 @@ namespace ShrineNomad
             Clear();if(!available)return;
             Vector3 axis=direction.normalized;UpdateUp(axis);
             if(arrowBorn<0f)arrowBorn=now;
+            if(!building)return;
             Vector3 point=start+axis*.35f;
             ShrineFurnaceFire.Flight(fx,point-axis*.09f,axis,arrowUp,now,(now-arrowBorn)*10f);
         }
@@ -218,7 +228,7 @@ namespace ShrineNomad
         }
         private void RenderTrail(float now,float lifetime,bool projectile,float fade)
         {
-            if(!available)return;
+            if(!available||!building)return;
             int n=count;
             if(projectile)
             {
@@ -241,6 +251,7 @@ namespace ShrineNomad
             if(!available || fx==null || frame!=Time.frameCount)return;
             try
             {
+                if(!building){fx.DrawCached();return;}
                 // Never a wall of fire in the player's eyes (Furnace visual setting).
                 float near=Mathf.Clamp(ShrineFurnaceVisualSettings.NearEyeVisibility,20,100)*.01f;
                 fx.FadeNear(.24f,near);

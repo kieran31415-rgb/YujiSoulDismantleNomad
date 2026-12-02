@@ -188,12 +188,23 @@ namespace ShrineNomad
             }
         }
 
+        private readonly bool[] live=new bool[Count];
+        /// <summary>Redraws the meshes uploaded by the last Draw without rebuilding them (R78: the fire is rebuilt at
+        /// ~36 Hz and simply redrawn in between - half the CPU cost, motion still smooth in VR).</summary>
+        internal void DrawCached()
+        {
+            for(int i=0;i<Count;i++)
+                if(live[i] && meshes[i] && materials[i]!=null)
+                    Graphics.DrawMesh(meshes[i],Matrix4x4.identity,materials[i],0,null,0,null,ShadowCastingMode.Off,false);
+        }
         internal void Draw()
         {
             EnsureMaterials();
             for(int i=0;i<Count;i++)
             {
+                live[i]=false;
                 if(t[i].Count==0 || materials[i]==null)continue;
+                live[i]=true;
                 Mesh m=meshes[i];
                 if(!m){m=new Mesh{name="SHRINE Fuga batch "+i,indexFormat=IndexFormat.UInt32};m.MarkDynamic();meshes[i]=m;}
                 m.Clear(false);
