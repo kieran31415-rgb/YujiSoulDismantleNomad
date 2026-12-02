@@ -105,10 +105,18 @@ namespace InfinityNomad
             {
                 // A hit reached you while Infinity was up: say exactly what it was, so it can be fixed.
                 leaked++;
-                if (leaked <= 20)
+                if (leaked <= 60)
                 {
                     string what = "unknown";
-                    try { what = Describe(ci) + ", " + ci.damageStruct.damageType + ", " + ci.damageStruct.damage.ToString("0.0") + " damage"; } catch (Exception) { }
+                    try
+                    {
+                        what = Describe(ci) + ", " + ci.damageStruct.damageType + ", " + ci.damageStruct.damage.ToString("0.0") + " damage";
+                        Creature owner = ci.sourceColliderGroup && ci.sourceColliderGroup.collisionHandler && ci.sourceColliderGroup.collisionHandler.item &&
+                            ci.sourceColliderGroup.collisionHandler.item.mainHandler ? ci.sourceColliderGroup.collisionHandler.item.mainHandler.creature : null;
+                        what += " | by " + (owner ? owner.name + (owner.brain && owner.brain.isAttacking ? " (attacking)" : "") : "?") +
+                                " | " + InfinityBodies.Diagnose(ci.sourceCollider, ci.targetCollider);
+                    }
+                    catch (Exception) { }
                     Debug.LogWarning("[Infinity] A hit got through Infinity: " + what);
                 }
                 return;

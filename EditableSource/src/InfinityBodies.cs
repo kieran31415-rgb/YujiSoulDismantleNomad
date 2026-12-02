@@ -945,6 +945,28 @@ namespace InfinityNomad
 
         private static int tickCount;
 
+        /// <summary>Why a contact between these two could happen (for the log when a hit gets through).</summary>
+        internal static string Diagnose(Collider src, Collider tgt)
+        {
+            try
+            {
+                if (!src || !tgt) return "colliders unknown";
+                Ignored rec;
+                bool recorded = ignoring.TryGetValue(src, out rec);
+                bool partner = recorded && rec.partners.Contains(tgt);
+                bool inBody = bodyColliders.Contains(tgt);
+                bool physicsIgnores = Physics.GetIgnoreCollision(src, tgt);
+                Rigidbody rb = src.attachedRigidbody;
+                bool cached = rb && colliderCache.ContainsKey(rb) && Array.IndexOf(colliderCache[rb], src) >= 0;
+                bool isHeld = rb && held.ContainsKey(rb);
+                return "src=" + src.name + "(" + LayerMask.LayerToName(src.gameObject.layer) + (src.isTrigger ? ",trigger" : "") +
+                       ") tgt=" + tgt.name + "(" + LayerMask.LayerToName(tgt.gameObject.layer) + ") tracked=" + cached +
+                       " recorded=" + recorded + " pairSet=" + partner + " tgtInBody=" + inBody +
+                       " physicsIgnoring=" + physicsIgnores + " held=" + isHeld;
+            }
+            catch (Exception e) { return "diagnose failed: " + e.Message; }
+        }
+
         private static void Ignore(Collider[] cols, bool on, float holdFor = 0f, bool force = false)
         {
             if (cols == null) return;
