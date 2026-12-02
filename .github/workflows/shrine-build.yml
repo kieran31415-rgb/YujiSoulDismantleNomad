@@ -20,11 +20,18 @@ jobs:
           dotnet build Shrine.csproj -c Release --no-restore 2>&1 | tee build.log
           test ${PIPESTATUS[0]} -eq 0
           cp bin/Release/net472/ShrineNomad.dll ../ShrineBeta/ShrineNomad.dll
+      - name: Compile SHRINE-edition Zandatsu.dll
+        working-directory: ZandatsuSource
+        run: |
+          dotnet restore Zandatsu.csproj
+          dotnet build Zandatsu.csproj -c Release --no-restore 2>&1 | tee build.log
+          test ${PIPESTATUS[0]} -eq 0
+          cp bin/Release/Zandatsu.dll ../Zandatsu/Zandatsu.dll
       - name: Commit compiled DLL back to the branch
         if: always()
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add -f ShrineBeta/ShrineNomad.dll EditableSource/build.log || true
+          git add -f ShrineBeta/ShrineNomad.dll EditableSource/build.log Zandatsu/Zandatsu.dll ZandatsuSource/build.log || true
           git commit -m "CI: compiled ShrineNomad.dll [skip ci]" || echo "nothing to commit"
           git push

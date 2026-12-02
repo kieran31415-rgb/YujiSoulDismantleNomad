@@ -23,7 +23,7 @@ namespace ShrineNomad
         private static bool resolved;
         private static float nextResolve;
         private static Type scriptType, pieceType, pendingType;
-        private static MethodInfo claim, cutPiece, publicTryCleave, pieceCanBeCut;
+        private static MethodInfo claim, cutPiece, publicTryCleave, pieceCanBeCut, planeCut, piecePlaneCut;
         private static PropertyInfo pieceIsDead, goreAllowed;
         private static FieldInfo enabledField, recutField;
         private static FieldInfo pfCreature, pfHitPart, pfPoint, pfNormal, pfVelocity, pfItem, pfFire;
@@ -51,6 +51,8 @@ namespace ShrineNomad
                 cutPiece = ByArity(scriptType, "CutPiece", 7);
                 publicTryCleave = ByArity(scriptType, "TryCleave", 5);
                 if (publicTryCleave != null && !publicTryCleave.IsStatic) publicTryCleave = null;
+                planeCut = scriptType.GetMethod("CutPlane", BindingFlags.Public | BindingFlags.Static);
+                piecePlaneCut = scriptType.GetMethod("CutPiecePlane", BindingFlags.Public | BindingFlags.Static);
                 enabledField = scriptType.GetField("Enabled", All);
                 recutField = scriptType.GetField("RecutPieces", All);
                 goreAllowed = scriptType.GetProperty("GoreAllowed", All);
@@ -73,7 +75,8 @@ namespace ShrineNomad
                 Debug.Log("[SHRINE ZANDATSU] bridge: vanilla API " +
                           (claim != null && pendingType != null ? "Claim(PendingCut) found" : "MISSING Claim") +
                           ", CutPiece " + (cutPiece != null ? "found" : "missing") +
-                          (publicTryCleave != null ? ", augmented TryCleave present" : ""));
+                          (publicTryCleave != null ? ", augmented TryCleave present" : "") +
+                          (planeCut != null ? ", SHRINE plane cuts (unlimited) present" : ""));
             }
             catch (Exception e)
             {
@@ -111,6 +114,12 @@ namespace ShrineNomad
             return instance;
         }
 
+        /// <summary>R74: the SHRINE-augmented Zandatsu (plane orders: instant, unlimited, every piece) is installed.</summary>
+        internal static bool Planes
+        {
+            get { Resolve(); return planeCut != null; }
+        }
+
         internal static bool Available
         {
             get { return Instance() != null; }
@@ -143,12 +152,19 @@ namespace ShrineNomad
         /// True = queued (not finished).
         /// </summary>
         internal static bool TryCleave(Creature creature, RagdollPart part, Vector3 point,
-                                       Vector3 wristToFingers, Vector3 surfaceOutward)
+                                       Vector3 wristToFingers, Vector3 surfaceOutward, float reach = 2.5f)
         {
             object script = Instance();
             if (script == null || !ZEnabled()) return false;
             if (!creature || creature.isPlayer || !creature.gameObject.activeInHierarchy || !part ||
                 !creature.ragdoll || !part.ragdoll || part.ragdoll.creature != creature) return false;
+            if (planeCut != null)
+            {
+                Vector3 pn;
+                if (!PlaneNormal(wristToFingers, surfaceOutward, out pn)) return false;
+                try { return (int)planeCut.Invoke(null, new object[] { creature, part, point, pn, reach }) > 0; }
+                catch (Exception e) { Debug.LogWarning("[SHRINE ZANDATSU] CutPlane: " + e.GetBaseException().Message); return false; }
+            }
             if (publicTryCleave != null)
             {
                 try
@@ -166,6 +182,19 @@ namespace ShrineNomad
             return ClaimPlane(script, creature, part, point, normal.normalized);
         }
 
+
+        private static bool PlaneNormal(Vector3 wristToFingers, Vector3 surfaceOutward, out Vector3 normal)
+        {
+            normal = Vector3.zero;
+            if (surfaceOutward.sqrMagnitude < 1e-8f) return false;
+            Vector3 n = surfaceOutward.normalized;
+            Vector3 line = Vector3.ProjectOnPlane(wristToFingers, n);
+            if (line.sqrMagnitude < 1e-6f) return false;
+            normal = Vector3.Cross(line.normalized, n);
+            if (normal.sqrMagnitude < 1e-6f) return false;
+            normal.Normalize();
+            return true;
+        }
 
         private static bool ClaimPlane(object script, Creature creature, RagdollPart part, Vector3 point, Vector3 normal)
         {
@@ -236,7 +265,13 @@ namespace ShrineNomad
         internal static bool CutPiece(Component piece, Vector3 at, Vector3 planeNormal)
         {
             object script = Instance();
-            if (script == null || cutPiece == null || !piece) return false;
+            if (script == null || !piece) return false;
+            if (piecePlaneCut != null)
+            {
+                try { return (int)piecePlaneCut.Invoke(null, new object[] { piece, at, planeNormal, 1.5f }) > 0; }
+                catch (Exception e) { Debug.LogWarning("[SHRINE ZANDATSU] CutPiecePlane: " + e.GetBaseException().Message); return false; }
+            }
+            if (cutPiece == null) return false;
             try
             {
                 cutPiece.Invoke(script, new object[] { piece, at, planeNormal, Vector3.zero, null, -1, 0f });

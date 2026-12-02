@@ -101,6 +101,7 @@ namespace ShrineNomad
         /// <summary>R63: half the length of the slash's line. When it is set, a cut that kills also cuts every other
         /// limb that line passes through (both legs, not just the one it touched first).</summary>
         private static float slashReach;
+        internal static float SlashReach{get{return slashReach;}}
         internal static bool HitAlong(CleaveHitInfo hit,float reach,float nominal,bool weak,bool deep,bool showSlash=false,
             ShrineAttack attack=ShrineAttack.None)
         {
@@ -229,7 +230,7 @@ namespace ShrineNomad
         // (Zandatsu "plane missed") and then force-killed it. Now an accepted cut is never re-sent, every new hit
         // asks for its own cut, and a stale retry (its limb already cut off) is dropped.
         private const float LethalDeathDelay=2f;   // after Zandatsu has finished building the cut (~0.5s on Quest)
-        private const float RetrySpacing=.15f;
+        private const float RetrySpacing=0f;   // R74: a refused cut is tried again the very next frame
         private const float RetryWindow=2f;
         private static ShrineTechniqueCutQueue current;
         private readonly List<Job> jobs=new List<Job>();
@@ -237,11 +238,11 @@ namespace ShrineNomad
         // R37: every cut is kept and done in order. Before, a corpse kept only its LATEST waiting cut (earlier ones
         // were overwritten), loose pieces kept a single waiting cut, and both were spaced 0.2-0.25s: when slashes
         // were spammed only about one in five actually cut. Now the queues are FIFO and the spacing is one frame-ish.
-        private const float CorpseCutSpacing=.05f;
-        private const float LoosePieceSpacing=.02f;
+        private const float CorpseCutSpacing=0f;
+        private const float LoosePieceSpacing=0f;
         /// <summary>R73: Zandatsu's "piece just made" wait (0.23s) runs on GAME time, so in Hyperfocus (time x0.15)
         /// a fresh piece stayed uncuttable for ~1.5s of real time. Ask for the same wait in REAL time instead.</summary>
-        private static float PieceReady{get{return Mathf.Max(.02f,.23f*Mathf.Clamp01(Time.timeScale));}}
+        private static float PieceReady{get{return 0f;}}
         private const int MaxJobs=128,MaxPendingPieces=128;
         private struct PieceJob{internal Component piece;internal Vector3 at,axis,normal;internal float until;}
         private static readonly List<PieceJob> pendingPieces=new List<PieceJob>();
@@ -262,6 +263,7 @@ namespace ShrineNomad
         internal static int AlsoCut(CleaveHitInfo first,float halfLength)
         {
             if(!first.Valid || !first.creature || first.creature.ragdoll==null || first.creature.ragdoll.parts==null)return 0;
+            if(ShrineZandatsuBridge.Planes)return 0;   // R74: the augmented Zandatsu cuts every limb the plane crosses
             Vector3 n=Vector3.Cross(first.surfaceLine.normalized,first.outward.normalized);
             if(n.sqrMagnitude<1e-4f)return 0;
             n.Normalize();
@@ -356,7 +358,7 @@ namespace ShrineNomad
             if(!hit.Valid)return false;
             ShrineTechniqueCutQueue queue=Ensure();
             float now=Time.unscaledTime;
-            if(hit.creature.isKilled)
+            if(hit.creature.isKilled && !ShrineZandatsuBridge.Planes)
             {
                 // Corpse cuts are spaced a frame-ish apart; a cut that is too soon waits in line (never dropped).
                 if(now<nextCorpseCut){queue.AddJob(new Job{hit=hit,expires=now+6f,next=nextCorpseCut});return true;}
@@ -376,7 +378,8 @@ namespace ShrineNomad
         private static bool Send(CleaveHitInfo hit)
         {
             if(!hit.part || !hit.part.ragdoll || hit.part.ragdoll.creature!=hit.creature)return false;
-            try{return ShrineZandatsuBridge.TryCleave(hit.creature,hit.part,hit.position,hit.surfaceLine,hit.outward);}
+            try{return ShrineZandatsuBridge.TryCleave(hit.creature,hit.part,hit.position,hit.surfaceLine,hit.outward,
+                Mathf.Max(2.5f,ShrineTechniqueDamage.SlashReach));}
             catch(Exception e){Debug.LogWarning("[SHRINE COMBAT] Zandatsu request: "+e.Message);return false;}
         }
         /// <summary>The limb this cut was aimed at has already been taken off (by this or an earlier cut): the
@@ -400,6 +403,14 @@ namespace ShrineNomad
             Vector3 surfaceAxis,Vector3 normal)
         {
             if(!piece || ShrineZandatsuBridge.PieceDead(piece) || !ShrineZandatsuBridge.RecutPieces)return false;
+            if(ShrineZandatsuBridge.Planes)
+            {
+                // R74: the augmented Zandatsu queues the plane itself and cuts the piece the instant it is free.
+                Vector3 o=normal.sqrMagnitude>.01f?normal.normalized:Vector3.up;
+                Vector3 l=Vector3.ProjectOnPlane(surfaceAxis,o);
+                if(l.sqrMagnitude<.001f)return false;
+                return ShrineZandatsuBridge.CutPiece(piece,at,Vector3.Cross(l.normalized,o).normalized);
+            }
             if(Time.unscaledTime<nextLoosePieceCut || !ShrineZandatsuBridge.PieceCanBeCut(piece,PieceReady))
             {
                 // Wait in line: every request is kept (oldest dropped only past 128 waiting).
