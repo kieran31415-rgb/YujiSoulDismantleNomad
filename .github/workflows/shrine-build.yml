@@ -1,0 +1,30 @@
+name: Build SHRINE
+on:
+  push:
+    branches: [shrine-build]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile ShrineNomad.dll
+        working-directory: EditableSource
+        run: |
+          dotnet restore Shrine.csproj
+          dotnet build Shrine.csproj -c Release --no-restore 2>&1 | tee build.log
+          test ${PIPESTATUS[0]} -eq 0
+          cp bin/Release/net472/ShrineNomad.dll ../ShrineBeta/ShrineNomad.dll
+      - name: Commit compiled DLL back to the branch
+        if: always()
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -f ShrineBeta/ShrineNomad.dll EditableSource/build.log || true
+          git commit -m "CI: compiled ShrineNomad.dll [skip ci]" || echo "nothing to commit"
+          git push

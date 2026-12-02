@@ -1,0 +1,30 @@
+{
+  "$type": "ThunderRoad.ItemData, ThunderRoad",
+  "id": "SpellCleaveNomad",
+  "sensitiveContent": "None",
+  "sensitiveFilterBehaviour": "Discard",
+  "version": 4,
+  "displayName": "Cleave",
+  "description": "Magnetic hand contact works without the trigger. Press trigger on contact or hold it and swipe your hand across an NPC to cleave. 0.8s cooldown.",
+  "author": "Private Cleave test",
+  "valueType": "Gold",
+  "value": 0,
+  "rewardValue": 0,
+  "tier": 0,
+  "flags": "Spinnable",
+  "levelRequired": 0,
+  "type": "Spell",
+  "iconEffectId": "SpellOrbShrineVisible",
+  "pooledCount": 0,
+  "androidPooledCount": 0,
+  "mass": 1,
+  "drag": 1,
+  "angularDrag": 1,
+  "modules": [
+    {
+      "$type": "ThunderRoad.ItemModuleSpell, ThunderRoad",
+      "spellId": "CleaveNomad"
+    }
+  ],
+  "entityModules": []
+}
