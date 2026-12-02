@@ -149,6 +149,8 @@ namespace ShrineNomad
             if(fingerAnchors){t1=indexTip;t2=middleTip;}
             else{Vector3 c=front+aim*.125f;t1=c+up*.011f;t2=c-up*.011f;}
             Vector3 tips=(t1+t2)*.5f;
+            // R84: the head lines up with the pointed fingers (palm -> fingertips), not the draw line
+            if(fingerAnchors&&(tips-front).sqrMagnitude>.0004f){aim=(tips-front).normalized;up=Vector3.ProjectOnPlane(up,aim).normalized;side=Vector3.Cross(aim,up);}
             float form=now-bowStarted;
             if(!building)return;
             // the cupped fire it was drawn from goes out as the fingertips light
