@@ -541,7 +541,7 @@ namespace ShrineNomad
                 }
                 if(flames&&palm>0f)
                 {
-                    flames.PalmHeat(L,ShrineNomad.ShrineFocusTime.Now,palm,heat);flames.PalmHeat(R,ShrineNomad.ShrineFocusTime.Now,palm,heat);
+                    flames.PalmHeat(L,ShrineNomad.ShrineFocusTime.Now,palm,heat);flames.PalmHeat(R,ShrineNomad.ShrineFocusTime.Now,palm,heat);flames.HeatAir(user,L,R,ShrineNomad.ShrineFocusTime.Now,palm,heat);
                 }
                 // Pull the hands together once everything is ignited (or at once, without conditions): the arrow forms.
                 if((ready||easy)&&both&&sep<ShrineDomainConfig.ArrowTogether)
@@ -692,7 +692,7 @@ namespace ShrineNomad
                 else palmTimer=Mathf.Max(0f,palmTimer-dt*2.5f);
                 float palm=Mathf.Clamp01(palmTimer/ShrineDomainConfig.PalmHeatSeconds);
                 if(both){KeepIndexOpen(L);KeepIndexOpen(R);Haptic(L,.1f);Haptic(R,.1f);}
-                if(flames&&palm>0f){flames.PalmHeat(L,now,palm,1f);flames.PalmHeat(R,now,palm,1f);}
+                if(flames&&palm>0f){flames.PalmHeat(L,now,palm,1f);flames.PalmHeat(R,now,palm,1f);flames.HeatAir(user,L,R,now,palm,1f);}
                 if(both&&sep<ShrineDomainConfig.ArrowTogether)
                 {arrowHeld=true;arrowDrawnPulse=false;arrowSince=now;Haptic(L,1f);Haptic(R,1f);}
                 return false;

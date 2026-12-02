@@ -21,10 +21,12 @@ namespace ShrineNomad
     internal sealed class ShrineDomainSlashField
     {
         private const int Batches=20;
-        private const float Cycle=.42f;          // every batch flashes once per cycle
-        private const float PopIn=.018f;
-        private const float HoldUntil=.06f;
-        private const float Visible=.15f;        // ~7 batches visible at any moment
+        // R76: cuts hold for several anime drawings (measured on the Shibuya Furnace clip) instead of a 0.15 s blink;
+        // the count per batch drops to 70% so about the same number are on screen at once.
+        private const float Cycle=.60f;          // every batch flashes once per cycle
+        private const float PopIn=.02f;
+        private const float HoldUntil=.20f;
+        private const float Visible=.30f;        // ~10 batches visible at any moment
         private static readonly int ColorId=Shader.PropertyToID("_Color");
 
         private readonly Mesh[] meshes=new Mesh[Batches];
@@ -34,6 +36,7 @@ namespace ShrineNomad
         private readonly List<Color> colors=new List<Color>(8192);
         private readonly List<int> indices=new List<int>(24576);
         private Material material;
+        private readonly ShrineDomainCutChunks chunks=new ShrineDomainCutChunks();
         private Vector3 centre,shrineCentre;
         private bool built,hasShrine;
         private int seedBase;
@@ -94,7 +97,7 @@ namespace ShrineNomad
             uint state=(uint)(seedBase^(batch*7919+pass*104729+1))|1u;
             float radius=ShrineDomainConfig.Radius;
             // Normal density is 75% of the full field; holding the two-Dismantle sign restores 100%.
-            int count=Mathf.RoundToInt(StrokesPerBatch*(ShrineDomainController.SignHeld?1f:.75f));
+            int count=Mathf.RoundToInt(StrokesPerBatch*.70f*(ShrineDomainController.SignHeld?1f:.75f));
             vertices.Clear();colors.Clear();indices.Clear();
             Vector3 eyeFlat=new Vector3(eye.x,centre.y,eye.z);
             for(int s=0,attempts=0;s<count && attempts<count*3;attempts++)
@@ -124,7 +127,7 @@ namespace ShrineNomad
                 float length=Mathf.Lerp(10f,20f,Rand(ref state))
                     *(tier==0?1f:tier==1?1.6f:2.6f);
                 float width=Mathf.Lerp(.011f,.032f,Rand(ref state))*(tier==0?1f:tier==1?1.8f:3.2f)*Mathf.Lerp(.7f,1.2f,length/20f);   // thin cuts
-                float bend=(Rand(ref state)-.5f)*.12f*length;
+                Rand(ref state);float bend=0f;   // R76: every cut is a straight line (the draw keeps the random sequence)
                 Vector3 a=at-dir*(length*.5f),b=at+dir*(length*.5f);
                 if(HitsShrine(a,b))continue;
                 AddStroke(at,dir,length,width,bend,Rand(ref state));
@@ -140,8 +143,9 @@ namespace ShrineNomad
             builtPass[batch]=pass;
         }
 
-        private static readonly float[] StrokeU={0f,.12f,.3f,.5f,.7f,.88f,1f};
-        private static readonly float[] StrokeW={0f,.55f,.88f,1f,.88f,.55f,0f};
+        // R76: a finer lens - long needle tips, a full straight belly - 9 stations instead of 7.
+        private static readonly float[] StrokeU={0f,.05f,.15f,.30f,.5f,.70f,.85f,.95f,1f};
+        private static readonly float[] StrokeW={0f,.22f,.60f,.90f,1f,.90f,.60f,.22f,0f};
         /// <summary>A lens-shaped blade-cut on a slight arc: solid black core, thin white rim, needle
         /// tips. Two crossed planes so it reads from any side; the belly sits off-centre per stroke.</summary>
         private void AddStroke(Vector3 at,Vector3 direction,float length,float width,float bend,float skew)
@@ -155,18 +159,23 @@ namespace ShrineNomad
             for(int plane=0;plane<2;plane++)
             {
                 Vector3 side=plane==0?normal:cross;
-                Vector3 bendDir=plane==0?cross:normal;
+                // R76: both planes bend the SAME way. Before, plane 0 bowed along `cross` and plane 1 along `normal`,
+                // so one stroke showed as two arcs bowing apart - a sideways "()" eye shape - from most angles.
+                Vector3 bendDir=cross;
                 for(int layer=0;layer<2;layer++)
                 {
                     bool core=layer==1;
-                    float w=core?width*.80f:width;
+                    float w=core?width*.76f:width;
                     float scale=core?.985f:1f;
                     // Open domain: black cuts with a thin white rim. Closed domain (black chamber):
                     // white cuts with a thin dark rim so they read against the dark.
                     // Same look in the closed domain as in the open one (was pure white there), through the
                     // "Slash Colour" visual setting.
                     Color mid=core?ShrineDismantleVisibility.Core(new Color(0f,0f,0f,1f))
-                                  :ShrineDismantleVisibility.Rim(new Color(.9f,.91f,.94f,.8f));
+                                  :ShrineDismantleVisibility.Rim(new Color(.96f,.97f,1f,.92f));
+                    // R76: a hairline's rim was wider than its own black core, so far cuts read pale; the rim now
+                    // fades on thin cuts (they read black, like the anime's lattice) and stays crisp on thick ones.
+                    if(!core)mid.a*=Mathf.Lerp(.25f,1f,Mathf.Clamp01((width-.012f)/.03f));
                     int first=vertices.Count;
                     for(int i=0;i<n;i++)
                     {
@@ -193,6 +202,8 @@ namespace ShrineNomad
             float ramp=Mathf.Clamp01(elapsed/ShrineDomainConfig.SlashRampSeconds);
             Camera camera=Camera.main;
             Vector3 eye=camera?camera.transform.position:centre;
+            try{chunks.Draw(elapsed,fade*ramp,eye);}
+            catch(System.Exception e){if(!chunkError){chunkError=true;Debug.LogError("[SHRINE Domain] cut chunks failed: "+e);}}
             bool rebuilt=false;
             int active=Mathf.Max(1,Mathf.CeilToInt(ramp*Batches));
             for(int b=0;b<Batches;b++)
@@ -217,8 +228,10 @@ namespace ShrineNomad
             }
         }
 
+        private bool chunkError;
         internal void Destroy()
         {
+            chunks.Destroy();
             for(int i=0;i<Batches;i++)if(meshes[i]){Object.Destroy(meshes[i]);meshes[i]=null;}
             if(material){ShrineDomainShared.ReleaseMaterial(material);material=null;}
             built=false;hasShrine=false;

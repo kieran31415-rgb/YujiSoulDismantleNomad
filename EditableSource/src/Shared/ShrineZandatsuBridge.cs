@@ -114,11 +114,15 @@ namespace ShrineNomad
             return instance;
         }
 
-        /// <summary>R74: the SHRINE-augmented Zandatsu (plane orders: instant, unlimited, every piece) is installed.</summary>
+        /// <summary>R74: plane orders (instant, unlimited, every piece) are available - from a SHRINE-augmented Zandatsu,
+        /// or (R76) run by SHRINE itself against a vanilla Zandatsu (ShrineZandatsuPlanes).</summary>
         internal static bool Planes
         {
-            get { Resolve(); return planeCut != null; }
+            get { Resolve(); return planeCut != null || ShrineZandatsuPlanes.Available; }
         }
+
+        /// <summary>R76: the live ZandatsuScript, for ShrineZandatsuPlanes.</summary>
+        internal static object LiveScript() { return Instance(); }
 
         internal static bool Available
         {
@@ -164,6 +168,13 @@ namespace ShrineNomad
                 if (!PlaneNormal(wristToFingers, surfaceOutward, out pn)) return false;
                 try { return (int)planeCut.Invoke(null, new object[] { creature, part, point, pn, reach }) > 0; }
                 catch (Exception e) { Debug.LogWarning("[SHRINE ZANDATSU] CutPlane: " + e.GetBaseException().Message); return false; }
+            }
+            if (ShrineZandatsuPlanes.Available)
+            {
+                // R76: vanilla Zandatsu, plane orders run by SHRINE (no edited Zandatsu needed).
+                Vector3 pn;
+                if (!PlaneNormal(wristToFingers, surfaceOutward, out pn)) return false;
+                return ShrineZandatsuPlanes.CutPlane(creature, part, point, pn, reach) > 0;
             }
             if (publicTryCleave != null)
             {
@@ -271,6 +282,8 @@ namespace ShrineNomad
                 try { return (int)piecePlaneCut.Invoke(null, new object[] { piece, at, planeNormal, 1.5f }) > 0; }
                 catch (Exception e) { Debug.LogWarning("[SHRINE ZANDATSU] CutPiecePlane: " + e.GetBaseException().Message); return false; }
             }
+            if (ShrineZandatsuPlanes.Available)
+                return ShrineZandatsuPlanes.CutPiecePlane(piece, at, planeNormal, 1.5f) > 0;   // R76: vanilla Zandatsu
             if (cutPiece == null) return false;
             try
             {

@@ -23,9 +23,18 @@ namespace ShrineNomad
         // Shell 2 = outer, 1 = middle, 0 = core; B = the half facing away from you, F = the half facing you.
         internal const int Sky=0,Ray=1,Ring=2,GroundGlow=3,Vein=4,Sh2B=5,Sh1B=6,FilB=7,Sh0B=8,Sh0F=9,Halo=10,Sh1F=11,
             Sh2F=12,FilF=13,Pillar=14,Stream=15,Core=16,Lines=17,Spark=18,Smoke=19,Flash=20,Flare=21;
-        internal const int Count=22;
+        // R76: untextured batches for the Furnace / Domain Furnace port (domain_ritual3.py): heat marks lying on the
+        // hands (Flake) and the six onion shells of the heated air, each split into its back and front half.
+        internal const int Flake=22,AirB0=23,AirF0=29;
+        internal const int Count=35;
         private static readonly string[] BatchTex={"glow","ray","ring","glow","line","flow","flow","line","flow","flow","glow",
-            "flow","flow","line","flame","wisp","line","line","spark","smoke","glow","flare"};
+            "flow","flow","line","flame","wisp","line","line","spark","smoke","glow","flare",
+            "solid","solid","solid","solid","solid","solid","solid","solid","solid","solid","solid","solid","solid"};
+        // Draw order (the preview's ORDER): air back halves outer->inner before the shells, air front halves
+        // inner->outer just before the core's front half, the heat marks last.
+        private static readonly int[] DrawOrder={Sky,Ray,Ring,GroundGlow,Vein,AirB0,AirB0+1,AirB0+2,AirB0+3,AirB0+4,AirB0+5,
+            Sh2B,Sh1B,FilB,Sh0B,AirF0+5,AirF0+4,AirF0+3,AirF0+2,AirF0+1,AirF0,Sh0F,Halo,Sh1F,Sh2F,FilF,Pillar,Stream,Core,Lines,
+            Spark,Smoke,Flash,Flare,Flake};
         private static Material[] materials;
         private static int[] queueOf;
 
@@ -48,6 +57,26 @@ namespace ShrineNomad
         }
 
         internal int VertexCount{get{int n=0;for(int i=0;i<Count;i++)n+=v[i].Count;return n;}}
+        /// <summary>Writes every batch's current vertex count into mark (length Count), so geometry added after it can be
+        /// post-processed (scaled, faded) with Vertices/Colors.</summary>
+        internal void Mark(int[] mark){for(int i=0;i<Count;i++)mark[i]=v[i].Count;}
+        internal List<Vector3> Vertices(int b){return v[b];}
+        internal List<Color> Colors(int b){return c[b];}
+        /// <summary>Fades vertices within `reach` of the eye down to `floor` alpha (never fire in your eyes).</summary>
+        internal void FadeNear(float reach,float floor)
+        {
+            float r2=reach*reach;
+            for(int b=0;b<Count;b++)
+            {
+                List<Vector3> vv=v[b];List<Color> cc=c[b];
+                for(int i=0;i<vv.Count;i++)
+                {
+                    float d2=(vv[i]-eye).sqrMagnitude;
+                    if(d2>=r2)continue;
+                    Color col=cc[i];col.a*=Mathf.Lerp(floor,1f,Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(reach*.35f,reach,Mathf.Sqrt(d2))));cc[i]=col;
+                }
+            }
+        }
 
         // ---- primitives -------------------------------------------------------------------------------
         private void Quad(int b,Vector3 p0,Vector3 p1,Vector3 p2,Vector3 p3,Vector2 a0,Vector2 a1,Vector2 a2,Vector2 a3,Color c0,Color c1,Color c2,Color c3)
@@ -148,7 +177,7 @@ namespace ShrineNomad
             }
             Shader shader=Shader.Find("Sprites/Default");
             materials=new Material[Count];queueOf=new int[Count];
-            for(int k=0;k<Count;k++)queueOf[k]=3120+k;   // draw order = batch index
+            for(int k=0;k<Count;k++)queueOf[DrawOrder[k]]=3120+k;
             for(int i=0;i<Count;i++)
             {
                 if(!shader)continue;
@@ -188,6 +217,7 @@ namespace ShrineNomad
         {
             Texture2D tex;
             if(cache.TryGetValue(name,out tex) && tex)return tex;
+            if(name=="solid"){tex=Texture2D.whiteTexture;cache[name]=tex;return tex;}
             bool repeatV=name=="flame"||name=="ribbon"||name=="flow"||name=="wisp";
             bool repeatU=name=="flow";
             try
