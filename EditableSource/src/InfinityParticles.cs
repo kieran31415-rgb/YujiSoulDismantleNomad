@@ -286,7 +286,7 @@ namespace InfinityNomad
                 tr.frame = frame;
                 if (tr.push)
                 {
-                    if (d < range) pos += nrm * ((range - d) * Mathf.Min(1f, simDt * 14f));
+                    if (d < range) pos += nrm * (range - d);   // born inside (a blast next to you): out to the edge at once
                     float inward = Vector3.Dot(vel, nrm);
                     if (inward < 0f) vel -= nrm * inward;
                     tr.pos = pos;

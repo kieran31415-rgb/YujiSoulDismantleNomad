@@ -115,8 +115,9 @@ namespace InfinityNomad
             }
             if (time != EventTime.OnStart) return;
             bool block, withStatus = false;
-            try { block = ShouldBlock(ci, out withStatus); }
-            catch (Exception) { block = false; }
+            if (InfinitySettings.TestingMode) return;   // testing: whatever reaches you counts (and is logged)
+            try { ShouldBlock(ci, out withStatus); } catch (Exception) { }
+            block = true;   // Infinity up and not testing: nothing hurts you
             if (!block) return;
             ci.damageStruct.active = false;
             ci.ignoreDamage = true;

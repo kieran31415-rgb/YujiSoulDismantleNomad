@@ -55,6 +55,9 @@ namespace InfinityNomad
             public bool straining;
             public float calmUntil = -10f;
             public float pullUntil = -10f;
+            public float pushStart = -10f, pushUntil = -10f;   // being eased back out of Infinity after giving up
+            public Vector3 pushDir;
+            public bool cancelPending;
             public float fullSpeed = MinFullSpeed;   // how fast their attacks come at full speed (m/s), fading
             public bool moveSet;
             public float moveFactor = 1f;
@@ -324,6 +327,25 @@ namespace InfinityNomad
 
         private static void Steer(Fighter f, Reading r, bool attacking, float hard, float dt, float now)
         {
+            if (now < f.pushUntil)
+            {
+                // Giving up: frozen where they are, they're eased straight back out of Infinity; only once their weapon
+                // and limbs are clear do they move again (so the attack ending can't sweep through you).
+                f.k = Floor;
+                f.Push(f.k);
+                Write(f);
+                StepBack(f, dt, now);
+                if (now + dt >= f.pushUntil && r.nearest < 0.3f && now - f.pushStart < 1.2f) f.pushUntil = now + dt * 2f;
+                return;
+            }
+            if (f.pushUntil > 0f)
+            {
+                f.pushUntil = -10f;
+                if (f.cancelPending) CancelAttack(f.creature);
+                f.cancelPending = false;
+                f.pullUntil = now + PullBackTime;
+                f.calmUntil = now + PullBackTime;
+            }
             bool pulling = now < f.pullUntil;
             // Pulling back after giving up: only a real push in counts, so the pull back itself is never held.
             bool press = r.press && (!pulling || r.strong);
@@ -440,9 +462,14 @@ namespace InfinityNomad
         /// <summary>They can't get through: the attack is called off, they pull back and choose another.</summary>
         private static void GiveUp(Fighter f, float now, bool attacking)
         {
-            if (attacking) CancelAttack(f.creature);
-            f.calmUntil = now + PullBackTime;
-            f.pullUntil = now + PullBackTime;
+            f.cancelPending = attacking;
+            f.pushStart = now;
+            f.pushUntil = now + StepBackTime;
+            Creature player = InfinityPlayer.Creature;
+            Vector3 away = f.creature && player ? f.creature.transform.position - player.transform.position : Vector3.zero;
+            away.y = 0f;
+            f.pushDir = away.sqrMagnitude > 1e-4f ? away.normalized : (f.creature ? -f.creature.transform.forward : Vector3.zero);
+            f.calmUntil = now + StepBackTime + PullBackTime;
             f.strain = 0f;
             f.straining = false;
             if (attacking) Debug.Log("[Infinity] " + Name(f) + " gave up the attack");
@@ -462,6 +489,24 @@ namespace InfinityNomad
             {
                 if (!loggedCancelError) { loggedCancelError = true; Debug.LogWarning("[Infinity] Could not call off an attack: " + e.Message); }
             }
+        }
+
+        private const float StepBackTime = 0.45f;
+        private const float StepBackSpeed = 1.6f;   // m/s: about 0.7m over the step back
+
+        private static void StepBack(Fighter f, float dt, float now)
+        {
+            try
+            {
+                Creature c = f.creature;
+                if (!c || !c.locomotion || c.locomotion.physicBody == null) return;
+                Rigidbody rb = c.locomotion.physicBody.rigidBody;
+                if (!rb) return;
+                float t = Mathf.Clamp01((now - f.pushStart) / StepBackTime);
+                float speed = StepBackSpeed * Mathf.Sin(Mathf.PI * Mathf.Min(t, 1f)) * 1.57f;   // eases in and out
+                rb.position += f.pushDir * speed * dt;
+            }
+            catch (Exception) { }
         }
 
         private static string Name(Fighter f)

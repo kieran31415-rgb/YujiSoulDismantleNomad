@@ -71,6 +71,12 @@ namespace InfinityNomad
         [ModOptionOrder(5)]
         public static bool ShowOnWheel = true;
 
+        [ModOptionCategory(Category, CategoryOrder)]
+        [ModOption("Testing Mode",
+            "On (default for now): anything that gets through Infinity still hurts you and is logged, so leaks show. Off: while Infinity is up you take no damage at all.")]
+        [ModOptionOrder(6)]
+        public static bool TestingMode = true;
+
         /// <summary>Where the shell starts, in metres from the body.</summary>
         internal static float Range { get { return Mathf.Clamp(InfinityRange, 1, 50) * 0.01f; } }
 
