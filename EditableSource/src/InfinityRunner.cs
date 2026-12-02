@@ -11,7 +11,7 @@ namespace InfinityNomad
     /// </summary>
     public sealed class InfinityLoader : ThunderScript
     {
-        internal const string Version = "1.4.5";
+        internal const string Version = "1.4.6";
         internal static string Root;
 
         public override void ScriptLoaded(ModManager.ModData modData)

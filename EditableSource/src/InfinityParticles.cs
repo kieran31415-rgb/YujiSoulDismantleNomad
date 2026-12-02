@@ -476,7 +476,9 @@ namespace InfinityNomad
             if (bodyMask >= 0 && bodyMaskFor == player) return;
             bodyMaskFor = player;
             // The layers only your body is on (your body, your hands and feet, your footing).
-            bodyMask = LayerMask.GetMask(new[] { "Avatar", "PlayerHandAndFoot", "PlayerLocomotion" });
+            // Your hands and feet keep their contact, so you can still bat embers and sparks aside (any burn that
+            // comes with it is taken off the same frame).
+            bodyMask = LayerMask.GetMask(new[] { "Avatar", "PlayerLocomotion" });
         }
 
         private static void Shield(Sys s)
