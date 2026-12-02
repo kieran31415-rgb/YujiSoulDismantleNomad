@@ -238,7 +238,10 @@ namespace ShrineNomad
         // were overwritten), loose pieces kept a single waiting cut, and both were spaced 0.2-0.25s: when slashes
         // were spammed only about one in five actually cut. Now the queues are FIFO and the spacing is one frame-ish.
         private const float CorpseCutSpacing=.05f;
-        private const float LoosePieceSpacing=.05f;
+        private const float LoosePieceSpacing=.02f;
+        /// <summary>R73: Zandatsu's "piece just made" wait (0.23s) runs on GAME time, so in Hyperfocus (time x0.15)
+        /// a fresh piece stayed uncuttable for ~1.5s of real time. Ask for the same wait in REAL time instead.</summary>
+        private static float PieceReady{get{return Mathf.Max(.02f,.23f*Mathf.Clamp01(Time.timeScale));}}
         private const int MaxJobs=128,MaxPendingPieces=128;
         private struct PieceJob{internal Component piece;internal Vector3 at,axis,normal;internal float until;}
         private static readonly List<PieceJob> pendingPieces=new List<PieceJob>();
@@ -269,7 +272,7 @@ namespace ShrineNomad
             var chosen=new List<RagdollPart>{first.part};
             var at=new List<Vector3>{o};
             ShrineTechniqueCutQueue queue=Ensure();
-            float now=ShrineNomad.ShrineFocusTime.Now;
+            float now=Time.unscaledTime;
             int added=0;
             foreach(RagdollPart part in first.creature.ragdoll.parts)
             {
@@ -352,7 +355,7 @@ namespace ShrineNomad
         {
             if(!hit.Valid)return false;
             ShrineTechniqueCutQueue queue=Ensure();
-            float now=ShrineNomad.ShrineFocusTime.Now;
+            float now=Time.unscaledTime;
             if(hit.creature.isKilled)
             {
                 // Corpse cuts are spaced a frame-ish apart; a cut that is too soon waits in line (never dropped).
@@ -397,17 +400,17 @@ namespace ShrineNomad
             Vector3 surfaceAxis,Vector3 normal)
         {
             if(!piece || ShrineZandatsuBridge.PieceDead(piece) || !ShrineZandatsuBridge.RecutPieces)return false;
-            if(ShrineNomad.ShrineFocusTime.Now<nextLoosePieceCut || !ShrineZandatsuBridge.PieceCanBeCut(piece,.23f))
+            if(Time.unscaledTime<nextLoosePieceCut || !ShrineZandatsuBridge.PieceCanBeCut(piece,PieceReady))
             {
                 // Wait in line: every request is kept (oldest dropped only past 128 waiting).
                 Ensure();
                 if(pendingPieces.Count>=MaxPendingPieces)pendingPieces.RemoveAt(0);
-                pendingPieces.Add(new PieceJob{piece=piece,at=at,axis=surfaceAxis,normal=normal,until=ShrineNomad.ShrineFocusTime.Now+4f});
+                pendingPieces.Add(new PieceJob{piece=piece,at=at,axis=surfaceAxis,normal=normal,until=Time.unscaledTime+6f});
                 return true;
             }
             // One expensive loose-piece mesh rebuild at a time. The Quest
             // logs include 100-300+ms Zandatsu jobs, not frame-time tasks.
-            nextLoosePieceCut=ShrineNomad.ShrineFocusTime.Now+LoosePieceSpacing;
+            nextLoosePieceCut=Time.unscaledTime+LoosePieceSpacing;
             Vector3 outward=normal.sqrMagnitude>.01f?normal.normalized:Vector3.up;
             Vector3 line=Vector3.ProjectOnPlane(surfaceAxis,outward);
             if(line.sqrMagnitude<.001f)return false;
@@ -421,24 +424,24 @@ namespace ShrineNomad
         {
             if(pendingPieces.Count>0)
             {
-                float now=ShrineNomad.ShrineFocusTime.Now;
+                float now=Time.unscaledTime;
                 pendingPieces.RemoveAll(j=>!j.piece || now>j.until || ShrineZandatsuBridge.PieceDead(j.piece));
                 // The first waiting cut whose piece is ready goes now (one per spacing).
                 if(now>=nextLoosePieceCut)
                     for(int k=0;k<pendingPieces.Count;k++)
                     {
                         PieceJob j=pendingPieces[k];
-                        if(!ShrineZandatsuBridge.PieceCanBeCut(j.piece,.23f))continue;
-                        pendingPieces.RemoveAt(k);
+                        if(!ShrineZandatsuBridge.PieceCanBeCut(j.piece,PieceReady))continue;
+                        pendingPieces.RemoveAt(k);k--;
                         try{RequestPiece(j.piece,j.at,j.axis,j.normal);}catch(Exception e){Debug.LogWarning("[SHRINE COMBAT] Piece retry: "+e.Message);}
-                        break;
+                        if(Time.unscaledTime<nextLoosePieceCut)break;   // spacing reached: rest next frame
                     }
             }
             for(int i=jobs.Count-1;i>=0;i--)
             {
                 Job j=jobs[i];
                 Creature npc=j.hit.creature;
-                float now=ShrineNomad.ShrineFocusTime.Now;
+                float now=Time.unscaledTime;
                 if(!npc || !npc.gameObject.activeInHierarchy || (npc.isKilled && j.watch)){jobs.RemoveAt(i);continue;}
                 if(now>=j.expires)
                 {
