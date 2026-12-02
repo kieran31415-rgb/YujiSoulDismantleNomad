@@ -168,6 +168,15 @@ namespace Zandatsu
         {
             base.ScriptEnable();
             live = this;
+            // SHRINE: several cuts at once each run nested Parallel.For work on the thread pool; Mono adds threads
+            // slowly (about one every 0.5 s), so a burst of cuts queued behind a too-small pool. Start it warm.
+            try
+            {
+                System.Threading.ThreadPool.GetMinThreads(out int workers, out int io);
+                int want = Mathf.Max(workers, Environment.ProcessorCount * 2);
+                if (want > workers) System.Threading.ThreadPool.SetMinThreads(want, io);
+            }
+            catch (Exception e) { Debug.LogWarning("[Zandatsu] thread pool: " + e.Message); }
             EventManager.onCreatureHit += OnCreatureHit;
             EventManager.onLevelUnload += OnLevelUnload;
             EventManager.onCreatureDespawn += OnCreatureDespawn;

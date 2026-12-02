@@ -344,11 +344,14 @@ namespace Zandatsu
             var parent = new int[n];
             for (int i = 0; i < n; i++) parent[i] = i;
 
-            var weld = new Dictionary<Vector3Int, int>(n);
+            // SHRINE: one packed 64-bit key per millimetre cell (same cells as before, cheaper to hash than Vector3Int).
+            var weld = new Dictionary<long, int>(n);
             for (int i = 0; i < n; i++)
             {
                 Vector3 p = m.v[i];
-                var key = new Vector3Int(Mathf.RoundToInt(p.x * 1000f), Mathf.RoundToInt(p.y * 1000f), Mathf.RoundToInt(p.z * 1000f));
+                long key = ((long)(Mathf.RoundToInt(p.x * 1000f) & 0x1FFFFF) << 42) |
+                           ((long)(Mathf.RoundToInt(p.y * 1000f) & 0x1FFFFF) << 21) |
+                           (long)(Mathf.RoundToInt(p.z * 1000f) & 0x1FFFFF);
                 if (weld.TryGetValue(key, out int j)) Union(parent, i, j);
                 else weld[key] = i;
             }
@@ -360,12 +363,14 @@ namespace Zandatsu
                 }
 
             var compOf = new int[n];
-            var rootToComp = new Dictionary<int, int>();
+            var rootToComp = new int[n];   // SHRINE: array instead of a dictionary (roots are vertex indices)
+            for (int i = 0; i < n; i++) rootToComp[i] = -1;
             var compSize = new List<int>();
             for (int i = 0; i < n; i++)
             {
                 int r = Find(parent, i);
-                if (!rootToComp.TryGetValue(r, out int c))
+                int c = rootToComp[r];
+                if (c < 0)
                 {
                     c = compSize.Count;
                     rootToComp[r] = c;
@@ -394,18 +399,43 @@ namespace Zandatsu
             }
 
             // body -> comp -> bounds of the vertices that body dominates.
-            var perBody = new Dictionary<int, Dictionary<int, Bounds>>();
+            // SHRINE: min/max per (body, component) gathered in flat arrays (one slot lookup per vertex instead of two
+            // dictionary lookups and a Bounds copy), then turned into the same per-body bounds as before.
+            var slotOf = new Dictionary<long, int>();
+            var smin = new List<Vector3>();
+            var smax = new List<Vector3>();
+            var sbody = new List<int>();
+            var scomp = new List<int>();
+            int lastBody = int.MinValue, lastComp = -1, lastSlot = -1;
             for (int i = 0; i < n; i++)
             {
                 int body = m.w[i].boneIndex0;
-                if (!perBody.TryGetValue(body, out Dictionary<int, Bounds> byComp))
-                {
-                    byComp = new Dictionary<int, Bounds>();
-                    perBody[body] = byComp;
-                }
                 int c = compOf[i];
-                if (byComp.TryGetValue(c, out Bounds bb)) { bb.Encapsulate(m.v[i]); byComp[c] = bb; }
-                else byComp[c] = new Bounds(m.v[i], Vector3.zero);
+                int slot;
+                if (body == lastBody && c == lastComp) slot = lastSlot;
+                else
+                {
+                    long key = ((long)body << 32) | (uint)c;
+                    if (!slotOf.TryGetValue(key, out slot))
+                    {
+                        slot = smin.Count;
+                        slotOf[key] = slot;
+                        smin.Add(m.v[i]); smax.Add(m.v[i]); sbody.Add(body); scomp.Add(c);
+                    }
+                    lastBody = body; lastComp = c; lastSlot = slot;
+                }
+                Vector3 v = m.v[i];
+                smin[slot] = Vector3.Min(smin[slot], v);
+                smax[slot] = Vector3.Max(smax[slot], v);
+            }
+            var perBody = new Dictionary<int, Dictionary<int, Bounds>>();
+            for (int k = 0; k < smin.Count; k++)
+            {
+                if (!perBody.TryGetValue(sbody[k], out Dictionary<int, Bounds> byComp))
+                    perBody[sbody[k]] = byComp = new Dictionary<int, Bounds>();
+                var bb = new Bounds();
+                bb.SetMinMax(smin[k], smax[k]);
+                byComp[scomp[k]] = bb;
             }
 
             var cparent = new int[compCount];
@@ -469,7 +499,8 @@ namespace Zandatsu
                 finalGroup[g] = best;
             }
 
-            var outIndex = new Dictionary<int, int>();
+            var outIndex = new int[groupCount];   // SHRINE: array instead of a dictionary
+            for (int g = 0; g < groupCount; g++) outIndex[g] = -1;
             var result = new List<MeshData>();
             var vmap = new int[n];
             // The biggest chunk (usually what stays the creature, which is only needed until its recipe is made) takes a
@@ -481,7 +512,8 @@ namespace Zandatsu
             {
                 int g = finalGroup[groupOf[compOf[i]]];
                 if (g < 0) { vmap[i] = -1; continue; }
-                if (!outIndex.TryGetValue(g, out int oi))
+                int oi = outIndex[g];
+                if (oi < 0)
                 {
                     oi = result.Count;
                     outIndex[g] = oi;
