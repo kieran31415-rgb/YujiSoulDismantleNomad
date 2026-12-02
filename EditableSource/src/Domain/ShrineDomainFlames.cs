@@ -310,9 +310,9 @@ namespace ShrineNomad
                         float th=6.2832f*H(hk2,1);
                         Vector3 dir=Norm(right*(Cos(th)*(1f+1.2f*span))+fwd*(Sin(th)*.7f));
                         float outD=Rw*EaseOut(a)*(.45f+.55f*H(hk2,2));
-                        float up=.35f+.9f*H(hk2,3)+Hd*.55f*Mathf.Pow(a,1.3f)*(.5f+.6f*H(hk2,4));
+                        float up=.35f+.9f*H(hk2,3)+Hd*.85f*Mathf.Pow(a,1.3f)*(.5f+.6f*H(hk2,4));
                         Vector3 c=feet+dir*(.2f+outD)+Vector3.up*up;
-                        float r=(.22f+Rw*.30f*Mathf.Sqrt(a))*(.7f+.6f*H(hk2,5));
+                        float r=(.22f+Rw*.34f*Mathf.Sqrt(a))*(.7f+.6f*H(hk2,5));
                         float env=Smooth(a/.1f)*(1f-Smooth((a-.55f)/.45f));
                         Color core=AgeCore(a),edge=new Color(core.r*.75f,core.g*.35f,core.b*.4f,1f);
                         Billow(c,r,r*(.8f+.3f*H(hk2,6)),core,edge,.5f*g*env,hk2,now);
