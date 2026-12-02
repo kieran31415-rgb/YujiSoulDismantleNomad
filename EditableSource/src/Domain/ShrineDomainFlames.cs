@@ -152,29 +152,70 @@ namespace ShrineNomad
                 float hot=Math.Max(Smooth((pk-.6f)/.4f),Smooth(hk/.3f)),band=Smooth((pk-.35f)/.4f)*(1f-.7f*hot);
                 // R79: the blotches and the warming are painted on the hand's own skin (ShrineHandHeatSkin) - they sit on
                 // the palm and bend with the fingers, nothing passes through the hand.
-                // flame sheath licking up every finger (heat stage)
-                float fl=Math.Max(.75f*Smooth((pk-.65f)/.35f),Smooth((hk-.05f)/.4f));
+                // R80: the flame hugging each finger's outline (previewed on the real hand): only the half of a wavy
+                // shell that faces away from you is drawn, depth-tested against your hand, so the finger hides the middle
+                // and a flame band shows round its silhouette - never over it. Orange outside, yellow-white inside,
+                // tongues rising off the fingertips.
+                float fl=Math.Max(Smooth((pk-.65f)/.35f),Smooth(hk/.3f));
                 if(fl>.01f&&building)
                 {
-                    for(int i=0;i<5;i++)
-                    {
-                        if(!hasFinger[i])continue;
-                        float r0=FingerRad[i],r1=r0*.9f,r2=r0*.8f;
-                        sh[0]=segA[i,0];sh[1]=segB[i,0];sh[2]=segB[i,1];sh[3]=segB[i,2];
-                        Vector3 up_=Norm(Norm(sh[3]-sh[2])*.4f+Vector3.up*.6f);
-                        float ext=(.012f+.02f*fl)*(1f+.3f*Sin(now*7f+i*1.7f));
-                        sh[4]=sh[3]+up_*(ext*.5f);sh[5]=sh[3]+up_*ext;
-                        float k=(.6f+.4f*fl)*1.75f;
-                        shR[0]=r0*1.9f*k;shR[1]=r0*1.8f*k;shR[2]=r1*1.75f*k;shR[3]=r2*1.7f*k;shR[4]=r2*1.7f*1.5f*fl;shR[5]=r2*1.7f*.9f*fl;
-                        for(int j=0;j<4;j++)shA[j]=fl*.7f;shA[4]=fl*.45f;shA[5]=0f;
-                        for(int j=0;j<6;j++)shV[j]=j/5f*1.4f-now*2.2f;
-                        Layered(fx,sh,shR,shA,6,shV,now,31+i+s*7,.55f,null,false);
-                    }
-                    Color g=HeatRamp(.75f);
-                    fx.Billboard(ShrineFugaFx.GroundGlow,pc+n*.02f+f*.03f,.35f+.25f*fl,0f,new Color(g.r*.7f,g.g*.45f,g.b*.3f,.55f*fl));
+                    ShrineHandHeatSkin sk=rightHand?skinR:skinL;
+                    if(sk!=null)for(int i=0;i<5;i++)if(sk.FingerStations(i,stC,stR))Aura(i,now,fl);
                 }
             }
             catch(Exception e){LogOnce("palm heat",e);}
+        }
+
+        private static readonly Vector3[] stC=new Vector3[ShrineHandHeatSkin.Stations];
+        private static readonly float[] stR=new float[ShrineHandHeatSkin.Stations];
+        private static readonly Vector3[] auP=new Vector3[ShrineHandHeatSkin.Stations+3];
+        private static readonly float[] auR=new float[ShrineHandHeatSkin.Stations+3];
+        private static readonly List<int> auIdx=new List<int>(512);
+        private static readonly Color[] AuIn={C4(1.5f,.42f,.10f,1f),C4(2.2f,1.6f,.55f,1f)},AuOut={C4(1.9f,.80f,.20f,1f),C4(2.5f,2.3f,1.5f,1f)};
+        private void Aura(int fi,float now,float k)
+        {
+            const int S=ShrineHandHeatSkin.Stations;
+            Vector3 eye=fx.eye,up=Vector3.up;
+            Vector3 tipd=Norm(stC[S-1]-stC[S-2]);
+            for(int layer=0;layer<2;layer++)
+            {
+                float scale=layer==0?1f+1.25f*k:1f+.55f*k;float amax=layer==0?.95f:1f;int M=layer==0?16:14;
+                int batch=layer==0?ShrineFugaFx.Sh2B:ShrineFugaFx.Sh1B;
+                for(int j=0;j<S;j++){auP[j]=stC[j];auR[j]=stR[j]*scale;}
+                float tipR=auR[S-1],flk=.5f+.5f*Sin(now*7f+fi*1.3f);
+                auP[S]=stC[S-1]+tipd*(tipR*.55f)+up*(tipR*.25f*k);auR[S]=tipR*.9f;
+                auP[S+1]=stC[S-1]+tipd*(tipR*.85f)+up*(tipR*(.75f+.25f*flk)*k);auR[S+1]=tipR*.6f;
+                auP[S+2]=stC[S-1]+tipd*tipR+up*(tipR*(1.5f+.5f*flk)*k);auR[S+2]=tipR*.08f;
+                int NN=S+3,at=0;Vector3 aPrev=Vector3.zero;
+                for(int j=0;j<NN;j++)
+                {
+                    Vector3 T=Norm(auP[Math.Min(NN-1,j+1)]-auP[Math.Max(0,j-1)]);
+                    Vector3 a_,b_;
+                    if(j==0){Basis(T,Vector3.up,out a_,out b_);}
+                    else{a_=Norm(aPrev-T*Vector3.Dot(T,aPrev));if(a_.sqrMagnitude<.5f)Basis(T,Vector3.up,out a_,out b_);b_=Vector3.Cross(T,a_);}
+                    aPrev=a_;float s=j/(float)(NN-1);
+                    for(int i=0;i<=M;i++)
+                    {
+                        float th=6.2832f*i/M;Vector3 rad=a_*Cos(th)+b_*Sin(th);
+                        float wob=1f+.13f*Bulge(th,s*.8f,now*1.6f,fi*1.7f+layer*2.1f)*(.5f+.5f*s);
+                        float rise=Math.Max(0f,Vector3.Dot(rad,up));
+                        Vector3 p=auP[j]+rad*(auR[j]*wob)+up*(auR[j]*1.1f*rise*rise*rise*k*(.65f+.35f*Sin(now*6f+s*5f+fi*1.9f)));
+                        float w=Vector3.Dot(rad,Norm(eye-p));
+                        float edge=Smooth((-w-.02f)/.25f);
+                        Color col=Mix(AuIn[layer],AuOut[layer],Smooth((-w-.3f)/.6f));col.a=amax*k*edge;
+                        gP[at]=p;gC[at]=col;gUV[at]=new Vector2(i/(float)M*2f,s*1.4f-now*2.4f);gSide[at]=w;at++;
+                    }
+                }
+                auIdx.Clear();
+                for(int j=0;j<NN-1;j++)
+                    for(int i=0;i<M;i++)
+                    {
+                        int a0=j*(M+1)+i,a1=a0+1,b0=a0+M+1,b1=b0+1;
+                        if(gSide[a0]+gSide[a1]+gSide[b0]+gSide[b1]>=0f)continue;   // the half facing you is not drawn
+                        auIdx.Add(a0);auIdx.Add(a1);auIdx.Add(b1);auIdx.Add(a0);auIdx.Add(b1);auIdx.Add(b0);
+                    }
+                if(auIdx.Count>0)fx.Tris(batch,fx.AddVerts(batch,gP,gUV,gC,NN*(M+1)),auIdx);
+            }
         }
 
         // ================================================================ the heated air
