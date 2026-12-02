@@ -229,6 +229,7 @@ namespace InfinityNomad
         // Before the physics step.
         internal static void FixedTick()
         {
+            tickCount++;
             HookHits();
             if (!InfinityState.Active || !InfinityShell.Ready)
             {
@@ -290,6 +291,7 @@ namespace InfinityNomad
                     }
                     else LimitApproach(h, n, (d - next) / dt);
                 }
+                if ((tickCount & 1) == 0) Ignore(h.colliders, true, 0f, true);
                 Tock(h, dt);
                 KeepProjectileAlive(h);
             }
@@ -315,7 +317,9 @@ namespace InfinityNomad
                     // Infinity is up, held or not; contact comes back half a second after it leaves your surroundings.
                     {
                         Collider[] near = Colliders(rb);
-                        if (near.Length > 0) { Ignore(near, true); Ignore(near, false, 0.5f); }
+                        // (re-applied every other step: the game switches weapon colliders off and on, and Unity forgets
+                        // ignored contacts whenever it does, which is how blades kept landing)
+                        if (near.Length > 0) { Ignore(near, true, 0f, (tickCount & 1) == 0); Ignore(near, false, 0.5f); }
                     }
                     if (held.ContainsKey(rb)) continue;
                     if (item.isPenetrating)
@@ -939,7 +943,9 @@ namespace InfinityNomad
             }
         }
 
-        private static void Ignore(Collider[] cols, bool on, float holdFor = 0f)
+        private static int tickCount;
+
+        private static void Ignore(Collider[] cols, bool on, float holdFor = 0f, bool force = false)
         {
             if (cols == null) return;
             for (int i = 0; i < cols.Length; i++)
@@ -956,7 +962,8 @@ namespace InfinityNomad
                     for (int k = 0; k < bodyColliders.Count; k++)
                     {
                         Collider b = bodyColliders[k];
-                        if (!b || b == c || rec.partners.Contains(b)) continue;
+                        if (!b || b == c) continue;
+                        if (rec.partners.Contains(b)) { if (force) Physics.IgnoreCollision(c, b, true); continue; }
                         Physics.IgnoreCollision(c, b, true);
                         rec.partners.Add(b);
                     }
