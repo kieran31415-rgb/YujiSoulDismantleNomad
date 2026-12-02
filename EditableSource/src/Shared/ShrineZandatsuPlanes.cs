@@ -29,6 +29,7 @@ namespace ShrineNomad
         private const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         private const float OrderSeconds = 2.5f;   // how long a plane waits for busy targets / new pieces
         private const float OrderExtend = 1.5f;    // extra life after each cut it starts
+        private const float MaxQueueSeconds = 8f; // longest a plane may wait for its turn on a creature
         private const float SideMargin = .012f;    // metres a vertex must be off the plane to count as one side
         private const int MaxBakesPerFrame = 3;    // exact crossing tests per frame (each bakes a skinned mesh)
 
@@ -37,7 +38,7 @@ namespace ShrineNomad
             internal int id;
             internal Creature creature;    // null: a loose piece order
             internal Vector3 point, normal, near;
-            internal float reach, until;
+            internal float reach, until, born;
             internal bool creatureDone;
             internal readonly HashSet<int> decided = new HashSet<int>();   // pieces already cut or found not crossing
         }
@@ -82,8 +83,7 @@ namespace ShrineNomad
                 fEnabled = scriptType.GetField("Enabled", All);
                 fRecut = scriptType.GetField("RecutPieces", All);
                 pGore = scriptType.GetProperty("GoreAllowed", All);
-                foreach (MethodInfo m in scriptType.GetMethods(All))
-                    if (m.Name == "CutPiece" && m.GetParameters().Length == 7) { mCutPiece = m; break; }
+                mCutPiece = FindCutPiece(scriptType);
                 fAll = pieceType.GetField("all", All);
                 fBusy = pieceType.GetField("busy", All);
                 fSmr = pieceType.GetField("smr", All);
@@ -98,9 +98,13 @@ namespace ShrineNomad
                 }
                 var missing = new List<string>();
                 void Need(object member, string name) { if (member == null) missing.Add(name); }
-                Need(pendingType, "PendingCut"); Need(fPending, "pending"); Need(fClaimed, "claimed"); Need(mCutPiece, "CutPiece");
-                Need(fAll, "SlicedPiece.all"); Need(fBusy, "SlicedPiece.busy"); Need(fSmr, "SlicedPiece.smr"); Need(pIsDead, "SlicedPiece.IsDead");
+                Need(pendingType, "PendingCut"); Need(fPending, "pending"); Need(fClaimed, "claimed");
                 Need(pfCreature, "PendingCut.creature"); Need(pfPoint, "PendingCut.point"); Need(pfNormal, "PendingCut.normal");
+                // Re-cutting loose pieces is optional: without it the creature orders still run.
+                pieceCuts = mCutPiece != null && fAll != null && fBusy != null && fSmr != null && pIsDead != null;
+                if (!pieceCuts)
+                    Debug.LogWarning("[SHRINE ZANDATSU] loose pieces cannot be re-cut by SHRINE on this Zandatsu (" +
+                        (mCutPiece == null ? "no usable CutPiece; found: " + CutMethods(scriptType) : "SlicedPiece members missing") + ")");
                 ok = missing.Count == 0;
                 if (!ok) { Debug.LogWarning("[SHRINE ZANDATSU] plane orders off - this Zandatsu lacks: " + string.Join(", ", missing)); return; }
                 // No cut limit: vanilla removes the oldest pieces above Max Pieces (default 60); SHRINE raises it to 200
@@ -120,13 +124,76 @@ namespace ShrineNomad
                     if (want > workers) System.Threading.ThreadPool.SetMinThreads(want, io);
                 }
                 catch (Exception e) { Debug.LogWarning("[SHRINE ZANDATSU] thread pool: " + e.Message); }
-                Debug.Log("[SHRINE ZANDATSU] plane orders on vanilla Zandatsu: ready (no cooldowns, no per-creature limit, Max Pieces >= 200)");
+                Debug.Log("[SHRINE ZANDATSU] plane orders on vanilla Zandatsu: ready (no cooldowns, no per-creature limit, Max Pieces >= 200" +
+                    (pieceCuts ? ", pieces via " + Signature(mCutPiece) : ", creature cuts only") + ")");
             }
             catch (Exception e)
             {
                 resolved = true; ok = false;
                 Debug.LogWarning("[SHRINE ZANDATSU] plane orders resolve failed: " + e.Message);
             }
+        }
+
+        private static bool pieceCuts;
+        private static ParameterInfo[] cutParams;
+        private static object[] cutArgs;
+
+        /// <summary>CutPiece(SlicedPiece piece, Vector3 point, Vector3 normal, Vector3 bladeVelocity, Item cutter, int hitBody,
+        /// float fire) in 0.7-0.8.1; any other shape whose first parameter is the piece and which has a point and a normal is
+        /// accepted too - its arguments are matched by type and name (other parameters get neutral defaults).</summary>
+        private static MethodInfo FindCutPiece(Type t)
+        {
+            MethodInfo best = null;
+            foreach (MethodInfo m in t.GetMethods(All))
+            {
+                if (m.Name != "CutPiece" || m.IsStatic) continue;
+                ParameterInfo[] ps = m.GetParameters();
+                if (ps.Length < 3 || ps[0].ParameterType != pieceType) continue;
+                int vecs = 0;
+                foreach (ParameterInfo pi in ps) if (pi.ParameterType == typeof(Vector3)) vecs++;
+                if (vecs < 2) continue;
+                if (best == null || ps.Length == 7) best = m;
+            }
+            if (best != null) { cutParams = best.GetParameters(); cutArgs = new object[cutParams.Length]; }
+            return best;
+        }
+        private static void FillCutArgs(object piece, Vector3 point, Vector3 normal)
+        {
+            int vec = 0;
+            for (int i = 0; i < cutParams.Length; i++)
+            {
+                ParameterInfo pi = cutParams[i]; Type pt = pi.ParameterType; string n = (pi.Name ?? "").ToLowerInvariant();
+                object v;
+                if (i == 0) v = piece;
+                else if (pt == typeof(Vector3))
+                {
+                    if (n.Contains("normal")) v = normal;
+                    else if (n.Contains("point") || n.Contains("pos")) v = point;
+                    else if (n.Contains("vel")) v = Vector3.zero;
+                    else v = vec == 0 ? point : vec == 1 ? normal : Vector3.zero;
+                    vec++;
+                }
+                else if (pt == typeof(int)) v = -1;              // hitBody: every body the plane crosses
+                else if (pt == typeof(float)) v = 0f;            // fire
+                else if (pt == typeof(bool)) v = false;
+                else if (pi.HasDefaultValue) v = pi.DefaultValue;
+                else v = pt.IsValueType ? Activator.CreateInstance(pt) : null;   // cutter item: none (a spell)
+                cutArgs[i] = v;
+            }
+        }
+        private static string Signature(MethodInfo m)
+        {
+            var sb = new System.Text.StringBuilder(m.Name).Append('(');
+            ParameterInfo[] ps = m.GetParameters();
+            for (int i = 0; i < ps.Length; i++) { if (i > 0) sb.Append(", "); sb.Append(ps[i].ParameterType.Name).Append(' ').Append(ps[i].Name); }
+            return sb.Append(')').ToString();
+        }
+        private static string CutMethods(Type t)
+        {
+            var names = new List<string>();
+            try { foreach (MethodInfo m in t.GetMethods(All)) if (m.Name.IndexOf("Cut", StringComparison.OrdinalIgnoreCase) >= 0 || m.Name.IndexOf("Piece", StringComparison.OrdinalIgnoreCase) >= 0) names.Add(Signature(m)); }
+            catch (Exception e) { names.Add("(" + e.GetType().Name + ")"); }
+            return names.Count == 0 ? "nothing" : string.Join("; ", names);
         }
 
         private static object ShrineZandatsuBridgeInstance() { return ShrineZandatsuBridge.LiveScript(); }
@@ -165,7 +232,7 @@ namespace ShrineNomad
         /// <summary>Cut a loose piece (and the pieces next to it the plane crosses, within reach).</summary>
         internal static int CutPiecePlane(Component piece, Vector3 point, Vector3 normal, float reach)
         {
-            if (!Available || !ZOn() || !piece || normal.sqrMagnitude < 1e-8f) return 0;
+            if (!Available || !pieceCuts || !ZOn() || !piece || normal.sqrMagnitude < 1e-8f) return 0;
             return AddOrder(null, point, normal.normalized, reach > 0f ? reach : 1.5f, false);
         }
 
@@ -183,7 +250,7 @@ namespace ShrineNomad
             var order = new Order
             {
                 id = nextId++, creature = creature, point = point, normal = normal, near = point, reach = reach,
-                until = Time.unscaledTime + OrderSeconds, creatureDone = !cutCreature
+                until = Time.unscaledTime + OrderSeconds, born = Time.unscaledTime, creatureDone = !cutCreature
             };
             orders.Add(order);
             if (!loggedFirst) { loggedFirst = true; Debug.Log("[SHRINE ZANDATSU] first plane order " + order.id); }
@@ -218,6 +285,9 @@ namespace ShrineNomad
                 {
                     var claimed = fClaimed.GetValue(script) as HashSet<Creature>;
                     bool busy = (claimed != null && claimed.Contains(c)) || (c.ragdoll && c.ragdoll.sliceRunning);
+                    // Waiting its turn behind the other cuts of this creature (one job at a time): never expire in the
+                    // queue - eight planes at once run back to back (capped at MaxQueueSeconds).
+                    if (busy) o.until = Mathf.Max(o.until, Mathf.Min(o.born + MaxQueueSeconds, Time.unscaledTime + .5f));
                     if (!busy && claimed != null)
                     {
                         object cut = Activator.CreateInstance(pendingType);
@@ -236,7 +306,7 @@ namespace ShrineNomad
                     }
                 }
             }
-            if (!Recut()) return;
+            if (!pieceCuts || !Recut()) return;
             // 2) Every loose piece near the cut that the plane really passes through, as soon as it is free.
             if (!(fAll.GetValue(null) is IList all)) return;
             float reach2 = o.reach > 0f ? o.reach * o.reach : float.MaxValue;
@@ -258,7 +328,8 @@ namespace ShrineNomad
                 o.decided.Add(id);
                 if (!MeshCrosses(smr, o.point, o.normal)) continue;    // e.g. a piece this plane made: its cap lies on it
                 if (mCanBeCut != null && !(bool)mCanBeCut.Invoke(p, new object[] { 0f })) continue;   // a sliver: done
-                mCutPiece.Invoke(script, new object[] { p, o.point, o.normal, Vector3.zero, null, -1, 0f });
+                FillCutArgs(p, o.point, o.normal);
+                mCutPiece.Invoke(script, cutArgs);
                 o.until = Mathf.Max(o.until, Time.unscaledTime + OrderExtend);
             }
         }
