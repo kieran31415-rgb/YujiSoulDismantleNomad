@@ -347,7 +347,12 @@ namespace InfinityNomad
                 f.engaged = true;
                 f.lastPress = now;
             }
-            if (target < f.k) f.k += (target - f.k) * (1f - Mathf.Exp(-dt / 0.04f));   // slowing down is quick but smooth (no wobble)
+            if (target < f.k)
+            {
+                // Smooth while there's room (no wobble); instant once anything of theirs is close to you.
+                if (r.nearest < InfinitySettings.Range + 0.15f || r.press) f.k = target;
+                else f.k += (target - f.k) * (1f - Mathf.Exp(-dt / 0.04f));
+            }
             else f.k += (target - f.k) * (1f - Mathf.Exp(-dt / Recover));    // speeding back up is gentle
             f.Push(f.k);
             if (!press && f.k > 0.995f && now - f.lastPress > LetGoAfter)

@@ -430,7 +430,15 @@ namespace InfinityNomad
             // back instead. (You can still take an enemy's charged weapon by its handle.)
             bool harmful = proj || ImbuedAt(item, contact);
             float approach = hand && !harmful ? -Vector3.Dot(pointVel, n) : -Vector3.Dot(pointVel - bodyVel, n);
-            bool threat = approach > threatSpeed || (proj && -Vector3.Dot(pointVel, n) > 0.05f);
+            bool ownerAttacking = false;
+            try
+            {
+                Creature holder = heldByNpc && item.mainHandler ? item.mainHandler.creature : null;
+                ownerAttacking = holder && !holder.isPlayer && holder.brain && holder.brain.isAttacking;
+            }
+            catch (Exception) { }
+            // Mid-attack, any approach at all counts: a slowed blade is still a blade.
+            bool threat = approach > (ownerAttacking ? 0.03f : threatSpeed) || (proj && -Vector3.Dot(pointVel, n) > 0.05f);
             // The floor or anything you stand on is never pushed away.
             if (threat && n.y < -0.6f && pointVel.magnitude < 2f) threat = false;
             if (!threat) return;
@@ -611,7 +619,7 @@ namespace InfinityNomad
                     // In someone's grip: eased back out by its speed, never teleported out of their hand.
                     Vector3 v = h.rb.velocity;
                     float outward = Vector3.Dot(v, n);
-                    float need = Mathf.Min((allowed - d) / fdt, 1.5f);
+                    float need = Mathf.Min((allowed - d) / fdt, 8f);   // firm enough to beat a full swing's follow-through
                     if (outward < need) h.rb.velocity = v + n * (need - outward);
                 }
             }
