@@ -68,6 +68,7 @@ namespace InfinityNomad
         private static readonly List<Collider> ignoreScratch = new List<Collider>();
         private static readonly List<Collider> partnerScratch = new List<Collider>();
         private static readonly Dictionary<Rigidbody, Collider[]> colliderCache = new Dictionary<Rigidbody, Collider[]>();
+        private static readonly Dictionary<Rigidbody, float> cacheTimes = new Dictionary<Rigidbody, float>();
         private static FieldInfo expiryStart, forcedFreeze, noPierceField;
         private static bool loggedThresholds;
         private static readonly Dictionary<Creature, float> hitByYou = new Dictionary<Creature, float>();
@@ -308,7 +309,9 @@ namespace InfinityNomad
                     if (!rb) continue;
                     if (item.holder) continue;                       // sheathed or worn
                     Vector3 ip = rb.position;
-                    float far = 1.5f + rb.velocity.magnitude * dt * 2f;
+                    // Measured to the tip, not the middle: a spear's point reaches you long before its centre does.
+                    ItemParts parts = PartsOf(item, rb);
+                    float far = 1.5f + parts.radius + rb.velocity.magnitude * dt * 2f;
                     if ((ip - body.ClosestPoint(ip)).sqrMagnitude > far * far) continue;
                     if (InfinityPlayer.OwnsItem(item)) continue;     // yours: held, thrown or worn
                     // Its sparks and embers are watched closely from now on (they can't wait for the next sweep).
@@ -316,7 +319,7 @@ namespace InfinityNomad
                     // Untouchable: nothing of an enemy's (a blade, a shield, a fireball) can physically touch your body while
                     // Infinity is up, held or not; contact comes back half a second after it leaves your surroundings.
                     {
-                        Collider[] near = Colliders(rb);
+                        Collider[] near = parts.colliders;   // every piece: blade, head, chain, switched off or not
                         // (re-applied every other step: the game switches weapon colliders off and on, and Unity forgets
                         // ignored contacts whenever it does, which is how blades kept landing)
                         if (near.Length > 0) { Ignore(near, true, 0f, true); Ignore(near, false, 0.5f); }
@@ -732,7 +735,9 @@ namespace InfinityNomad
         private static Collider[] Colliders(Rigidbody rb)
         {
             Collider[] cols;
-            if (colliderCache.TryGetValue(rb, out cols) && cols != null) return cols;
+            float stamp;
+            if (colliderCache.TryGetValue(rb, out cols) && cols != null && cacheTimes.TryGetValue(rb, out stamp) && Time.time - stamp < 2f) return cols;
+            cacheTimes[rb] = Time.time;
             var list = new List<Collider>();
             // Inactive ones too: a weapon's blade collider is often switched off until it swings, and missing it is how
             // blades got through (it was never tracked).
@@ -741,7 +746,7 @@ namespace InfinityNomad
             // Every collider counts: a blade's edge colliders are small, and leaving them out let some swords through.
             if (list.Count > 48) list.RemoveRange(48, list.Count - 48);
             cols = list.ToArray();
-            if (colliderCache.Count > 512) colliderCache.Clear();
+            if (colliderCache.Count > 512) { colliderCache.Clear(); cacheTimes.Clear(); }
             colliderCache[rb] = cols;
             return cols;
         }
@@ -891,6 +896,8 @@ namespace InfinityNomad
             hitByYou.Clear();
             justHit.Clear();
             colliderCache.Clear();
+            cacheTimes.Clear();
+            itemParts.Clear();
             bodyColliders.Clear();
             limbColliders.Clear();
             bodyCollidersFor = null;
@@ -903,7 +910,7 @@ namespace InfinityNomad
         // pairs are switched back on (whatever your body's colliders are by then): nothing is left ignoring anything.
         private static void RefreshBodyColliders(Creature player)
         {
-            if (bodyCollidersFor == player && Time.frameCount - bodyCollidersFrame < 90) return;
+            if (bodyCollidersFor == player && Time.frameCount - bodyCollidersFrame < 20) return;
             if (bodyCollidersFor != player && !ReferenceEquals(bodyCollidersFor, null))
             {
                 // A different body (a new save or a new character): nothing held stays tied to the old one.
@@ -930,7 +937,7 @@ namespace InfinityNomad
                             if (limb) limbColliders.Add(c);
                         }
                 }
-                foreach (Collider c in player.GetComponentsInChildren<Collider>())
+                foreach (Collider c in player.GetComponentsInChildren<Collider>(true))
                     if (c && !c.isTrigger && !bodyColliders.Contains(c)) bodyColliders.Add(c);
                 if (player.locomotion && player.locomotion.capsuleCollider && !bodyColliders.Contains(player.locomotion.capsuleCollider))
                     bodyColliders.Add(player.locomotion.capsuleCollider);
@@ -946,6 +953,38 @@ namespace InfinityNomad
         }
 
         private static int tickCount;
+
+        private sealed class ItemParts
+        {
+            public Collider[] colliders;
+            public float radius;
+            public float madeAt;
+        }
+
+        private static readonly Dictionary<Item, ItemParts> itemParts = new Dictionary<Item, ItemParts>();
+
+        /// <summary>Every collider of an item, all its moving pieces included, and how far it reaches from its centre.</summary>
+        private static ItemParts PartsOf(Item item, Rigidbody rb)
+        {
+            ItemParts p;
+            float now = Time.time;
+            if (itemParts.TryGetValue(item, out p) && now - p.madeAt < 2f) return p;   // looked at again every 2s (weapons change)
+            if (p == null) { p = new ItemParts(); if (itemParts.Count > 512) itemParts.Clear(); itemParts[item] = p; }
+            var list = new List<Collider>();
+            float radius = 0f;
+            foreach (Collider c in item.GetComponentsInChildren<Collider>(true))
+            {
+                if (!c || c.isTrigger) continue;
+                list.Add(c);
+                Vector3 local = rb.transform.InverseTransformPoint(c.transform.position);
+                float r = local.magnitude + c.bounds.extents.magnitude;
+                if (r > radius) radius = r;
+            }
+            p.colliders = list.ToArray();
+            p.radius = Mathf.Min(radius, 4f);
+            p.madeAt = now;
+            return p;
+        }
 
         /// <summary>Why a contact between these two could happen (for the log when a hit gets through).</summary>
         internal static string Diagnose(Collider src, Collider tgt)
@@ -986,7 +1025,7 @@ namespace InfinityNomad
                     for (int k = 0; k < bodyColliders.Count; k++)
                     {
                         Collider b = bodyColliders[k];
-                        if (!b || b == c) continue;
+                        if (!b || b == c || !b.enabled || !b.gameObject.activeInHierarchy) continue;   // switched off: added once it's on
                         if (rec.partners.Contains(b)) { if (force) Physics.IgnoreCollision(c, b, true); continue; }
                         Physics.IgnoreCollision(c, b, true);
                         rec.partners.Add(b);
