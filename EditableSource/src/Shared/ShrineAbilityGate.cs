@@ -189,8 +189,9 @@ namespace ShrineNomad
             ShrineDistantPhysicsWake.ReleaseExpired();
             // The book option is a live static field: reapply all finger-scaled
             // native modifiers on this update, even during Incarnation.
-            int chosen = ShrineFingerSettings.FingerCount;
-            ShrineFingerSettings.FingerCount=chosen;
+            int chosen = Mathf.Max(1, ShrineFingerSettings.FingerCount);
+            // 0 fingers: The Fallen is switched off (and taken off the wheel below).
+            if(ShrineFingerSettings.NoFingers && ShrineRuntime.IsActive){ShrineRuntime.Reset();Debug.Log("[SHRINE] 0 fingers: The Fallen released and removed");}
             if(chosen != ShrineIncarnationProgress.Configured)
             {
                 ShrineIncarnationProgress.SetFingerCount(chosen);
@@ -276,7 +277,7 @@ namespace ShrineNomad
             bool restore = active && ShrineRestorationSettings.Enabled && locked;
             bool dismantleOn = ShrineRuntime.DismantleOn, cleaveOn = ShrineRuntime.CleaveOn,
                  furnaceOn = ShrineRuntime.FurnaceOn, combined = ShrineAppearanceSettings.CombinedTechnique;
-            int access = (dismantleOn ? 1 : 0) | (cleaveOn ? 2 : 0) | (furnaceOn ? 4 : 0) | (combined ? 8 : 0);
+            int access = (dismantleOn ? 1 : 0) | (cleaveOn ? 2 : 0) | (furnaceOn ? 4 : 0) | (combined ? 8 : 0) | (ShrineFingerSettings.NoFingers ? 16 : 0);
             if (appliedIncarnation == active && appliedLocked == locked && appliedRestore == restore &&
                 appliedAccess == access && now < nextReconcile) return;
             appliedRestore = restore;
@@ -299,7 +300,13 @@ namespace ShrineNomad
             if(restore)ShrineTechniqueRestorationGrant.Ensure(player);
             else ShrineTechniqueRestorationGrant.Clear(player);
 
-            if(permanentlyIncarnated)
+            if(ShrineFingerSettings.NoFingers)
+            {
+                // 0 fingers: no Fallen at all.
+                RemoveSkill("ShrineIncarnation");
+                ShrinePermanentWheel.RemoveFallenToggle(player);
+            }
+            else if(permanentlyIncarnated)
             {
                 // Never clear Cleave, Dismantle, Furnace or Crystal Hunt:
                 // only remove the now-meaningless Fallen toggle from wheel.

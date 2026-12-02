@@ -29,13 +29,14 @@ namespace ShrineNomad
         // previously-selected Fallen spell instance retained in a player's hand.
         public static void EnforcePermanentIncarnation()
         {
-            if(!ShrinePermanentIncarnation.HasCompleted || IsActive)return;
+            if(!ShrinePermanentIncarnation.HasCompleted || IsActive || ShrineFingerSettings.NoFingers)return;
             IsActive=true;
             Debug.Log("[SHRINE] Permanent Incarnation: Fallen state locked on; techniques retained");
         }
 
         public static void ToggleIncarnation()
         {
+            if(ShrineFingerSettings.NoFingers){IsActive=false;return;}
             if(ShrinePermanentIncarnation.HasCompleted)
             {
                 EnforcePermanentIncarnation();

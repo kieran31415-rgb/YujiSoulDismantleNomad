@@ -9,8 +9,8 @@ namespace ShrineNomad {
   internal const string Category="The Fallen";
   internal const int CategoryOrder=0;
   [ModOptionCategory(ShrineAttackSettings.Category,ShrineAttackSettings.CategoryOrder)]
-  [ModOption("Finger Count","How many of Sukuna's fingers you hold, 1 to 20. Every finger-scaled stat and technique follows it (finger consumption is disabled while this is set here).")]
-  [ModOptionIntValues(1,20,1)] [ModOptionSlider] [ModOptionOrder(1)]
+  [ModOption("Finger Count","How many of Sukuna's fingers you hold, 0 to 20 (20 by default). Every finger-scaled stat and technique follows it. 0: no fingers - The Fallen is switched off and removed from your spell wheel (set 1 or more to get it back).")]
+  [ModOptionIntValues(0,20,1)] [ModOptionSlider] [ModOptionOrder(1)]
   public static int FingerCount=20;
   internal const string IncarnationCategory="Incarnation";
   internal const int IncarnationOrder=1;
@@ -34,6 +34,8 @@ namespace ShrineNomad {
   [ModOptionOrder(4)]
   public static bool ResetAlwaysOn=false;
   internal static bool PermanentLockAllowed { get { return EnableIncarnation && !ResetAlwaysOn; } }
+  /// <summary>0 fingers: The Fallen is gone (off and off the wheel).</summary>
+  internal static bool NoFingers { get { return FingerCount<=0; } }
   internal static bool IncarnationAvailable { get { return Mathf.Clamp(FingerCount,1,20)==20 && EnableIncarnation; } }
  }
 
