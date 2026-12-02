@@ -123,17 +123,23 @@ namespace ShrineNomad
 
         /// <summary>The ritual on one hand. palm 0..1 = both Furnaces held (marks spread, palm row first); heat 0..1 = the
         /// T-pose heating (marks stretch along the fingers then turn white-hot, flame sheaths every finger).</summary>
+        private ShrineHandHeatSkin skinL,skinR;
         internal void PalmHeat(RagdollHand hand,float now,float palm,float heat)
         {
             if(fx==null||!hand||palm<=.01f)return;
             Ensure();
-            if(!building)return;
             try
             {
                 Vector3 pc=ShrineDomainShared.Palm(hand);
                 Vector3 n=hand.PalmDir;if(n.sqrMagnitude<.2f)n=hand.transform.up;n.Normalize();
                 Vector3 f=hand.PointDir;if(f.sqrMagnitude<.2f)f=hand.transform.forward;
                 f=Norm(f-n*Vector3.Dot(f,n));
+                {
+                    bool rh=hand.side.ToString()=="Right";
+                    ShrineHandHeatSkin skin=rh?skinR:skinL;
+                    if(skin==null){skin=new ShrineHandHeatSkin(hand);if(rh)skinR=skin;else skinL=skin;}
+                    skin.Tick(palm,heat,now);
+                }
                 if(!Bones(hand,pc))return;
                 // across, toward the index side
                 Vector3 x=hasFinger[0]&&hasFinger[3]?segA[0,0]-segA[3,0]:hand.transform.right;
@@ -144,35 +150,11 @@ namespace ShrineNomad
                 // fingers outline in flame and the hands glow, all before the arms open); opening the arms then drives
                 // the heated air (and keeps the hands at full heat).
                 float hot=Math.Max(Smooth((pk-.6f)/.4f),Smooth(hk/.3f)),band=Smooth((pk-.35f)/.4f)*(1f-.7f*hot);
-                // a loose row of 4 blotches across the base of the fingers, 2 at the heel
-                for(int q=0;q<4;q++)
-                {
-                    float jx=(H(sd+q,1)-.5f)*.006f,jf=(H(sd+q,2)-.5f)*.008f;
-                    Mark(pc+f*(.032f+jf)+x*(.030f-q*.02f+jx),n,f,.0085f+.004f*H(sd+q,3),0f,0f,true,sd+q,pk,hk,hot,band);
-                }
-                for(int q=0;q<2;q++)
-                    Mark(pc-f*(.016f+.006f*H(sd+9+q,2))+x*(.013f-q*.026f),n,f,.009f+.003f*H(sd+9+q,3),.1f,0f,true,sd+9+q,pk,hk,hot,band);
-                // one on the first segment of each long finger (index/middle also the second), one on the thumb
-                for(int i=0;i<4;i++)
-                {
-                    if(!hasFinger[i])continue;
-                    for(int j=0;j<(i<2?2:1);j++)
-                    {
-                        Vector3 a=segA[i,j],b=segB[i,j];Vector3 al=Norm(b-a);
-                        float r=FingerRad[i]*(1f-.1f*j);
-                        float u=.45f+.15f*(H(sd+20+i*3+j,1)-.5f);
-                        float fin=(b-a).magnitude*.30f/(r*.7f);
-                        Mark(a+(b-a)*u,n,al,r*(.62f+.12f*H(sd+20+i,2)),.45f+.2f*j,fin,false,sd+20+i*3+j,pk,hk,hot,band);
-                    }
-                }
-                if(hasFinger[4])
-                {
-                    Vector3 a=segA[4,1],b=segB[4,1];
-                    Mark((a+b)*.5f,n,Norm(b-a),FingerRad[4]*.9f*.6f,.6f,1.2f,false,sd+40,pk,hk,hot,band);
-                }
+                // R79: the blotches and the warming are painted on the hand's own skin (ShrineHandHeatSkin) - they sit on
+                // the palm and bend with the fingers, nothing passes through the hand.
                 // flame sheath licking up every finger (heat stage)
                 float fl=Math.Max(.75f*Smooth((pk-.65f)/.35f),Smooth((hk-.05f)/.4f));
-                if(fl>.01f)
+                if(fl>.01f&&building)
                 {
                     for(int i=0;i<5;i++)
                     {
@@ -187,13 +169,6 @@ namespace ShrineNomad
                         for(int j=0;j<4;j++)shA[j]=fl*.7f;shA[4]=fl*.45f;shA[5]=0f;
                         for(int j=0;j<6;j++)shV[j]=j/5f*1.4f-now*2.2f;
                         Layered(fx,sh,shR,shA,6,shV,now,31+i+s*7,.55f,null,false);
-                    }
-                    // flame along the palm's edges rising off the heel of the hand
-                    for(int e=-1;e<=1;e+=2)
-                    {
-                        sh[0]=pc-f*.05f+x*(.045f*e);sh[1]=pc+f*.04f+x*(.05f*e);sh[2]=sh[1]+Vector3.up*(.05f*fl);
-                        shR[0]=.012f*fl;shR[1]=.014f*fl;shR[2]=.002f;shA[0]=shA[1]=fl*.8f;shA[2]=0f;shV[0]=0f;shV[1]=.5f;shV[2]=1f;
-                        Layered(fx,sh,shR,shA,3,shV,now,60+e+s*3,.5f);
                     }
                     Color g=HeatRamp(.75f);
                     fx.Billboard(ShrineFugaFx.GroundGlow,pc+n*.02f+f*.03f,.35f+.25f*fl,0f,new Color(g.r*.7f,g.g*.45f,g.b*.3f,.55f*fl));
@@ -259,8 +234,7 @@ namespace ShrineNomad
         {
             if(fx==null||!user||!L||!R)return;
             Ensure();
-            airUser=user;airL=L;airR=R;airPalm=palm;airHeat=heat;airFade=1f;airFrame=Time.frameCount;
-            if(building)DrawAir(now,1f);
+            // R79: the heated air is off (removed at the player's request); nothing is drawn.
         }
         private const int HandBillows=5,WideBillows=34;
         private void DrawAir(float now,float fade)
@@ -453,19 +427,15 @@ namespace ShrineNomad
 
         private void LateUpdate()
         {
+            try{if(skinL!=null)skinL.Maintain();if(skinR!=null)skinR.Maintain();}
+            catch(Exception e){LogOnce("hand heat",e);}
             if(fx==null||frame!=Time.frameCount)return;
             try
             {
-                // the heated air lingers and fades once you stop feeding it (the arrow forms)
-                if(airFrame!=Time.frameCount&&airFade>0f)
-                {
-                    airFade=Math.Max(0f,airFade-Time.unscaledDeltaTime/1.5f);
-                    if(airFade>0f&&building)DrawAir(ShrineFocusTime.Now,airFade);
-                }
                 if(building)fx.Draw();else fx.DrawCached();
             }
             catch(Exception e){LogOnce("draw",e);}
         }
-        private void OnDestroy(){if(fx!=null)fx.Destroy();}
+        private void OnDestroy(){if(fx!=null)fx.Destroy();if(skinL!=null)skinL.Destroy();if(skinR!=null)skinR.Destroy();}
     }
 }
