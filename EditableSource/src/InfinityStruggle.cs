@@ -369,6 +369,9 @@ namespace InfinityNomad
                 f.engaged = true;
                 f.lastPress = now;
             }
+            // No wobble: while their attack is still at you, Infinity never lets them speed back up (speeding up and
+            // being slowed again, over and over, is what shook them).
+            if (attacking && r.nearest < SlowZone && target > f.k) target = f.k;
             if (target < f.k)
             {
                 // Smooth while there's room (no wobble); instant once anything of theirs is close to you.
@@ -394,7 +397,7 @@ namespace InfinityNomad
                     if (attacking) Debug.Log("[Infinity] " + Name(f) + " is straining against Infinity");
                 }
                 f.strain += dt;
-                if (f.strain >= InfinitySettings.Struggle && now >= f.calmUntil) GiveUp(f, now, attacking);
+                // (no giving up or sliding back: they stay stuck there, unable to reach you)
             }
             else
             {
