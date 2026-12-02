@@ -124,10 +124,16 @@ namespace ShrineNomad
         /// <summary>The ritual on one hand. palm 0..1 = both Furnaces held (marks spread, palm row first); heat 0..1 = the
         /// T-pose heating (marks stretch along the fingers then turn white-hot, flame sheaths every finger).</summary>
         private ShrineHandHeatSkin skinL,skinR;
+        private ShrineDomainHandHeatLegacy legacy;private int legacyFrame=-1;
         internal void PalmHeat(RagdollHand hand,float now,float palm,float heat)
         {
             if(fx==null||!hand||palm<=.01f)return;
             Ensure();
+            // R81: the original hand heating is back (player's choice); the R79/R80 skin paint and finger aura are off.
+            if(legacy==null)legacy=ShrineDomainHandHeatLegacy.Create();
+            if(legacyFrame!=Time.frameCount){legacy.Begin();legacyFrame=Time.frameCount;}
+            legacy.PalmHeat(hand,now,palm,heat);
+            return;
             try
             {
                 Vector3 pc=ShrineDomainShared.Palm(hand);
@@ -477,6 +483,6 @@ namespace ShrineNomad
             }
             catch(Exception e){LogOnce("draw",e);}
         }
-        private void OnDestroy(){if(fx!=null)fx.Destroy();if(skinL!=null)skinL.Destroy();if(skinR!=null)skinR.Destroy();}
+        private void OnDestroy(){if(fx!=null)fx.Destroy();if(skinL!=null)skinL.Destroy();if(skinR!=null)skinR.Destroy();if(legacy)Destroy(legacy.gameObject);}
     }
 }

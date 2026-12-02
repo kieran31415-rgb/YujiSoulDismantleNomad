@@ -97,7 +97,7 @@ namespace ShrineNomad
             uint state=(uint)(seedBase^(batch*7919+pass*104729+1))|1u;
             float radius=ShrineDomainConfig.Radius;
             // Normal density is 75% of the full field; holding the two-Dismantle sign restores 100%.
-            int count=Mathf.RoundToInt(StrokesPerBatch*.70f*(ShrineDomainController.SignHeld?1f:.75f));
+            int count=Mathf.RoundToInt(StrokesPerBatch*1.40f*(ShrineDomainController.SignHeld?1f:.75f));
             vertices.Clear();colors.Clear();indices.Clear();
             Vector3 eyeFlat=new Vector3(eye.x,centre.y,eye.z);
             for(int s=0,attempts=0;s<count && attempts<count*3;attempts++)

@@ -13,7 +13,7 @@ namespace ShrineNomad
     /// </summary>
     internal sealed class ShrineDomainCutChunks
     {
-        private const int Count=46,Life=8;
+        private const int Count=140,Life=8;   // R81: was 46
         private struct Chunk
         {
             internal Vector3[] local;internal Vector3 offset,vel,axis;internal Quaternion rot0;
