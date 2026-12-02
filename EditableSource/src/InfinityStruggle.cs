@@ -23,7 +23,8 @@ namespace InfinityNomad
         private const float Lead = 0.06f;          // their body follows its animation this late (s): look this far ahead
         private const float Approach = 0.08f;      // outside the edge an attack may close only as fast as its distance / this
         private const float Recover = 0.15f;       // how quickly they get their speed back once nothing presses in (s)
-        private const float Floor = 0.004f;        // Infinity never quite stops them: they creep, straining
+        private const float Floor = 0f;            // at the Hard Stop they stop completely
+        private const float MinRead = 0.004f;      // (for reading their speed only: never divide by a full stop)
         private const float Strained = 0.25f;      // held this slow (or slower) while pressing in is straining
         private const float WatchRadius = 3.5f;    // enemies this close to you are watched
         private const float AttackSpeed = 0.25f;   // during an attack, anything of theirs closing faster than this (m/s)
@@ -180,7 +181,7 @@ namespace InfinityNomad
             float T, float dt)
         {
             var r = new Reading { need = 1f, nearest = float.MaxValue };
-            float k = Mathf.Max(shown, Floor);
+            float k = Mathf.Max(shown, MinRead);
             bool engaged = f != null && f.engaged;
             // Once they've pressed in, their nearest weapon or limb is watched further out (for the slowness near you).
             float watch = engaged ? hard + f.fullSpeed * Lead * NearSafety : 0f;
@@ -425,7 +426,7 @@ namespace InfinityNomad
                     f.written = v;
                 }
                 Locomotion loco = c.locomotion;
-                if (loco && (!f.moveSet || Mathf.Abs(f.moveFactor - f.k) > 0.04f || (f.k <= Floor * 2f && f.moveFactor > Floor * 2f)))
+                if (loco && (!f.moveSet || Mathf.Abs(f.moveFactor - f.k) > 0.04f || (f.k <= 0.008f && f.moveFactor > 0.008f)))
                 {
                     loco.SetAllSpeedModifiers(f, f.k);
                     f.moveFactor = f.k;
