@@ -269,7 +269,7 @@ namespace ShrineNomad
                 for (int x = 0; x < Tex; x++) pixels[row + x] = c32;
             }
             // 2) the blotches: rounded, ragged-edged, appearing palm-row first, stretching along the fingers, then white-hot
-            Color dark = new Color(.60f, .05f, .05f, 1f), rim = new Color(.85f, .16f, .07f, 1f), white = new Color(1f, .95f, .62f, 1f), halo = new Color(1f, .62f, .18f, 1f);
+            Color halo = new Color(1f, .62f, .18f, 1f);
             foreach (Spot sp in spots)
             {
                 float g = ShrineFxKit.Smooth((pk - .05f - .55f * sp.order) / .25f);
@@ -283,15 +283,15 @@ namespace ShrineNomad
                 int y0 = Mathf.Max(0, Mathf.FloorToInt((sp.c.y - reach - min.y) / size.y * (Tex - 1)));
                 int y1 = Mathf.Min(Tex - 1, Mathf.CeilToInt((sp.c.y + reach - min.y) / size.y * (Tex - 1)));
                 float px = size.x / (Tex - 1);
-                Color core = Color.Lerp(dark, white, hot);
-                Color edge = Color.Lerp(rim, halo, hot);
+                Color core = Ramp(hot);
+                Color edge = Ramp(hot * .8f) * .92f; edge.a = 1f;
                 for (int y = y0; y <= y1; y++)
                     for (int x = x0; x <= x1; x++)
                     {
                         Vector2 d = new Vector2(min.x + x * size.x / (Tex - 1), min.y + y * size.y / (Tex - 1)) - sp.c;
                         float da = Vector2.Dot(d, axis) / ra, db = Vector2.Dot(d, side) / rb;
                         float th = Mathf.Atan2(db, da);
-                        float ragged = 1f + .13f * Mathf.Sin(3f * th + sp.seed * 1.7f) + .07f * Mathf.Sin(5f * th + sp.seed * 2.9f);
+                        float ragged = 1f + .05f * Mathf.Sin(3f * th + sp.seed * 1.7f) + .03f * Mathf.Sin(5f * th + sp.seed * 2.9f);
                         float q = Mathf.Sqrt(da * da + db * db) / ragged;                    // 1 = the blotch's edge
                         float aa = px / Mathf.Max(1e-6f, Mathf.Min(ra, rb));
                         float inside = 1f - ShrineFxKit.Smooth((q - 1f + aa) / (2f * aa));
@@ -308,6 +308,17 @@ namespace ShrineNomad
             }
             texture.SetPixels32(pixels);
             texture.Apply(false);
+        }
+
+        // dark red -> red -> orange -> yellow -> white-hot (no greyish blend on the way)
+        private static readonly float[] RampK = { 0f, .3f, .55f, .8f, 1f };
+        private static readonly Color[] RampC = { new Color(.60f, .05f, .05f), new Color(.85f, .15f, .06f), new Color(1f, .45f, .12f),
+            new Color(1f, .78f, .35f), new Color(1f, .96f, .70f) };
+        private static Color Ramp(float h)
+        {
+            for (int i = 1; i < RampK.Length; i++)
+                if (h <= RampK[i]) return Color.Lerp(RampC[i - 1], RampC[i], (h - RampK[i - 1]) / (RampK[i] - RampK[i - 1]));
+            return RampC[RampC.Length - 1];
         }
 
         internal void Destroy()
