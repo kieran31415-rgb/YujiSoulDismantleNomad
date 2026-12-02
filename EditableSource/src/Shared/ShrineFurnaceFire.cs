@@ -303,6 +303,7 @@ namespace ShrineNomad
                 {
                     float t=j/(float)(K-1)*TT;
                     float top,bot;Outline(t,now,k,breathe,out top,out bot);
+                    if(!domain){float hh=(top-bot)*.5f;top=hh;bot=-hh;}   // R83: symmetric regular head
                     float mid=(top+bot)*.5f,half=(top-bot)*.5f*ky+.002f;
                     float tm=Math.Min(t,1f);
                     float thk=(.030f*Mathf.Pow(tm,.55f)+.003f)*kz*breathe*(1f+2.2f*Math.Max(0f,t-1f));
@@ -319,7 +320,7 @@ namespace ShrineNomad
                         float oc=1f-cs*cs;
                         float notch=.30f*oc*oc*notchK;
                         float sw=Smooth((cs+.3f)/1.3f);float sweep=sw*sw*tm3;
-                        Vector3 Pp=Pt-aim*(LEN*t*(1f-notch))-aim*(.05f*sweep)+up*(mid+half*cs*rag+.07f*sweep)+side*(thk*sn);
+                        Vector3 Pp=Pt-aim*(LEN*t*(1f-notch))-aim*(.05f*sweep)+up*(mid+half*cs*rag+(domain?.07f*sweep:0f))+side*(thk*sn);
                         Vector3 nrm=Norm(up*(cs*thk)+side*(sn*half));
                         float sd=Vector3.Dot(nrm,Norm(eye-Pp));float w=Mathf.Pow(Mathf.Abs(sd),p);
                         float a=aRow*(floor+(1f-floor)*w);
@@ -348,6 +349,7 @@ namespace ShrineNomad
                     {
                         float t=.12f+.85f*j/(n-1);
                         float top,bot;Outline(t,now,k,breathe,out top,out bot);
+                        if(!domain){float hh=(top-bot)*.5f;top=hh;bot=-hh;}
                         float y=(top+bot)*.5f+(top-bot)*.5f*(yb+.12f*Sin(t*9f-now*5f+b));
                         float thk=(.030f*Mathf.Pow(t,.55f)+.003f)*breathe;
                         P[j]=Pt-aim*(LEN*t)+up*y+side*(fs*thk*1.02f);
