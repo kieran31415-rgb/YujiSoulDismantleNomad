@@ -319,7 +319,7 @@ namespace InfinityNomad
                         Collider[] near = Colliders(rb);
                         // (re-applied every other step: the game switches weapon colliders off and on, and Unity forgets
                         // ignored contacts whenever it does, which is how blades kept landing)
-                        if (near.Length > 0) { Ignore(near, true, 0f, (tickCount & 1) == 0); Ignore(near, false, 0.5f); }
+                        if (near.Length > 0) { Ignore(near, true, 0f, true); Ignore(near, false, 0.5f); }
                     }
                     if (held.ContainsKey(rb)) continue;
                     if (item.isPenetrating)
@@ -734,8 +734,10 @@ namespace InfinityNomad
             Collider[] cols;
             if (colliderCache.TryGetValue(rb, out cols) && cols != null) return cols;
             var list = new List<Collider>();
-            foreach (Collider c in rb.GetComponentsInChildren<Collider>())
-                if (c && !c.isTrigger && c.attachedRigidbody == rb) list.Add(c);
+            // Inactive ones too: a weapon's blade collider is often switched off until it swings, and missing it is how
+            // blades got through (it was never tracked).
+            foreach (Collider c in rb.GetComponentsInChildren<Collider>(true))
+                if (c && !c.isTrigger && (c.attachedRigidbody == rb || !c.gameObject.activeInHierarchy || !c.enabled)) list.Add(c);
             // Every collider counts: a blade's edge colliders are small, and leaving them out let some swords through.
             if (list.Count > 48) list.RemoveRange(48, list.Count - 48);
             cols = list.ToArray();
@@ -977,7 +979,7 @@ namespace InfinityNomad
                 Ignored rec;
                 if (on)
                 {
-                    if (!c) continue;
+                    if (!c || !c.enabled || !c.gameObject.activeInHierarchy) continue;   // switched off: done again once it's on
                     if (!ignoring.TryGetValue(c, out rec)) { rec = new Ignored(); ignoring.Add(c, rec); }
                     rec.until = float.MaxValue;
                     // (Re)applied in full: your hands may have been given their contact back early.
