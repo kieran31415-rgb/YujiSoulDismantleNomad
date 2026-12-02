@@ -43,6 +43,7 @@ namespace InfinityNomad
             Save();
             Debug.Log("[Infinity] " + (toggled ? "Latched on (double tap)" : "Turned off (double tap)"));
             InfinityHaptics.Toggle(hand, toggled);
+            if (toggled) InfinityGlow.Flash(hand);
         }
 
         /// <summary>Called once per frame by the runner, before anything reads Active.</summary>

@@ -46,6 +46,8 @@ namespace InfinityNomad
             public Func<Vector3> projGuidance;
             public float arrival;           // how fast it was closing on you when it was caught (m/s)
             public float clock = 1f;        // how much of its own spin it keeps: as slow as its approach has become
+            public List<ParticleSystem> effects;   // an arrow's or thrown weapon's own embers, slowed with it
+            public List<float> effectSpeeds;
         }
 
         /// <summary>The body colliders one held collider has been told to ignore (exactly these get contact back).</summary>
@@ -493,6 +495,7 @@ namespace InfinityNomad
                 proj.homing = false; proj.directedHoming = false; proj.guidanceFunc = null;
                 InfinityParticles.Watch(proj.effectInstance);
             }
+            if (item && !proj) SlowEffects(h);
             Ignore(cols, true);
             if (d > range && free && item)
             {
@@ -584,6 +587,47 @@ namespace InfinityNomad
         {
             float target = h.zeno.Frozen ? ClockFloor : Mathf.Clamp(h.zeno.Speed / Mathf.Max(h.arrival, 0.05f), ClockFloor, 1f);
             h.clock = target + (h.clock - target) * Mathf.Exp(-dt / ClockEase);
+            if (h.effects != null)
+                for (int i = 0; i < h.effects.Count; i++)
+                {
+                    ParticleSystem ps = h.effects[i];
+                    if (!ps) continue;
+                    ParticleSystem.MainModule m = ps.main;
+                    m.simulationSpeed = h.effectSpeeds[i] * Mathf.Max(h.clock, ClockFloor);
+                }
+        }
+
+        /// <summary>A caught arrow's or thrown weapon's embers slow with it (a fireball's fire never does).</summary>
+        private static void SlowEffects(Held h)
+        {
+            var list = new List<ParticleSystem>();
+            try
+            {
+                h.item.GetComponentsInChildren(false, list);
+                if (h.item.imbues != null)
+                    foreach (Imbue im in h.item.imbues)
+                        if (im && im.spellCastBase != null && im.spellCastBase.imbueEffect != null && im.spellCastBase.imbueEffect.effects != null)
+                            foreach (Effect e in im.spellCastBase.imbueEffect.effects)
+                                if (e) foreach (ParticleSystem ps in e.GetComponentsInChildren<ParticleSystem>()) if (!list.Contains(ps)) list.Add(ps);
+            }
+            catch (Exception) { }
+            if (list.Count == 0) return;
+            h.effects = list;
+            h.effectSpeeds = new List<float>();
+            foreach (ParticleSystem ps in list) h.effectSpeeds.Add(ps.main.simulationSpeed);
+        }
+
+        private static void RestoreEffects(Held h)
+        {
+            if (h.effects == null) return;
+            for (int i = 0; i < h.effects.Count; i++)
+            {
+                ParticleSystem ps = h.effects[i];
+                if (!ps) continue;
+                ParticleSystem.MainModule m = ps.main;
+                m.simulationSpeed = h.effectSpeeds[i];
+            }
+            h.effects = null;
         }
 
         // ---------------------------------------------------------------------------------------------
@@ -739,14 +783,16 @@ namespace InfinityNomad
         {
             try
             {
+                RestoreEffects(h);
                 if (h.frozeIt && h.pb != null) h.pb.UnFreeze();
                 h.frozeIt = false;
                 if (h.gravityChanged && h.rb) h.rb.useGravity = h.storedGravity;
                 if (h.projectile)
                 {
-                    h.projectile.homing = h.projHoming;
-                    h.projectile.directedHoming = h.projDirected;
-                    h.projectile.guidanceFunc = h.projGuidance;
+                    // Its homing stays off: once Infinity has stopped it, it no longer seeks you out.
+                    h.projectile.homing = false;
+                    h.projectile.directedHoming = false;
+                    h.projectile.guidanceFunc = null;
                 }
             }
             catch (Exception) { }

@@ -161,9 +161,9 @@ namespace InfinityNomad
                     if(!open || !open.isActiveAndEnabled)continue;
                     object shown=Member(open,"isShown");
                     if(!(shown is bool) || !(bool)shown)continue;
-                    open.Hide();open.Show();
+                    // (no longer rebuilds the wheel: that disturbed other spells' icons)
                 }
-                Debug.LogWarning("[Infinity] No native orb in the open wheel; rebuilt the wheel after granting the spell");
+
             }
         }
 
@@ -181,9 +181,7 @@ namespace InfinityNomad
             string dataId=Member(data,"id") as string;
             string objectName=Member(candidate,"name") as string;
             if(IsOurs(id) || IsOurs(linkedId) ||
-               IsOurs(dataId) || displayed==InfinityIds.Display ||
-               (objectName!=null && objectName.IndexOf(InfinityIds.Spell,
-                   StringComparison.OrdinalIgnoreCase)>=0))
+               IsOurs(dataId) || displayed==InfinityIds.Display)
                 return Member(candidate,"transform") as Transform;
             IEnumerable entries=candidate as IEnumerable;
             if (entries!=null)
