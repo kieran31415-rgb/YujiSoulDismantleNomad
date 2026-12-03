@@ -36,7 +36,6 @@ namespace ShrineNomad
         private readonly List<Color> colors=new List<Color>(8192);
         private readonly List<int> indices=new List<int>(24576);
         private Material material;
-        private readonly ShrineDomainCutChunks chunks=new ShrineDomainCutChunks();
         private Vector3 centre,shrineCentre;
         private bool built,hasShrine;
         private int seedBase;
@@ -202,8 +201,6 @@ namespace ShrineNomad
             float ramp=Mathf.Clamp01(elapsed/ShrineDomainConfig.SlashRampSeconds);
             Camera camera=Camera.main;
             Vector3 eye=camera?camera.transform.position:centre;
-            try{chunks.Draw(elapsed,fade*ramp,eye);}
-            catch(System.Exception e){if(!chunkError){chunkError=true;Debug.LogError("[SHRINE Domain] cut chunks failed: "+e);}}
             bool rebuilt=false;
             int active=Mathf.Max(1,Mathf.CeilToInt(ramp*Batches));
             for(int b=0;b<Batches;b++)
@@ -228,10 +225,8 @@ namespace ShrineNomad
             }
         }
 
-        private bool chunkError;
         internal void Destroy()
         {
-            chunks.Destroy();
             for(int i=0;i<Batches;i++)if(meshes[i]){Object.Destroy(meshes[i]);meshes[i]=null;}
             if(material){ShrineDomainShared.ReleaseMaterial(material);material=null;}
             built=false;hasShrine=false;
